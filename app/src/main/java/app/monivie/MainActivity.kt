@@ -1,5 +1,9 @@
 package app.monivie
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.widthIn
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -159,7 +163,13 @@ private fun Root() {
                                     Tab.SETTINGS -> Icons.Default.Settings
                                 }, null)
                             },
-                            label = { Text(t.label) },
+                            // Une seule ligne, qui rapetisse avec un très gros texte (« Aujourd'hui » ne se coupe plus)
+                            label = {
+                                androidx.compose.foundation.text.BasicText(t.label, maxLines = 1, softWrap = false,
+                                    style = MaterialTheme.typography.labelMedium.copy(color = androidx.compose.material3.LocalContentColor.current),
+                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp,
+                                        maxFontSize = MaterialTheme.typography.labelMedium.fontSize, stepSize = 0.5.sp))
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = c.accent, selectedTextColor = c.accent, indicatorColor = c.accent.copy(alpha = 0.14f),
                                 unselectedIconColor = c.textSecondary, unselectedTextColor = c.textSecondary,
@@ -170,8 +180,9 @@ private fun Root() {
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().background(c.background)) {
-            AnimatedContent(top ?: nav.tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { screen ->
+        Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.TopCenter) {
+            // Grand écran (pliant ouvert) : contenu centré, pas plus large qu'un grand téléphone
+            AnimatedContent(top ?: nav.tab, modifier = Modifier.widthIn(max = 720.dp).fillMaxSize(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { screen ->
                 when (screen) {
                     is Route.Detail -> Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) { MetricScreen(screen, padding) }
                     is Route.Sub -> Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) { SubScreen(screen.page, padding) }
