@@ -47,6 +47,11 @@
         <package android:name="me.proton.android.drive" />
         <!-- Entrepôt : prévenu juste après chaque sauvegarde pour l'envoyer à l'ordinateur -->
         <package android:name="app.entrepot" />
+        <!-- Carnet : proposer de relier aussi les autres applis installées -->
+        <package android:name="app.nutrifood" />
+        <package android:name="app.medifiche" />
+        <package android:name="app.nutrifood.debug" />
+        <package android:name="app.medifiche.debug" />
         <intent>
             <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
         </intent>
@@ -96,6 +101,21 @@
         </activity-alias>
 
         <!-- Connexion au compte Withings (page de Withings, réponse interceptée) -->
+        <!-- Carnet : ouverte par le QR code affiché sur l'ordinateur (carnet://lier?…) -->
+        <activity
+            android:name=".carnet.LinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="carnet" android:host="lier" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".data.WithingsLoginActivity"
             android:exported="false"

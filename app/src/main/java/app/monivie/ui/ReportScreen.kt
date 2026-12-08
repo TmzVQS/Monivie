@@ -47,6 +47,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.monivie.data.Pli
+import app.monivie.carnet.Carnet
+import app.monivie.carnet.CarnetSend
+import app.monivie.carnet.AppInfo as CarnetApp
 import app.monivie.data.Category
 import app.monivie.data.Fmt
 import app.monivie.report.ReportOptions
@@ -159,6 +162,14 @@ fun ReportScreen(padding: PaddingValues) {
                 else { Icon(Icons.Default.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text("Créer le PDF") }
             }
             error?.let { Text(it, color = c.bad, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+        }
+        item {
+            CarnetSend({
+                val opts = ReportOptions(from, to, cats, charts, bpTable, notes)
+                val pdf = app.report.pdf(opts)
+                Carnet.Outgoing(CarnetApp.NAME, "Rapport de santé ${Carnet.period(from, to)}", from, to, pdf.name, pdf.readBytes(),
+                    Carnet.dataJson(CarnetApp.series(cats) { m -> app.repo.series(m, from, to) }))
+            }, File(context.cacheDir, "exports/carnet"), enabled = !busy && cats.isNotEmpty() && !from.isAfter(to))
         }
         made?.let { f ->
             item {
