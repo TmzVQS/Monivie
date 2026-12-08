@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import app.monivie.data.Pli
 import app.monivie.data.Category
 import app.monivie.data.Fmt
 import app.monivie.report.ReportOptions
@@ -78,6 +79,8 @@ fun ReportScreen(padding: PaddingValues) {
     var bpTable by rememberSaveable { mutableStateOf(true) }
     var notes by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var sealed by remember { mutableStateOf<Pair<android.net.Uri, String>?>(null) }
+    sealed?.let { (file, link) -> SealedDialog(file, link, "Rapport de santé") { sealed = null } }
     var made by remember { mutableStateOf<File?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val first by load { db.firstDay() }
@@ -167,6 +170,18 @@ fun ReportScreen(padding: PaddingValues) {
                         OutlinedButton(onClick = { open(context, f, "application/pdf") }, modifier = Modifier.weight(1f)) { Text("Ouvrir", color = c.text) }
                         OutlinedButton(onClick = { share(context, f, "application/pdf") }, modifier = Modifier.weight(1f)) { Text("Partager", color = c.text) }
                     }
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            val r = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val p = Pli.seal(f.name, f.readBytes())
+                                    val out = File(f.parentFile, f.nameWithoutExtension + ".pli").apply { writeBytes(p.bytes) }
+                                    uriFor(context, out) to p.link
+                                }
+                            }
+                            r.onSuccess { sealed = it }.onFailure { error = "Chiffrement impossible : ${it.message}" }
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Envoi chiffré à un soignant (lien ou QR code)", color = c.text) }
                 }
             }
         }
