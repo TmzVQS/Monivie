@@ -44,6 +44,14 @@ class GeoStore(private val db: Db, private val repo: Repo) {
         saveRoute(w.title ?: w.sport.label, RouteKind.forSport(w.sport), "séance:${w.id}", Geo.simplify(pts, 2.0))
     }
 
+    /** Durée et calories prévues d'un parcours, d'après votre rythme et votre dernier poids. */
+    fun effort(kind: RouteKind, distanceM: Double, up: Double, down: Double, roller: Boolean = false): Estimate.Effort {
+        val today = java.time.LocalDate.now()
+        val history = repo.workouts(today.minusYears(2), today)
+        val weight = repo.latest(app.monivie.data.Metric.WEIGHT, today)?.second
+        return Estimate.effort(kind, distanceM, up, down, weight, Estimate.personalFactor(kind, history), roller)
+    }
+
     /** Meilleurs temps (s) sur les distances classiques, toutes séances du même sport. */
     data class Best(val meters: Double, val label: String, val seconds: Double, val isRecord: Boolean, val previous: Double?)
 

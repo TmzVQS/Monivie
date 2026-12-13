@@ -3,6 +3,7 @@ package app.monivie.geo
 import app.monivie.net.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import okhttp3.FormBody
 import okhttp3.Request
 import org.json.JSONObject
@@ -212,36 +213,68 @@ object Overpass {
         return out
     }
 
-    /** Dernier serveur qui a répondu : essayé en premier la fois suivante. */
+    /** Dernier serveur qui a répondu : essayé en premier la fois suivante (gardé d'un lancement à l'autre). */
     @Volatile private var preferred: String? = null
+        set(v) { field = v; store?.edit()?.putString("serveur", v)?.apply() }
+    private var store: android.content.SharedPreferences? = null
 
-    private suspend fun run(query: String): JSONObject = withContext(Dispatchers.IO) {
-        var last: Exception? = null
-        // Deux tours : les serveurs publics sont parfois saturés quelques secondes
-        repeat(2) { round ->
-            if (round > 0) {
-                if (last is java.net.UnknownHostException) return@repeat
-                kotlinx.coroutines.delay(3000)
-            }
-            val order = listOfNotNull(preferred) + servers.filter { it != preferred }
-            for (url in order) {
-                try {
-                    val req = Request.Builder().url(url).header("User-Agent", Http.userAgent + " (Android ; carte des lieux de sport)")
-                        .post(FormBody.Builder().add("data", query).build()).build()
-                    client.newCall(req).execute().use { r ->
-                        if (r.code == 429 || r.code >= 500) throw IOException("serveur occupé (${r.code})")
-                        if (!r.isSuccessful) throw IOException("erreur ${r.code}")
-                        val body = r.body.string()
-                        // Un serveur en panne répond parfois 200 avec une page d'erreur : serveur suivant
-                        if (!body.trimStart().startsWith("{")) throw IOException("réponse invalide")
-                        val json = JSONObject(body)
-                        json.optString("remark").takeIf { "error" in it.lowercase() && json.optJSONArray("elements")?.length() == 0 }?.let { throw IOException(it) }
-                        preferred = url
-                        return@withContext json
-                    }
-                } catch (e: Exception) { last = e; if (url == preferred) preferred = null }
+    fun init(c: android.content.Context) {
+        store = c.getSharedPreferences("overpass", android.content.Context.MODE_PRIVATE)
+        preferred = store?.getString("serveur", null)?.takeIf { it in servers }
+    }
+
+    /** Un appel à un serveur ; [calls] garde l'appel pour pouvoir l'annuler. */
+    private fun fetch(url: String, query: String, calls: MutableList<okhttp3.Call>): JSONObject {
+        val req = Request.Builder().url(url).header("User-Agent", Http.userAgent + " (Android ; carte des lieux de sport)")
+            .post(FormBody.Builder().add("data", query).build()).build()
+        val call = client.newCall(req).also { calls += it }
+        call.execute().use { r ->
+            if (r.code == 429 || r.code >= 500) throw IOException("serveur occupé (${r.code})")
+            if (!r.isSuccessful) throw IOException("erreur ${r.code}")
+            val body = r.body.string()
+            // Un serveur en panne répond parfois 200 avec une page d'erreur : on l'écarte
+            if (!body.trimStart().startsWith("{")) throw IOException("réponse invalide")
+            val json = JSONObject(body)
+            json.optString("remark").takeIf { "error" in it.lowercase() && json.optJSONArray("elements")?.length() == 0 }?.let { throw IOException(it) }
+            return json
+        }
+    }
+
+    /**
+     * La même demande à plusieurs serveurs à la fois : la première bonne réponse gagne, les autres
+     * appels sont annulés (les serveurs publics sont parfois lents à 30 s, parfois en panne).
+     */
+    private suspend fun race(urls: List<String>, query: String, errors: MutableList<Exception>): JSONObject? = kotlinx.coroutines.coroutineScope {
+        val done = kotlinx.coroutines.CompletableDeferred<JSONObject?>()
+        val calls = java.util.concurrent.CopyOnWriteArrayList<okhttp3.Call>()
+        val left = java.util.concurrent.atomic.AtomicInteger(urls.size)
+        for (u in urls) launch(Dispatchers.IO) {
+            try {
+                val json = fetch(u, query, calls)
+                if (done.complete(json)) preferred = u
+            } catch (e: Exception) {
+                if (!done.isCompleted) errors += e
+            } finally {
+                if (left.decrementAndGet() == 0) done.complete(null)
             }
         }
+        val r = done.await()
+        calls.forEach { it.cancel() }
+        r
+    }
+
+    private suspend fun run(query: String): JSONObject = withContext(Dispatchers.IO) {
+        val errors = java.util.Collections.synchronizedList(mutableListOf<Exception>())
+        val order = listOfNotNull(preferred) + servers.filter { it != preferred }
+        // Deux à la fois (le dernier qui a marché + un autre), puis les suivants, puis un second essai
+        repeat(2) { round ->
+            if (round > 0) {
+                if (errors.lastOrNull() is java.net.UnknownHostException) return@repeat
+                kotlinx.coroutines.delay(3000)
+            }
+            for (pair in order.chunked(2)) race(pair, query, errors)?.let { return@withContext it }
+        }
+        val last = errors.lastOrNull()
         if (last is java.net.UnknownHostException || last is java.net.ConnectException)
             throw IOException("Pas de connexion Internet : la carte gardée hors ligne reste utilisable, la recherche reviendra avec le réseau.")
         throw IOException("OpenStreetMap ne répond pas pour l'instant (serveurs publics saturés). Réessayez dans un moment.")

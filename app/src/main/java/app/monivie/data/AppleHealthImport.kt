@@ -65,7 +65,7 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
             db.deleteSource(Sources.APPLE)
             db.putSamples(result.samples)
             db.putDaily(result.daily)
-            db.putWorkouts(result.workouts)
+            db.putWorkouts(attachRoutes(uri, result))
             onImported()
             result.heightCm?.let { if (!prefs.heightManual && prefs.heightCm <= 0) prefs.heightCm = it }
             val days = result.daily.map { it.day }.toSet()
@@ -75,8 +75,39 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
         }
     }
 
+    /**
+     * Deuxième lecture de l'archive : les tracés GPS des séances (dossier workout-routes/), rangés
+     * comme ceux enregistrés dans Moni-vie (carte, profil, kilomètres, records).
+     */
+    private fun attachRoutes(uri: Uri, p: Parsed): List<Workout> {
+        if (p.routes.isEmpty()) return p.workouts
+        val byPath = p.routes.entries.associate { (id, path) -> path to id }
+        val tracks = HashMap<String, List<app.monivie.geo.GeoPoint>>()
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.use { raw ->
+                val zip = ZipInputStream(BufferedInputStream(raw, 1 shl 16))
+                while (true) {
+                    val e = zip.nextEntry ?: break
+                    if (e.isDirectory) continue
+                    val id = byPath.entries.firstOrNull { e.name.endsWith(it.key) }?.value ?: continue
+                    _state.value = State.Running(-(tracks.size + 1).toLong())
+                    runCatching { app.monivie.geo.GeoFiles.parse(zip.readBytes(), e.name).flatMap { it.points } }.getOrNull()
+                        ?.takeIf { it.size >= 2 }?.let { tracks[id] = it }
+                }
+            }
+        }
+        return p.workouts.map { w ->
+            val pts = tracks[w.id] ?: return@map w
+            db.putTrack(w.id, pts)
+            w.copy(trackId = w.id, ascentM = app.monivie.geo.Geo.climb(pts).first,
+                distanceM = w.distanceM ?: app.monivie.geo.Geo.length(pts))
+        }
+    }
+
     class Parsed(val samples: List<Sample>, val daily: List<Db.Daily>, val heightCm: Double?, val records: Long,
-                 val workouts: List<Workout> = emptyList())
+                 val workouts: List<Workout> = emptyList(),
+                 /** Tracé GPS de chaque séance (Apple Watch, iPhone) : identifiant de séance → fichier GPX de l'archive. */
+                 val routes: Map<String, String> = emptyMap())
 
     companion object {
         private val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss Z")
@@ -179,6 +210,7 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
             // Sommeil : (jour du réveil, appareil) → minutes par phase
             val sleep = HashMap<Pair<LocalDate, String>, DoubleArray>() // profond, paradoxal, léger, indéterminé, éveil, au lit
             val workoutList = mutableListOf<Workout>()
+            val routes = HashMap<String, String>()
             var cur: Workout? = null
             var height: Double? = null
             var count = 0L
@@ -247,6 +279,11 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
                             activeKcal = attr("totalEnergyBurned")?.let { kcal(it, parser.getAttributeValue(null, "totalEnergyBurnedUnit")) },
                         )
                     }
+                    // <WorkoutRoute><FileReference path="/workout-routes/route_….gpx"/></WorkoutRoute>
+                    "FileReference" -> {
+                        val w = cur ?: continue
+                        parser.getAttributeValue(null, "path")?.takeIf { it.endsWith(".gpx") }?.let { routes[w.id] = it.trimStart('/') }
+                    }
                     "WorkoutStatistics" -> {
                         val w = cur ?: continue
                         val type = parser.getAttributeValue(null, "type") ?: continue
@@ -293,7 +330,7 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
                 put(Metric.SLEEP_IN_BED, d, inBed)
                 if (inBed > 0 && (best[5] > 0 || best[4] > 0)) put(Metric.SLEEP_EFFICIENCY, d, (asleep / inBed * 100).coerceAtMost(100.0))
             }
-            return Parsed(samples, daily, height, count, workoutList)
+            return Parsed(samples, daily, height, count, workoutList, routes)
         }
     }
 }

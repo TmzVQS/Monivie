@@ -497,14 +497,14 @@ private fun AppleImportCard() {
     MvCard {
         Text("Importer depuis Apple Santé", style = MaterialTheme.typography.titleMedium, color = c.text)
         Text(
-            "Apple ne permet pas de lire Santé à distance. Sur l'iPhone : app Santé › photo de profil › « Exporter toutes les données de santé », puis envoyez le fichier export.zip sur ce téléphone et choisissez-le ici. Pas, sommeil, cœur, VFC, SpO₂, poids, entraînements, nutrition… tout l'historique de l'iPhone et de l'Apple Watch est repris.",
+            "Apple ne permet pas de lire Santé à distance. Sur l'iPhone : app Santé › photo de profil › « Exporter toutes les données de santé », puis envoyez le fichier export.zip sur ce téléphone et choisissez-le ici. Pas, sommeil, cœur, VFC, SpO₂, poids, entraînements (avec leur tracé GPS, leur pouls et leurs calories mesurées par la montre), nutrition… tout l'historique de l'iPhone et de l'Apple Watch est repris.",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
         )
         Spacer(Modifier.height(8.dp))
         when (val s = state) {
             is app.monivie.data.AppleHealthImport.State.Running -> {
                 LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.accent, trackColor = c.field)
-                Text("Lecture… ${Fmt.num(s.records.toDouble(), 0)} enregistrements", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                Text(if (s.records < 0) "Tracés GPS des entraînements… ${-s.records}" else "Lecture… ${Fmt.num(s.records.toDouble(), 0)} enregistrements", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
             is app.monivie.data.AppleHealthImport.State.Done -> Text(
                 "Importé : ${Fmt.num(s.records.toDouble(), 0)} enregistrements, ${s.days} jours" +

@@ -72,6 +72,7 @@ import app.monivie.geo.Geo
 import app.monivie.geo.GeoPoint
 import app.monivie.geo.OfflineMaps
 import app.monivie.geo.Overpass
+import app.monivie.geo.Elevation
 import app.monivie.geo.Place
 import app.monivie.geo.PlaceKind
 import app.monivie.geo.Recorder
@@ -92,9 +93,14 @@ private sealed interface Picked {
 /** Mémoire de la carte entre deux visites de l'onglet (zone, résultats). */
 private object ExploreMemory {
     var center: Triple<Double, Double, Double>? = null
-    var places: List<Place> = emptyList()
-    var trails: List<Trail> = emptyList()
     var searchedArea: Bounds? = null
+    // Les recherches tournent dans la portée de l'appli : elles continuent écran quitté ou verrouillé,
+    // et les résultats sont là au retour.
+    val places = kotlinx.coroutines.flow.MutableStateFlow<List<Place>>(emptyList())
+    val trails = kotlinx.coroutines.flow.MutableStateFlow<List<Trail>>(emptyList())
+    val loadingPlaces = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val loadingTrails = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val error = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 }
 
 /** Explorer : lieux de sport et itinéraires balisés autour de soi (OpenStreetMap). */
@@ -107,43 +113,41 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
     val scope = rememberCoroutineScope()
     var placeKinds by rememberSaveable { mutableStateOf(setOf(PlaceKind.GYM.key, PlaceKind.WORKOUT.key, PlaceKind.SKATE.key)) }
     var trailKinds by rememberSaveable { mutableStateOf(setOf(TrailKind.HIKING.key, TrailKind.MTB.key)) }
-    var places by remember { mutableStateOf(ExploreMemory.places) }
-    var trails by remember { mutableStateOf(ExploreMemory.trails) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val places by ExploreMemory.places.collectAsState()
+    val trails by ExploreMemory.trails.collectAsState()
+    val loadingPlaces by ExploreMemory.loadingPlaces.collectAsState()
+    val loadingTrails by ExploreMemory.loadingTrails.collectAsState()
+    val error by ExploreMemory.error.collectAsState()
+    val loading = loadingPlaces || loadingTrails
     var moved by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Picked?>(null) }
     var pickedGeom by remember { mutableStateOf<List<GeoPoint>>(emptyList()) }
     var map by remember { mutableStateOf<MapHandle?>(null) }
     var askOffline by remember { mutableStateOf<Bounds?>(null) }
     val offline by OfflineMaps.progress.collectAsState()
-    var loadingPlaces by remember { mutableStateOf(false) }
-    var loadingTrails by remember { mutableStateOf(false) }
     fun search(h: MapHandle) {
-        if (h.zoom < 9.5) { error = "Zoomez sur une ville ou une région pour chercher."; return }
+        val m = ExploreMemory
+        if (h.zoom < 9.5) { m.error.value = "Zoomez sur une ville ou une région pour chercher."; return }
         val area = h.visible()
-        error = null; moved = false
-        ExploreMemory.searchedArea = area
+        m.error.value = null; moved = false
+        m.searchedArea = area
         val pk = PlaceKind.entries.filter { it.key in placeKinds }.toSet()
         val tk = TrailKind.entries.filter { it.key in trailKinds }.toSet()
         // Lieux et itinéraires en parallèle : chacun s'affiche dès qu'il arrive
-        loadingPlaces = pk.isNotEmpty(); loadingTrails = tk.isNotEmpty()
-        if (pk.isEmpty()) places = emptyList()
-        if (tk.isEmpty()) trails = emptyList()
-        if (pk.isNotEmpty()) scope.launch {
-            runCatching { Overpass.places(pk, area) }.onSuccess { places = it; ExploreMemory.places = it }.onFailure { error = it.message }
-            loadingPlaces = false
-            if (!loadingTrails && places.isEmpty() && trails.isEmpty() && error == null) error = "Rien trouvé ici pour ces catégories."
+        m.loadingPlaces.value = pk.isNotEmpty(); m.loadingTrails.value = tk.isNotEmpty()
+        if (pk.isEmpty()) m.places.value = emptyList()
+        if (tk.isEmpty()) m.trails.value = emptyList()
+        fun nothing() { if (!m.loadingPlaces.value && !m.loadingTrails.value && m.places.value.isEmpty() && m.trails.value.isEmpty() && m.error.value == null) m.error.value = "Rien trouvé ici pour ces catégories." }
+        if (pk.isNotEmpty()) app.scope.launch {
+            runCatching { Overpass.places(pk, area) }.onSuccess { m.places.value = it }.onFailure { m.error.value = it.message }
+            m.loadingPlaces.value = false; nothing()
         }
-        if (tk.isNotEmpty()) scope.launch {
-            runCatching { Overpass.trails(tk, area) }.onSuccess { t ->
-                trails = t.sortedBy { Geo.distance(area.centerLat, area.centerLon, it.lat, it.lon) }; ExploreMemory.trails = trails
-            }.onFailure { error = it.message }
-            loadingTrails = false
-            if (!loadingPlaces && places.isEmpty() && trails.isEmpty() && error == null) error = "Rien trouvé ici pour ces catégories."
+        if (tk.isNotEmpty()) app.scope.launch {
+            runCatching { Overpass.trails(tk, area) }.onSuccess { t -> m.trails.value = t.sortedBy { Geo.distance(area.centerLat, area.centerLon, it.lat, it.lon) } }
+                .onFailure { m.error.value = it.message }
+            m.loadingTrails.value = false; nothing()
         }
     }
-    loading = loadingPlaces || loadingTrails
 
     // Position : demandée une fois, pour centrer la carte autour de soi
     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -245,7 +249,9 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
                         pickedGeom = emptyList()
                         runCatching { Overpass.trailGeometry(p.trail.relationId) }.onSuccess { g ->
                             pickedGeom = g; map?.fit(g, intArrayOf(40, 130, 40, 330), animate = true)
-                        }.onFailure { error = it.message }
+                            // Relief (pour le dénivelé, la durée et les calories) : ajouté dès qu'il arrive
+                            runCatching { Elevation.fill(g) }.getOrNull()?.takeIf { e -> e.any { it.ele != null } }?.let { pickedGeom = it }
+                        }.onFailure { ExploreMemory.error.value = it.message }
                     }
                     TrailCard(p.trail, pickedGeom, onClose = { picked = null; pickedGeom = emptyList() }) { geom ->
                         scope.launch {
@@ -313,6 +319,19 @@ private fun TrailCard(t: Trail, geom: List<GeoPoint>, onClose: () -> Unit, onSav
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
         t.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.text, modifier = Modifier.padding(top = 8.dp), maxLines = 4) }
         t.tags["from"]?.let { f -> t.tags["to"]?.let { Text("De $f à $it", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp)) } }
+        if (geom.isNotEmpty()) {
+            val hasEle = geom.any { it.ele != null }
+            if (!hasEle) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = c.accent)
+                Text("  Calcul du dénivelé et de la durée…", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            } else {
+                val (up, down) = remember(geom) { Geo.climb(geom) }
+                val dist = remember(geom) { Geo.length(geom) }
+                val effort by load(geom) { geo.effort(t.kind.kind, dist, up, down) }
+                Text("D+ ${Fmt.num(up, 0)} m · D− ${Fmt.num(down, 0)} m", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.padding(top = 10.dp))
+                effort?.let { EffortSummary(it, t.kind.kind, Modifier.padding(top = 10.dp)) }
+            }
+        }
         Spacer(Modifier.height(14.dp))
         if (geom.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accent)

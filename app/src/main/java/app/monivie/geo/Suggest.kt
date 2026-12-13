@@ -26,6 +26,9 @@ enum class LoopSport(val label: String, val kind: RouteKind, val profile: String
     ROLLER("Roller", RouteKind.OTHER, "skating", 15, 5..50),
 }
 
+/** Relief souhaité : on calcule plus de boucles et on garde celles qui s'en approchent le plus. */
+enum class Terrain(val label: String) { FLAT("Plutôt plat"), ANY("Peu importe"), HILLY("Du dénivelé") }
+
 /** Une boucle proposée. [seconds] : durée estimée pour ce sport. */
 data class Suggestion(val points: List<GeoPoint>, val distanceM: Double, val ascentM: Double, val seconds: Double, val heading: Int)
 
@@ -56,12 +59,21 @@ object Suggest {
         return listOf(lat to lon) + (1..3).map { i -> offset(cLat, cLon, radius, heading + 180 + i * 90.0) } + (lat to lon)
     }
 
-    suspend fun loops(sport: LoopSport, lat: Double, lon: Double, km: Double, count: Int = 3): List<Suggestion> = coroutineScope {
+    suspend fun loops(sport: LoopSport, lat: Double, lon: Double, km: Double, terrain: Terrain = Terrain.ANY, keep: Int = 3): List<Suggestion> = coroutineScope {
+        val count = if (terrain == Terrain.ANY) keep else 6
         val first = (Math.random() * 360).toInt()
-        (0 until count).map { i ->
+        val found = (0 until count).map { i ->
             async(Dispatchers.IO) { runCatching { loop(sport, lat, lon, km, ((first + i * 360 / count) % 360).toDouble()) }.getOrNull() }
-        }.map { it.await() }.filterNotNull().sortedBy { abs(it.distanceM - km * 1000) }
-            .let { list -> if (list.isEmpty()) throw IOException("Aucune boucle trouvée ici (serveur de calcul indisponible, ou pas assez de chemins). Réessayez, ou changez de distance.") else list }
+        }.map { it.await() }.filterNotNull()
+        if (found.isEmpty()) throw IOException("Aucune boucle trouvée ici (serveur de calcul indisponible, ou pas assez de chemins). Réessayez, ou changez de distance.")
+        rank(found, km, terrain).take(keep)
+    }
+
+    /** Classement des boucles : distance la plus proche, ou relief le plus doux / le plus marqué (m de D+ par km). */
+    fun rank(list: List<Suggestion>, km: Double, terrain: Terrain): List<Suggestion> = when (terrain) {
+        Terrain.ANY -> list.sortedBy { abs(it.distanceM - km * 1000) }
+        Terrain.FLAT -> list.sortedBy { it.ascentM / (it.distanceM / 1000) + abs(it.distanceM / 1000 - km) * 2 }
+        Terrain.HILLY -> list.sortedByDescending { it.ascentM / (it.distanceM / 1000) - abs(it.distanceM / 1000 - km) * 2 }
     }
 
     private suspend fun loop(sport: LoopSport, lat: Double, lon: Double, km: Double, heading: Double): Suggestion {

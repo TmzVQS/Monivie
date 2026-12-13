@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Route
@@ -80,6 +81,7 @@ import app.monivie.geo.ParsedTrack
 import app.monivie.geo.RouteKind
 import app.monivie.geo.SavedRoute
 import app.monivie.geo.LoopSport
+import app.monivie.geo.Terrain
 import app.monivie.geo.Suggestion
 import app.monivie.geo.Suggest
 import app.monivie.geo.Trail
@@ -142,7 +144,10 @@ fun RoutesView(bottomPadding: androidx.compose.ui.unit.Dp) {
                         TrackShape(pts, r.kind.color(), Modifier.fillMaxSize().padding(6.dp))
                     }
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(r.name, style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 2)
+                        Row(verticalAlignment = Alignment.Top) {
+                            Text(r.name, style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 2, modifier = Modifier.weight(1f))
+                            RouteMenu(r)
+                        }
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Pill(r.kind.label, r.kind.color())
@@ -240,11 +245,8 @@ fun RouteDetailScreen(id: String) {
                         BigStat(r.ascentM?.let { Fmt.num(it, 0) } ?: "–", "m", "Dénivelé +", Modifier.weight(1f), align = Alignment.Start)
                         BigStat(r.descentM?.let { Fmt.num(it, 0) } ?: "–", "m", "Dénivelé −", Modifier.weight(1f), align = Alignment.Start)
                     }
-                    if (r.kind in setOf(RouteKind.HIKING, RouteKind.WALKING, RouteKind.OTHER)) {
-                        val h = hikingHours(r.distanceM, r.ascentM ?: 0.0, r.descentM ?: 0.0)
-                        Text("Durée de marche estimée : " + Fmt.duration(h * 60) + " (hors pauses)", style = MaterialTheme.typography.bodyMedium,
-                            color = c.textSecondary, modifier = Modifier.padding(top = 12.dp))
-                    }
+                    val effort by load(id, r.kind) { geo.effort(r.kind, r.distanceM, r.ascentM ?: 0.0, r.descentM ?: 0.0) }
+                    effort?.let { EffortSummary(it, r.kind, Modifier.padding(top = 18.dp)) }
                     r.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.padding(top = 10.dp)) }
                 }
             }
@@ -422,6 +424,7 @@ fun SuggestSheet(onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var sport by remember { mutableStateOf(LoopSport.HIKING) }
     var km by remember { mutableStateOf(sport.defaultKm.toFloat()) }
+    var terrain by remember { mutableStateOf(Terrain.ANY) }
     var here by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -434,7 +437,7 @@ fun SuggestSheet(onDismiss: () -> Unit) {
         val (la, lo) = here ?: run { error = "Position inconnue : autorisez la position et sortez à découvert un instant."; return }
         busy = true; error = null; loops = emptyList(); trails = emptyList()
         scope.launch {
-            runCatching { Suggest.loops(sport, la, lo, km.toDouble()) }.onSuccess { loops = it }.onFailure { error = it.message }
+            runCatching { Suggest.loops(sport, la, lo, km.toDouble(), terrain) }.onSuccess { loops = it }.onFailure { error = it.message }
             busy = false
         }
         scope.launch { runCatching { Suggest.markedTrails(sport, la, lo, km.toDouble()) }.onSuccess { trails = it } }
@@ -459,6 +462,9 @@ fun SuggestSheet(onDismiss: () -> Unit) {
             }
             androidx.compose.material3.Slider(km, { km = kotlin.math.round(it) }, valueRange = sport.range.first.toFloat()..sport.range.last.toFloat(),
                 colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent))
+            Text("Relief", style = MaterialTheme.typography.labelLarge, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+            Chips(Terrain.entries, terrain, { it.label }, { terrain = it; loops = emptyList() }, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
             Button(enabled = !busy && here != null, onClick = { propose() }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
                 if (busy) { CircularProgressIndicator(Modifier.size(18.dp), color = c.onAccent, strokeWidth = 2.dp); Text("  Calcul des boucles…") }
@@ -479,8 +485,11 @@ fun SuggestSheet(onDismiss: () -> Unit) {
                         TrackShape(s.points, sport.kind.color(), Modifier.fillMaxSize().padding(6.dp))
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        val roller = sport == LoopSport.ROLLER
+                        val e by load(s, sport) { geo.effort(if (roller) RouteKind.BIKE else sport.kind, s.distanceM, s.ascentM, Geo.climb(s.points).second, roller) }
                         Text(kmText(s.distanceM) + " km · D+ " + Fmt.num(s.ascentM, 0) + " m", style = MaterialTheme.typography.titleMedium, color = c.text)
-                        Text("Environ " + Fmt.duration(s.seconds / 60) + " · départ vers le " + direction(s.heading), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                        Text(listOfNotNull(e?.let { "≈ " + Fmt.duration(it.seconds / 60) }, e?.let { "≈ " + Fmt.num(it.kcal, 0) + " kcal" },
+                            "vers le " + direction(s.heading)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     }
                     Text("Garder", style = MaterialTheme.typography.labelLarge, color = c.accent)
                 }
@@ -513,3 +522,36 @@ fun SuggestSheet(onDismiss: () -> Unit) {
 }
 
 private fun direction(deg: Int): String = listOf("nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest")[((deg + 22) % 360) / 45]
+
+
+/** Menu d'un parcours dans la liste : renommer, supprimer (avec confirmation). */
+@Composable
+private fun RouteMenu(r: SavedRoute) {
+    val c = Palette.colors
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    Box {
+        Icon(Icons.Default.MoreVert, "Options", tint = c.textSecondary,
+            modifier = Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { open = true }.padding(4.dp))
+        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = c.card) {
+            androidx.compose.material3.DropdownMenuItem({ Text("Renommer") }, { open = false; renaming = true },
+                leadingIcon = { Icon(Icons.Default.Edit, null) })
+            androidx.compose.material3.DropdownMenuItem({ Text("Supprimer", color = c.bad) }, { open = false; confirm = true },
+                leadingIcon = { Icon(Icons.Default.DeleteOutline, null, tint = c.bad) })
+        }
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, containerColor = c.card,
+        title = { Text("Supprimer « ${r.name} » ?") }, text = { Text("Le parcours est retiré de la liste. Vos activités ne changent pas.") },
+        confirmButton = { TextButton(onClick = { confirm = false; scope.launch { withContext(Dispatchers.IO) { app.db.deleteRoute(r.id) }; app.repo.changed() } }) { Text("Supprimer", color = c.bad) } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Annuler", color = c.textSecondary) } })
+    if (renaming) {
+        var name by remember { mutableStateOf(r.name) }
+        AlertDialog(onDismissRequest = { renaming = false }, containerColor = c.card, title = { Text("Renommer") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { renaming = false; scope.launch { withContext(Dispatchers.IO) { app.db.renameRoute(r.id, name.trim().ifEmpty { r.name }) }; app.repo.changed() } }) { Text("OK", color = c.accent) } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Annuler", color = c.textSecondary) } })
+    }
+}
