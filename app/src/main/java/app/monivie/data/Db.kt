@@ -27,6 +27,10 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
             db.execSQL("ALTER TABLE workouts ADD COLUMN track TEXT")
         }
         if (oldVersion < 3) createGeo(db)
+        if (oldVersion in 3..3) {
+            db.execSQL("ALTER TABLE track_points ADD COLUMN cad REAL")
+            db.execSQL("ALTER TABLE track_points ADD COLUMN pow REAL")
+        }
     }
 
     // ------------------------------------------------------------------ Sauvegarde
@@ -93,7 +97,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     }
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
 
         /** Moyenne par jour de mesures ponctuelles (une valeur par mesure, jour et source). */
         fun dailyFromSamples(samples: Collection<Sample>, zone: ZoneId = ZoneId.systemDefault()): List<Daily> =
@@ -120,7 +124,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
         private fun createGeo(db: SQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS track_points (track TEXT NOT NULL, i INTEGER NOT NULL, seg INTEGER NOT NULL DEFAULT 0, " +
-                    "t INTEGER, lat REAL NOT NULL, lon REAL NOT NULL, ele REAL, hr REAL, PRIMARY KEY (track, i))"
+                    "t INTEGER, lat REAL NOT NULL, lon REAL NOT NULL, ele REAL, hr REAL, cad REAL, pow REAL, PRIMARY KEY (track, i))"
             )
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS routes (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, origin TEXT NOT NULL, " +
@@ -201,15 +205,16 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     private fun insertTrackPoint(db: SQLiteDatabase, track: String, i: Int, p: app.monivie.geo.GeoPoint) {
         db.insertWithOnConflict("track_points", null, ContentValues().apply {
             put("track", track); put("i", i); put("seg", p.seg); put("t", p.t); put("lat", p.lat); put("lon", p.lon)
-            put("ele", p.ele); put("hr", p.hr)
+            put("ele", p.ele); put("hr", p.hr); put("cad", p.cad); put("pow", p.power)
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     fun track(track: String): List<app.monivie.geo.GeoPoint> {
         val out = ArrayList<app.monivie.geo.GeoPoint>()
-        readableDatabase.rawQuery("SELECT lat, lon, ele, t, hr, seg FROM track_points WHERE track = ? ORDER BY i", arrayOf(track)).use { c ->
+        readableDatabase.rawQuery("SELECT lat, lon, ele, t, hr, seg, cad, pow FROM track_points WHERE track = ? ORDER BY i", arrayOf(track)).use { c ->
+            fun d(i: Int) = if (c.isNull(i)) null else c.getDouble(i)
             while (c.moveToNext()) out += app.monivie.geo.GeoPoint(c.getDouble(0), c.getDouble(1),
-                if (c.isNull(2)) null else c.getDouble(2), if (c.isNull(3)) null else c.getLong(3), if (c.isNull(4)) null else c.getDouble(4), c.getInt(5))
+                d(2), if (c.isNull(3)) null else c.getLong(3), d(4), c.getInt(5), d(6), d(7))
         }
         return out
     }

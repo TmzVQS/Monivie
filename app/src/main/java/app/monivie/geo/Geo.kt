@@ -17,6 +17,9 @@ data class GeoPoint(
     val hr: Double? = null,
     /** Numéro du tronçon (un parcours OSM ou un GPX peut en avoir plusieurs, non reliés). */
     val seg: Int = 0,
+    /** Cadence (tours ou pas par minute) et puissance (W), si un capteur les donnait. */
+    val cad: Double? = null,
+    val power: Double? = null,
 )
 
 data class Bounds(val south: Double, val west: Double, val north: Double, val east: Double) {

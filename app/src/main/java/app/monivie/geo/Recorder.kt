@@ -34,6 +34,7 @@ import app.monivie.data.Sources
 import app.monivie.data.Sport
 import app.monivie.data.Workout
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.time.Instant
@@ -61,6 +62,8 @@ data class LiveRecording(
     val altitude: Double? = null,
     val points: List<GeoPoint> = emptyList(),
     val kmTimes: List<Long> = emptyList(),
+    /** Capteurs Bluetooth : dernières valeurs, et nombre de capteurs connectés. */
+    val sensors: SensorValues = SensorValues(),
 ) {
     enum class Status { IDLE, RUNNING, PAUSED }
     val active get() = status != Status.IDLE
@@ -111,6 +114,7 @@ object Recorder {
         val w = workoutOf(track, sport, points, title, routeId?.let { app.db.route(it)?.name })
         val toHc = runCatching { (app.hc.workoutWritePermissions - app.hc.grantedPermissions()).isEmpty() }.getOrDefault(false)
         app.repo.addWorkout(w, toHc)
+        app.scope.launch { Podium.syncQuietly(app) }
         return w
     }
 
@@ -154,6 +158,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private var elapsedBefore = 0L
     private var baro: Double? = null
     private var wake: PowerManager.WakeLock? = null
+    private var hub: SensorHub? = null
     private val handler = Handler(Looper.getMainLooper())
     private var lastNotif = 0L
     private val tick = object : Runnable {
@@ -220,6 +225,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         activeSince = System.currentTimeMillis()
         status = LiveRecording.Status.RUNNING
         listen()
+        if (hub == null && Sensors.paired(this).isNotEmpty()) hub = SensorHub(this).also { it.start() }
         handler.removeCallbacks(tick); handler.post(tick)
     }
 
@@ -242,8 +248,9 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             l.hasAltitude() -> l.altitude
             else -> null
         }
+        val s = hub?.now()
         val fix = Fix(l.time.takeIf { it > 0 } ?: System.currentTimeMillis(), l.latitude, l.longitude,
-            if (l.hasAccuracy()) l.accuracy.toDouble() else 50.0, alt, baro)
+            if (l.hasAccuracy()) l.accuracy.toDouble() else 50.0, alt, baro, s?.hr, s?.cadence, s?.power)
         if (status != LiveRecording.Status.RUNNING) {
             Recorder._state.value = Recorder._state.value.copy(accuracy = fix.acc, lat = fix.lat, lon = fix.lon)
             return
@@ -273,6 +280,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             accuracy = f?.acc, lat = f?.lat, lon = f?.lon, altitude = b.points.lastOrNull()?.ele,
             points = if (Recorder._state.value.points.size == b.points.size) Recorder._state.value.points else b.points.toList(),
             kmTimes = b.kmTimes.toList(),
+            sensors = hub?.now() ?: SensorValues(),
         )
         if (System.currentTimeMillis() - lastNotif > 5000) {
             lastNotif = System.currentTimeMillis()
@@ -316,6 +324,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         runCatching { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(this) }
         runCatching { (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this) }
         runCatching { wake?.release() }
+        runCatching { hub?.stop() }
         super.onDestroy()
     }
 

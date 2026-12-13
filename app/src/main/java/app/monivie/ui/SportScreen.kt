@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Skateboarding
 import androidx.compose.material.icons.filled.Kayaking
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -88,6 +89,7 @@ import app.monivie.data.Period
 import app.monivie.data.Sources
 import app.monivie.data.Sport
 import app.monivie.data.Workout
+import app.monivie.geo.Podium
 import app.monivie.data.WorkoutEnergy
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -212,6 +214,20 @@ private fun ActivitiesView(padding: PaddingValues) {
                 if (live.active) LiveBanner(live) { nav.push(Route.Record()) }
                 else if (app.monivie.geo.Recorder.pending(context)) PendingBanner()
                 else StartHero { nav.push(Route.Record()) }
+                if (Podium.available) {
+                    Spacer(Modifier.height(10.dp))
+                    MvCard(onClick = { nav.push(Route.Sub(Page.LEADERBOARD)) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.EmojiEvents, null, tint = androidx.compose.ui.graphics.Color(0xFFF5A524), modifier = Modifier.size(24.dp))
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text("Classement public", style = MaterialTheme.typography.titleMedium, color = c.text)
+                                Text(if (Podium.joined(context)) "Votre place cette semaine" else "Comparez vos km, sous un pseudo (facultatif)",
+                                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.textSecondary)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 Chips(listOf(Period.WEEK, Period.MONTH, Period.YEAR), period, { it.label }, { period = it; day = today }, Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {

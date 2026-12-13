@@ -4,6 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -163,6 +164,10 @@ fun SettingsScreen(padding: PaddingValues) {
                     nav.push(Route.Sub(Page.OFFLINE))
                 }
                 HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
+                SettingRow("Capteurs Bluetooth", "Cardio, cadence, puissance, foulée", Icons.Default.Bluetooth, c.category(Category.HEART)) {
+                    nav.push(Route.Sub(Page.SENSORS))
+                }
+                HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                 SettingRow("Mises à jour", "Version ${BuildConfig.VERSION_NAME}", Icons.Default.SystemUpdate, c.category(Category.ACTIVITY)) {
                     nav.push(Route.Sub(Page.UPDATES))
                 }
@@ -191,6 +196,8 @@ fun SubScreen(page: Page, padding: PaddingValues) {
                 Page.TODAY_LAYOUT -> TodayLayoutPage()
                 Page.UPDATES -> UpdatesPage()
                 Page.OFFLINE -> OfflinePage()
+                Page.SENSORS -> SensorsPage()
+                Page.LEADERBOARD -> LeaderboardPage()
                 Page.ABOUT -> AboutPage()
             }
         }
@@ -638,7 +645,9 @@ fun AboutPage() {
                 "• Withings : échanges directs entre ce téléphone et Withings, avec votre propre accès développeur.\n" +
                 "• Sport : le GPS ne sert que pendant un enregistrement, et vos traces restent sur le téléphone. Les cartes viennent d'OpenFreeMap, " +
                 "les lieux et itinéraires d'OpenStreetMap (serveurs Overpass), l'altitude des parcours d'Open-Meteo : ces services reçoivent " +
-                "la zone affichée (pas votre trace, ni qui vous êtes).\n" +
+                "la zone affichée (pas votre trace, ni qui vous êtes). Les boucles proposées sont calculées par BRouter (départ et distance seulement).\n" +
+                "• Capteurs Bluetooth : utilisés seulement pendant un enregistrement, jamais pour vous localiser.\n" +
+                "• Classement public : facultatif ; seulement un pseudo, un département si vous le choisissez, et des totaux par jour (km, dénivelé, sorties).\n" +
                 "• Aucun compte Moni-vie, aucune publicité, aucune statistique d'usage.\n" +
                 "• Les rapports et exports ne quittent le téléphone que si vous les partagez ; les copies temporaires sont effacées au bout d'une heure.",
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,

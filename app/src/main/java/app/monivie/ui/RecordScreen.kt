@@ -238,6 +238,16 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
             BigStat(v, u, if (live.sport.usesPace) "Allure" else "Vitesse", Modifier.weight(1f))
             BigStat(Fmt.num(live.ascent, 0), "m", "Dénivelé +", Modifier.weight(1f))
         }
+        // Capteurs Bluetooth : pouls, cadence, puissance en direct
+        val s = live.sensors
+        if (s.hr != null || s.cadence != null || s.power != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth()) {
+                s.hr?.let { BigStat(Fmt.num(it, 0), "bpm", "Pouls", Modifier.weight(1f)) }
+                s.cadence?.let { BigStat(Fmt.num(it, 0), if (live.sport.usesPace) "pas/min" else "tr/min", "Cadence", Modifier.weight(1f)) }
+                s.power?.let { BigStat(Fmt.num(it, 0), "W", "Puissance", Modifier.weight(1f)) }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             val (avg, au) = speedOrPace(live.sport, live.avgSpeed)

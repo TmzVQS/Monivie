@@ -33,6 +33,9 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         val updateRepo = (findProperty("monivieUpdateRepo") as String?).orEmpty()
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
+        // Classement public (serveur TmzVQS/Podium) ; vide = pas encore en service
+        val podium = (findProperty("moniviePodiumUrl") as String?).orEmpty()
+        buildConfigField("String", "PODIUM_URL", "\"$podium\"")
     }
 
     signingConfigs {

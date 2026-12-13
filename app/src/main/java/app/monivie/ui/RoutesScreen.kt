@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import app.monivie.data.Fmt
 import app.monivie.data.Sport
@@ -78,6 +79,12 @@ import app.monivie.geo.GeoFiles
 import app.monivie.geo.ParsedTrack
 import app.monivie.geo.RouteKind
 import app.monivie.geo.SavedRoute
+import app.monivie.geo.LoopSport
+import app.monivie.geo.Suggestion
+import app.monivie.geo.Suggest
+import app.monivie.geo.Trail
+import app.monivie.geo.Overpass
+import app.monivie.geo.Podium
 import app.monivie.ui.map.MvMap
 import app.monivie.ui.map.Marker
 import kotlinx.coroutines.Dispatchers
@@ -93,14 +100,29 @@ fun RoutesView(bottomPadding: androidx.compose.ui.unit.Dp) {
     val nav = LocalNav.current
     val routes by load { db.routes().map { it to Geo.simplify(db.routePoints(it.id), 15.0) } }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) nav.importUri = uri }
+    var suggest by remember { mutableStateOf(false) }
+    if (suggest) SuggestSheet { suggest = false }
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding + 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize(),
     ) {
         item {
-            Button(onClick = { pick.launch(GeoFiles.mimeTypes) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
-                Icon(Icons.Default.FileOpen, null); Spacer(Modifier.width(8.dp)); Text("Importer un fichier (GPX, FIT, KML…)")
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF30A46C), Color(0xFF0090FF)))).clickable { suggest = true }.padding(20.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Me proposer un parcours", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                    Text("Une boucle de la distance voulue, depuis là où vous êtes : rando, course, vélo, VTT, roller.",
+                        style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.padding(top = 4.dp))
+                }
+                Box(Modifier.padding(start = 12.dp).size(54.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Route, null, tint = Color(0xFF30A46C), modifier = Modifier.size(28.dp))
+                }
+            }
+        }
+        item {
+            OutlinedButton(onClick = { pick.launch(GeoFiles.mimeTypes) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                Icon(Icons.Default.FileOpen, null, tint = c.accent); Spacer(Modifier.width(8.dp)); Text("Importer un fichier (GPX, FIT, KML…)", color = c.text)
             }
         }
         item { SitesHelp() }
@@ -362,6 +384,7 @@ fun ImportSheet(uri: Uri, onDismiss: () -> Unit) {
                                 }
                             }
                             busy = false
+                            if (asActivity) app.scope.launch { Podium.syncQuietly(app) }
                             onDismiss()
                             if (skipped > 0 && lastId == null) toast(context, "Cette activité est déjà dans Moni-vie.")
                             lastId?.let { nav.push(if (asActivity) Route.Activity(it) else Route.RouteDetail(it)) }
@@ -387,3 +410,106 @@ private fun guessKind(name: String): RouteKind? {
         else -> null
     }
 }
+
+/** « Me proposer un parcours » : boucles calculées depuis ma position, et itinéraires balisés proches. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SuggestSheet(onDismiss: () -> Unit) {
+    val c = Palette.colors
+    val app = LocalApp.current
+    val nav = LocalNav.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sport by remember { mutableStateOf(LoopSport.HIKING) }
+    var km by remember { mutableStateOf(sport.defaultKm.toFloat()) }
+    var here by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loops by remember { mutableStateOf<List<Suggestion>>(emptyList()) }
+    var trails by remember { mutableStateOf<List<Trail>>(emptyList()) }
+    LaunchedEffect(Unit) { currentLocation(context) { la, lo -> if (here == null) here = la to lo } }
+
+    fun propose() {
+        val (la, lo) = here ?: run { error = "Position inconnue : autorisez la position et sortez à découvert un instant."; return }
+        busy = true; error = null; loops = emptyList(); trails = emptyList()
+        scope.launch {
+            runCatching { Suggest.loops(sport, la, lo, km.toDouble()) }.onSuccess { loops = it }.onFailure { error = it.message }
+            busy = false
+        }
+        scope.launch { runCatching { Suggest.markedTrails(sport, la, lo, km.toDouble()) }.onSuccess { trails = it } }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
+            Text("Me proposer un parcours", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            Text(if (here == null) "Recherche de votre position…" else "Des boucles qui partent d'ici et y reviennent, sur les chemins et petites routes.",
+                style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            Spacer(Modifier.height(14.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LoopSport.entries.forEach { s ->
+                    FilterChip(s == sport, { sport = s; km = s.defaultKm.toFloat(); loops = emptyList(); trails = emptyList() }, { Text(s.label) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = s.kind.color().copy(alpha = 0.2f)))
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(Fmt.num(km.toDouble(), 0), style = TabularNums.copy(fontSize = 34.sp, fontWeight = FontWeight.Bold), color = c.text)
+                Text(" km environ", style = MaterialTheme.typography.titleMedium, color = c.textSecondary, modifier = Modifier.padding(bottom = 6.dp))
+            }
+            androidx.compose.material3.Slider(km, { km = kotlin.math.round(it) }, valueRange = sport.range.first.toFloat()..sport.range.last.toFloat(),
+                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent))
+            Button(enabled = !busy && here != null, onClick = { propose() }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
+                if (busy) { CircularProgressIndicator(Modifier.size(18.dp), color = c.onAccent, strokeWidth = 2.dp); Text("  Calcul des boucles…") }
+                else Text(if (loops.isEmpty()) "Proposer des boucles" else "D'autres propositions")
+            }
+            error?.let { Text(it, color = c.bad, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
+            loops.forEach { s ->
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.field.copy(alpha = 0.6f)).clickable(enabled = !saving) {
+                    saving = true
+                    scope.launch {
+                        val name = "Boucle ${sport.label.lowercase()} de ${kmText(s.distanceM)} km"
+                        val r = app.geo.saveRoute(name, sport.kind, "proposition:brouter", s.points, note = "Boucle proposée par Moni-vie (calcul BRouter sur OpenStreetMap). Vérifiez sur place que les chemins sont praticables.")
+                        saving = false; onDismiss(); nav.push(Route.RouteDetail(r.id))
+                    }
+                }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(72.dp).clip(RoundedCornerShape(14.dp)).background(sport.kind.color().copy(alpha = 0.1f))) {
+                        TrackShape(s.points, sport.kind.color(), Modifier.fillMaxSize().padding(6.dp))
+                    }
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(kmText(s.distanceM) + " km · D+ " + Fmt.num(s.ascentM, 0) + " m", style = MaterialTheme.typography.titleMedium, color = c.text)
+                        Text("Environ " + Fmt.duration(s.seconds / 60) + " · départ vers le " + direction(s.heading), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    }
+                    Text("Garder", style = MaterialTheme.typography.labelLarge, color = c.accent)
+                }
+            }
+            if (trails.isNotEmpty()) {
+                Text("Itinéraires balisés de cette longueur", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+                trails.forEach { t ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(enabled = !saving) {
+                        saving = true
+                        scope.launch {
+                            runCatching {
+                                val g = Overpass.trailGeometry(t.relationId)
+                                app.geo.saveRoute(t.name, t.kind.kind, "osm:relation/${t.relationId}", g, t.osmUrl, t.description)
+                            }.onSuccess { r -> onDismiss(); nav.push(Route.RouteDetail(r.id)) }.onFailure { error = it.message }
+                            saving = false
+                        }
+                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Pill(t.kind.label, androidx.compose.ui.graphics.Color(t.kind.color))
+                        Text("  " + t.name, style = MaterialTheme.typography.bodyMedium, color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
+                        Text(t.distanceKm?.let { Fmt.num(it, 1) + " km" } ?: "", style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+                    }
+                }
+            }
+            if (saving) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(16.dp), color = c.accent, strokeWidth = 2.dp)
+                Text("  Enregistrement du parcours…", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
+        }
+    }
+}
+
+private fun direction(deg: Int): String = listOf("nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest")[((deg + 22) % 360) / 45]

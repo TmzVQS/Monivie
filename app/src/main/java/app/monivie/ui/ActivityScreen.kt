@@ -47,11 +47,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.monivie.data.Fmt
+import app.monivie.data.Energy
 import app.monivie.data.Sources
 import app.monivie.data.Sport
 import app.monivie.geo.Geo
 import app.monivie.geo.GeoFiles
 import app.monivie.geo.GeoPoint
+import app.monivie.geo.Podium
 import app.monivie.ui.map.MvMap
 import app.monivie.ui.map.Marker
 import kotlinx.coroutines.Dispatchers
@@ -143,6 +145,30 @@ fun ActivityScreen(trackId: String) {
                     ElevationProfile(pts, c.accent)
                 }
             }
+            val cads = pts.mapNotNull { it.cad?.takeIf { c -> c > 0 } }
+            val pows = pts.mapNotNull { it.power }
+            if (cads.isNotEmpty() || pows.isNotEmpty()) item {
+                MvCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
+                    Text("Capteurs", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(bottom = 10.dp))
+                    Row(Modifier.fillMaxWidth()) {
+                        if (cads.isNotEmpty()) BigStat(Fmt.num(cads.average(), 0), if (w.sport.usesPace) "pas/min" else "tr/min", "Cadence moy.", Modifier.weight(1f), align = Alignment.Start)
+                        if (pows.isNotEmpty()) {
+                            BigStat(Fmt.num(pows.average(), 0), "W", "Puissance moy.", Modifier.weight(1f), align = Alignment.Start)
+                            BigStat(Fmt.num(pows.max(), 0), "W", "Puissance max.", Modifier.weight(1f), align = Alignment.Start)
+                        }
+                    }
+                }
+            }
+            if (pts.count { it.hr != null } > 30) item {
+                val age = app.prefs.birthDate?.let { Energy.age(it, w.start.atZone(ZoneId.systemDefault()).toLocalDate()) }
+                // FC max : formule de Tanaka (208 − 0,7 × âge), ou la plus haute mesurée si l'âge est inconnu
+                val maxHr = age?.let { 208 - 0.7 * it } ?: (pts.mapNotNull { it.hr }.max() / 0.95)
+                MvCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
+                    Text("Zones cardio", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(bottom = 10.dp))
+                    HeartZones(pts, maxHr, if (age != null) "FC max estimée : ${Fmt.num(maxHr, 0)} bpm (formule de Tanaka, d'après votre âge)."
+                        else "FC max estimée d'après cette séance : indiquez votre date de naissance (Réglages › Profil) pour des zones plus justes.")
+                }
+            }
             if (splits.size >= 2) item {
                 MvCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
                     Text("Kilomètre par kilomètre", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(bottom = 12.dp))
@@ -184,7 +210,7 @@ fun ActivityScreen(trackId: String) {
                     }
                     Text("Source : " + Sources.label(w.source), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
                     if (!confirmDelete) ActionButton(Icons.Default.DeleteOutline, "Supprimer l'activité", Modifier.fillMaxWidth(), c.bad) { confirmDelete = true }
-                    else OutlinedButton(onClick = { scope.launch { app.repo.deleteWorkout(w); nav.pop() } }, modifier = Modifier.fillMaxWidth()) {
+                    else OutlinedButton(onClick = { scope.launch { app.repo.deleteWorkout(w); app.scope.launch { Podium.syncQuietly(app) }; nav.pop() } }, modifier = Modifier.fillMaxWidth()) {
                         Text("Confirmer la suppression (trace comprise)", color = c.bad)
                     }
                 }

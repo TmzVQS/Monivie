@@ -27,6 +27,8 @@ enum class Page(val title: String) {
     TODAY_LAYOUT("Écran Aujourd'hui"),
     UPDATES("Mises à jour"),
     OFFLINE("Cartes hors ligne"),
+    SENSORS("Capteurs Bluetooth"),
+    LEADERBOARD("Classement public"),
     ABOUT("À propos et confidentialité"),
 }
 

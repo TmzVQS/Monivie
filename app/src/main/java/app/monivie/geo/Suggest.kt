@@ -1,0 +1,121 @@
+package app.monivie.geo
+
+import app.monivie.net.Http
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.IOException
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Sports pour lesquels on sait proposer une boucle, avec le profil de calcul BRouter. */
+enum class LoopSport(val label: String, val kind: RouteKind, val profile: String, val defaultKm: Int, val range: IntRange) {
+    HIKING("Randonnée", RouteKind.HIKING, "hiking-mountain", 10, 3..40),
+    RUNNING("Course", RouteKind.RUNNING, "hiking-beta", 8, 2..30),
+    WALKING("Balade", RouteKind.WALKING, "hiking-beta", 5, 1..20),
+    BIKE("Vélo", RouteKind.BIKE, "trekking", 40, 10..150),
+    MTB("VTT", RouteKind.MTB, "mtb", 25, 5..80),
+    ROLLER("Roller", RouteKind.OTHER, "skating", 15, 5..50),
+}
+
+/** Une boucle proposée. [seconds] : durée estimée pour ce sport. */
+data class Suggestion(val points: List<GeoPoint>, val distanceM: Double, val ascentM: Double, val seconds: Double, val heading: Int)
+
+/**
+ * Propose des boucles depuis un point de départ : des points de passage sur un cercle, reliés
+ * par BRouter (calcul d'itinéraire libre sur OpenStreetMap, qui préfère chemins et petites routes
+ * selon le sport), puis la taille du cercle est corrigée pour approcher la distance voulue.
+ */
+object Suggest {
+    private const val R = 6_371_008.8
+    /** Les chemins font des détours : un cercle de périmètre P donne environ 1,3 × P de trajet. */
+    private const val DETOUR = 1.3
+
+    /** Point à [meters] de (lat, lon) dans la direction [bearing] (degrés). */
+    fun offset(lat: Double, lon: Double, meters: Double, bearing: Double): Pair<Double, Double> {
+        val d = meters / R; val b = Math.toRadians(bearing)
+        val p1 = Math.toRadians(lat); val l1 = Math.toRadians(lon)
+        val p2 = asin(sin(p1) * cos(d) + cos(p1) * sin(d) * cos(b))
+        val l2 = l1 + atan2(sin(b) * sin(d) * cos(p1), cos(d) - sin(p1) * sin(p2))
+        return Math.toDegrees(p2) to Math.toDegrees(l2)
+    }
+
+    /** Points de passage d'une boucle d'environ [km] partant vers [heading]. */
+    fun waypoints(lat: Double, lon: Double, km: Double, heading: Double, scale: Double = 1.0): List<Pair<Double, Double>> {
+        val radius = km * 1000 / (2 * PI * DETOUR) * scale
+        val (cLat, cLon) = offset(lat, lon, radius, heading)
+        // Le départ est sur le cercle (à l'angle heading + 180 vu du centre) ; 3 points en tournant
+        return listOf(lat to lon) + (1..3).map { i -> offset(cLat, cLon, radius, heading + 180 + i * 90.0) } + (lat to lon)
+    }
+
+    suspend fun loops(sport: LoopSport, lat: Double, lon: Double, km: Double, count: Int = 3): List<Suggestion> = coroutineScope {
+        val first = (Math.random() * 360).toInt()
+        (0 until count).map { i ->
+            async(Dispatchers.IO) { runCatching { loop(sport, lat, lon, km, ((first + i * 360 / count) % 360).toDouble()) }.getOrNull() }
+        }.map { it.await() }.filterNotNull().sortedBy { abs(it.distanceM - km * 1000) }
+            .let { list -> if (list.isEmpty()) throw IOException("Aucune boucle trouvée ici (serveur de calcul indisponible, ou pas assez de chemins). Réessayez, ou changez de distance.") else list }
+    }
+
+    private suspend fun loop(sport: LoopSport, lat: Double, lon: Double, km: Double, heading: Double): Suggestion {
+        var scale = 1.0
+        var best: Suggestion? = null
+        repeat(2) {
+            val s = route(sport, waypoints(lat, lon, km, heading, scale), heading)
+            if (best == null || abs(s.distanceM - km * 1000) < abs(best!!.distanceM - km * 1000)) best = s
+            val ratio = km * 1000 / s.distanceM
+            if (abs(1 - ratio) < 0.15) return best!!
+            scale *= ratio.coerceIn(0.5, 1.8)
+        }
+        return best!!
+    }
+
+    private suspend fun route(sport: LoopSport, pts: List<Pair<Double, Double>>, heading: Double): Suggestion = withContext(Dispatchers.IO) {
+        val lonlats = pts.joinToString("|") { (la, lo) -> String.format(Locale.ROOT, "%.6f,%.6f", lo, la) }
+        val url = "https://brouter.de/brouter?lonlats=$lonlats&profile=${sport.profile}&alternativeidx=0&format=geojson"
+        val req = Request.Builder().url(url).header("User-Agent", Http.userAgent + " (Android ; propositions de boucles)").build()
+        Http.client.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("calcul impossible (${r.code})")
+            parse(r.body.string(), sport, heading.toInt())
+        }
+    }
+
+    fun parse(json: String, sport: LoopSport, heading: Int = 0): Suggestion {
+        val f = JSONObject(json).getJSONArray("features").getJSONObject(0)
+        val c = f.getJSONObject("geometry").getJSONArray("coordinates")
+        val pts = (0 until c.length()).map { i ->
+            val p = c.getJSONArray(i)
+            GeoPoint(p.getDouble(1), p.getDouble(0), if (p.length() > 2) p.getDouble(2) else null)
+        }
+        val props = f.getJSONObject("properties")
+        val dist = props.optString("track-length").toDoubleOrNull() ?: Geo.length(pts)
+        val up = props.optString("filtered ascend").toDoubleOrNull() ?: Geo.climb(pts).first
+        val down = Geo.climb(pts).second
+        val secs = when (sport) {
+            LoopSport.HIKING, LoopSport.WALKING -> app.monivie.ui.hikingHours(dist, up, down) * 3600 * (if (sport == LoopSport.WALKING) 1.1 else 1.0)
+            LoopSport.RUNNING -> dist / (10 / 3.6) + up * 1.5          // 10 km/h, +1,5 s par mètre de montée
+            else -> props.optString("total-time").toDoubleOrNull() ?: (dist / (18 / 3.6))
+        }
+        return Suggestion(pts, dist, up, secs, heading)
+    }
+
+    /** Itinéraires balisés d'OpenStreetMap proches, de longueur voisine (± 35 %), les plus proches d'abord. */
+    suspend fun markedTrails(sport: LoopSport, lat: Double, lon: Double, km: Double): List<Trail> {
+        val kind = when (sport) {
+            LoopSport.HIKING, LoopSport.WALKING -> TrailKind.HIKING; LoopSport.RUNNING -> TrailKind.RUNNING
+            LoopSport.BIKE, LoopSport.ROLLER -> TrailKind.BIKE; LoopSport.MTB -> TrailKind.MTB
+        }
+        val (s, w) = offset(lat, lon, 12_000.0, 225.0); val (n, e) = offset(lat, lon, 12_000.0, 45.0)
+        return Overpass.trails(setOf(kind), Bounds(s, w, n, e))
+            .filter { t -> t.distanceKm?.let { it in km * 0.65..km * 1.35 } ?: false }
+            .sortedBy { Geo.distance(lat, lon, it.lat, it.lon) }
+            .take(8)
+    }
+}

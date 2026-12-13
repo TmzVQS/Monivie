@@ -104,7 +104,9 @@ object GeoFiles {
         val lon = e.getAttribute("lon").toDoubleOrNull() ?: return null
         val hr = e.all("hr").firstOrNull()?.textContent?.trim()?.toDoubleOrNull()
             ?: e.all("heartrate").firstOrNull()?.textContent?.trim()?.toDoubleOrNull()
-        return GeoPoint(lat, lon, e.text("ele")?.toDoubleOrNull(), time(e.text("time")), hr, seg)
+        val cad = e.all("cad").firstOrNull()?.textContent?.trim()?.toDoubleOrNull()
+        val power = (e.all("power").firstOrNull() ?: e.all("PowerInWatts").firstOrNull())?.textContent?.trim()?.toDoubleOrNull()
+        return GeoPoint(lat, lon, e.text("ele")?.toDoubleOrNull(), time(e.text("time")), hr, seg, cad, power)
     }
 
     private fun parseGpx(root: Element): List<ParsedTrack> {
@@ -131,7 +133,8 @@ object GeoFiles {
                     val lat = pos.text("LatitudeDegrees")?.toDoubleOrNull() ?: continue
                     val lon = pos.text("LongitudeDegrees")?.toDoubleOrNull() ?: continue
                     pts += GeoPoint(lat, lon, tp.text("AltitudeMeters")?.toDoubleOrNull(), time(tp.text("Time")),
-                        tp.kid("HeartRateBpm")?.text("Value")?.toDoubleOrNull(), s)
+                        tp.kid("HeartRateBpm")?.text("Value")?.toDoubleOrNull(), s, tp.text("Cadence")?.toDoubleOrNull(),
+                        tp.all("Watts").firstOrNull()?.textContent?.trim()?.toDoubleOrNull())
                 }
             }
             return pts
@@ -257,7 +260,17 @@ object GeoFiles {
                 append("      <trkpt lat=\"").append("%.7f".format(java.util.Locale.ROOT, p.lat)).append("\" lon=\"").append("%.7f".format(java.util.Locale.ROOT, p.lon)).append("\">")
                 p.ele?.let { append("<ele>").append("%.1f".format(java.util.Locale.ROOT, it)).append("</ele>") }
                 p.t?.let { append("<time>").append(iso.format(Instant.ofEpochMilli(it))).append("</time>") }
-                p.hr?.let { append("<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>").append(it.toInt()).append("</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions>") }
+                if (p.hr != null || p.cad != null || p.power != null) {
+                    append("<extensions>")
+                    p.power?.let { append("<power>").append(it.toInt()).append("</power>") }
+                    if (p.hr != null || p.cad != null) {
+                        append("<gpxtpx:TrackPointExtension>")
+                        p.hr?.let { append("<gpxtpx:hr>").append(it.toInt()).append("</gpxtpx:hr>") }
+                        p.cad?.let { append("<gpxtpx:cad>").append(it.toInt()).append("</gpxtpx:cad>") }
+                        append("</gpxtpx:TrackPointExtension>")
+                    }
+                    append("</extensions>")
+                }
                 append("</trkpt>\n")
             }
             append("    </trkseg>\n")
@@ -322,6 +335,7 @@ object Fit {
         var pos = start
         val bb = ByteBuffer.wrap(b).order(if (d.big) ByteOrder.BIG_ENDIAN else ByteOrder.LITTLE_ENDIAN)
         var lat: Int? = null; var lon: Int? = null; var alt: Double? = null; var hr: Double? = null; var ts: Long? = compressedTs
+        var cad: Double? = null; var pow: Double? = null
         var sportCode: Int? = null
         for ((num, size, _) in d.fields) {
             if (pos + size > b.size) return b.size
@@ -332,13 +346,15 @@ object Fit {
                 2 -> if (size == 2 && alt == null) (bb.getShort(pos).toInt() and 0xFFFF).takeIf { it != 0xFFFF }?.let { alt = it / 5.0 - 500 }
                 78 -> if (size == 4) bb.getInt(pos).toLong().and(0xFFFFFFFFL).takeIf { it != 0xFFFFFFFFL }?.let { alt = it / 5.0 - 500 }
                 3 -> if (size == 1) (b[pos].toInt() and 0xFF).takeIf { it != 0xFF }?.let { hr = it.toDouble() }
+                4 -> if (size == 1) (b[pos].toInt() and 0xFF).takeIf { it != 0xFF }?.let { cad = it.toDouble() }
+                7 -> if (size == 2) (bb.getShort(pos).toInt() and 0xFFFF).takeIf { it != 0xFFFF }?.let { pow = it.toDouble() }
             } else if (d.global == 18 && num == 5 && size == 1) sportCode = b[pos].toInt() and 0xFF
             pos += size
         }
         pos += d.devSize
         val semi = 180.0 / 2147483648.0
         val point = if (d.global == 20 && lat != null && lon != null)
-            GeoPoint(lat!! * semi, lon!! * semi, alt, ts?.let { (it + FIT_EPOCH) * 1000 }, hr) else null
+            GeoPoint(lat!! * semi, lon!! * semi, alt, ts?.let { (it + FIT_EPOCH) * 1000 }, hr, 0, cad, pow) else null
         val sport = when (sportCode) {
             1 -> Sport.RUNNING; 2 -> Sport.CYCLING; 5 -> Sport.SWIMMING; 11 -> Sport.WALKING; 17 -> Sport.HIKING
             13 -> Sport.SKIING; 15 -> Sport.ROWING; 30 -> Sport.ROLLER; 41 -> Sport.KAYAK; else -> null

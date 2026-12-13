@@ -3,7 +3,8 @@ package app.monivie.geo
 import app.monivie.data.Sport
 
 /** Une position reçue du GPS. [acc] : précision (m), [alt] : altitude (m), [baro] : altitude du baromètre (m, relative). */
-data class Fix(val t: Long, val lat: Double, val lon: Double, val acc: Double, val alt: Double? = null, val baro: Double? = null, val hr: Double? = null)
+data class Fix(val t: Long, val lat: Double, val lon: Double, val acc: Double, val alt: Double? = null, val baro: Double? = null,
+    val hr: Double? = null, val cad: Double? = null, val power: Double? = null)
 
 /**
  * Construit une séance à partir des positions du GPS, sans Android (testable) :
@@ -107,7 +108,7 @@ class TrackBuilder(val sport: Sport, private val autoPause: Boolean = true) {
 
     private fun keep(f: Fix, alt: Double?): GeoPoint {
         alt?.let { climb(it) }
-        val p = GeoPoint(f.lat, f.lon, alt, f.t, f.hr, seg)
+        val p = GeoPoint(f.lat, f.lon, alt, f.t, f.hr, seg, f.cad, f.power)
         points += p
         return p
     }
