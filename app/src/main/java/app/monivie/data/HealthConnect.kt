@@ -534,10 +534,16 @@ class HealthConnect(private val context: Context) {
                 EXERCISE_TYPE_ROCK_CLIMBING to Sport.CLIMBING, EXERCISE_TYPE_BOXING to Sport.BOXING,
                 EXERCISE_TYPE_MARTIAL_ARTS to Sport.BOXING, EXERCISE_TYPE_DANCING to Sport.DANCING,
                 EXERCISE_TYPE_SKIING to Sport.SKIING,
+                EXERCISE_TYPE_SKATING to Sport.ROLLER,
+                EXERCISE_TYPE_PADDLING to Sport.KAYAK,
             )
         }
+        /** Sports de Moni-vie absents de la table (écriture seulement). */
+        private val WRITE_ONLY: Map<Sport, Int> = with(ExerciseSessionRecord) {
+            mapOf(Sport.MTB to EXERCISE_TYPE_BIKING, Sport.TRAIL to EXERCISE_TYPE_RUNNING, Sport.SKATEBOARD to EXERCISE_TYPE_SKATING)
+        }
         fun sportOf(type: Int): Sport = SPORT_TYPES[type] ?: Sport.OTHER
-        fun typeOf(sport: Sport): Int = SPORT_TYPES.entries.firstOrNull { it.value == sport }?.key ?: ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
+        fun typeOf(sport: Sport): Int = WRITE_ONLY[sport] ?: SPORT_TYPES.entries.firstOrNull { it.value == sport }?.key ?: ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
         // Actions de l'écran système de Health Connect (Android 14+)
         const val ACTION_HOME_SETTINGS = "android.health.connect.action.HEALTH_HOME_SETTINGS"
         const val ACTION_MANAGE_DATA = "android.health.connect.action.MANAGE_HEALTH_DATA"

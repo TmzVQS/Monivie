@@ -30,6 +30,11 @@ enum class Sport(val key: String, val label: String, val met: Double, val distan
     BOXING("boxing", "Boxe / arts martiaux", 7.8),
     DANCING("dancing", "Danse", 5.0),
     SKIING("skiing", "Ski", 7.0, true),
+    MTB("mtb", "VTT", 8.5, true),
+    TRAIL("trail", "Trail", 10.0, true),
+    ROLLER("roller", "Roller", 7.5, true),
+    SKATEBOARD("skateboard", "Skateboard", 5.0, true),
+    KAYAK("kayak", "Kayak / canoë", 5.0, true),
     OTHER("other", "Autre activité", 5.0);
 
     companion object {
@@ -52,6 +57,10 @@ data class Workout(
     val avgHr: Double? = null,
     val maxHr: Double? = null,
     val title: String? = null,
+    /** Dénivelé positif (m), si la séance a une trace. */
+    val ascentM: Double? = null,
+    /** Identifiant de la trace GPS (table track_points), si la séance en a une. */
+    val trackId: String? = null,
 ) {
     val minutes: Double get() = Duration.between(start, end).seconds / 60.0
     /** Vitesse moyenne (km/h), si la distance est connue. */
@@ -73,9 +82,9 @@ object WorkoutEnergy {
     /** MET d'après la vitesse, pour la marche, la course et le vélo. */
     fun metFromSpeed(sport: Sport, kmh: Double): Double? = when (sport) {
         // ACSM : VO₂ = 3,5 + 0,2 × v (course) ou 0,1 × v (marche), v en m/min ; 1 MET = 3,5 ml/kg/min
-        Sport.RUNNING, Sport.TREADMILL -> (3.5 + 0.2 * kmh * 1000 / 60) / 3.5
+        Sport.RUNNING, Sport.TREADMILL, Sport.TRAIL -> (3.5 + 0.2 * kmh * 1000 / 60) / 3.5
         Sport.WALKING, Sport.HIKING -> (3.5 + 0.1 * kmh * 1000 / 60) / 3.5 + (if (sport == Sport.HIKING) 1.5 else 0.0)
-        Sport.CYCLING -> when {
+        Sport.CYCLING, Sport.MTB -> when {
             kmh < 16 -> 4.0; kmh < 19 -> 6.8; kmh < 22 -> 8.0; kmh < 25 -> 10.0; kmh < 30 -> 12.0; else -> 15.8
         }
         else -> null
@@ -138,6 +147,8 @@ object WorkoutMerge {
                 avgHr = k.avgHr ?: w.avgHr,
                 maxHr = k.maxHr ?: w.maxHr,
                 title = k.title ?: w.title,
+                ascentM = k.ascentM ?: w.ascentM,
+                trackId = k.trackId ?: w.trackId,
             )
         }
         return kept.sortedByDescending { it.start }

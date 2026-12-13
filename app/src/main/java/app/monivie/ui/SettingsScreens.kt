@@ -3,6 +3,7 @@ package app.monivie.ui
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -158,6 +159,10 @@ fun SettingsScreen(padding: PaddingValues) {
                     nav.push(Route.Sub(Page.TODAY_LAYOUT))
                 }
                 HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
+                SettingRow("Cartes hors ligne", "Zones gardées sur le téléphone", Icons.Default.Map, c.category(Category.BODY)) {
+                    nav.push(Route.Sub(Page.OFFLINE))
+                }
+                HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                 SettingRow("Mises à jour", "Version ${BuildConfig.VERSION_NAME}", Icons.Default.SystemUpdate, c.category(Category.ACTIVITY)) {
                     nav.push(Route.Sub(Page.UPDATES))
                 }
@@ -185,6 +190,7 @@ fun SubScreen(page: Page, padding: PaddingValues) {
                 Page.APPEARANCE -> AppearancePage()
                 Page.TODAY_LAYOUT -> TodayLayoutPage()
                 Page.UPDATES -> UpdatesPage()
+                Page.OFFLINE -> OfflinePage()
                 Page.ABOUT -> AboutPage()
             }
         }
@@ -630,6 +636,9 @@ fun AboutPage() {
             "• Vos données de santé restent sur ce téléphone, dans le stockage privé de Moni-vie (exclu des sauvegardes d'Android). Réglages › Sauvegarde permet d'en garder une copie chiffrée par votre mot de passe, là où vous le choisissez.\n" +
                 "• Health Connect : lecture seule, uniquement les types que vous autorisez.\n" +
                 "• Withings : échanges directs entre ce téléphone et Withings, avec votre propre accès développeur.\n" +
+                "• Sport : le GPS ne sert que pendant un enregistrement, et vos traces restent sur le téléphone. Les cartes viennent d'OpenFreeMap, " +
+                "les lieux et itinéraires d'OpenStreetMap (serveurs Overpass), l'altitude des parcours d'Open-Meteo : ces services reçoivent " +
+                "la zone affichée (pas votre trace, ni qui vous êtes).\n" +
                 "• Aucun compte Moni-vie, aucune publicité, aucune statistique d'usage.\n" +
                 "• Les rapports et exports ne quittent le téléphone que si vous les partagez ; les copies temporaires sont effacées au bout d'une heure.",
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,

@@ -26,13 +26,23 @@ enum class Page(val title: String) {
     APPEARANCE("Apparence"),
     TODAY_LAYOUT("Écran Aujourd'hui"),
     UPDATES("Mises à jour"),
+    OFFLINE("Cartes hors ligne"),
     ABOUT("À propos et confidentialité"),
 }
 
 sealed interface Route {
     data class Detail(val metric: Metric, val period: Period, val day: LocalDate) : Route
     data class Sub(val page: Page) : Route
+    /** Séance avec trace GPS : carte, profil, kilomètres. */
+    data class Activity(val trackId: String) : Route
+    /** Parcours enregistré (importé, OpenStreetMap, tiré d'une séance). */
+    data class RouteDetail(val routeId: String) : Route
+    /** Enregistrement GPS (en suivant un parcours si [routeId]). */
+    data class Record(val routeId: String? = null) : Route
 }
+
+/** Écrans plein cadre, sans barre de titre (ils ont la leur, sur la carte). */
+val Route.immersive get() = this is Route.Activity || this is Route.RouteDetail || this is Route.Record
 
 /** Navigation : un onglet, plus une pile d'écrans par-dessus. */
 class Nav {
@@ -43,6 +53,10 @@ class Nav {
     /** Formulaire de saisie manuelle ouvert (mesure proposée par défaut). */
     var manualEntry by androidx.compose.runtime.mutableStateOf<Metric?>(null)
     var manualOpen by androidx.compose.runtime.mutableStateOf(false)
+    /** Onglet Sport : 0 = activités, 1 = explorer, 2 = parcours. */
+    var sportView by androidx.compose.runtime.mutableStateOf(0)
+    /** Fichier de trace reçu (« Ouvrir avec », « Partager ») à importer. */
+    var importUri by androidx.compose.runtime.mutableStateOf<android.net.Uri?>(null)
 
     fun push(r: Route) { stack += r }
     fun pop(): Boolean = if (stack.isNotEmpty()) { stack.removeAt(stack.lastIndex); true } else false

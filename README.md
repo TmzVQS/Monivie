@@ -1,6 +1,6 @@
 # Moni-vie
 
-**Un centre de santé pour Android, sans Google et sans compte.** Moni-vie rassemble toutes vos mesures de santé — sommeil, cœur, tension, poids, activité, nutrition — les compare dans le temps et en fait un rapport PDF à montrer à votre médecin. Pensé pour GrapheneOS, il fonctionne sur tout Android avec Health Connect.
+**Un centre de santé et de sport pour Android, sans Google et sans compte.** Moni-vie rassemble toutes vos mesures de santé — sommeil, cœur, tension, poids, activité, nutrition — les compare dans le temps et en fait un rapport PDF à montrer à votre médecin. Il enregistre aussi vos sorties au GPS (course, rando, vélo, VTT…), montre les itinéraires et les lieux de sport autour de vous, et lit les parcours des sites de randonnée : vos traces restent chez vous. Pensé pour GrapheneOS, il fonctionne sur tout Android avec Health Connect.
 
 [![Dernière version](https://img.shields.io/github/v/release/TmzVQS/Monivie?label=version&color=e5484d)](../../releases/latest)
 ![Android 9+](https://img.shields.io/badge/Android-9%2B-3ddc84?logo=android&logoColor=white)
@@ -19,6 +19,10 @@
 - **Plus de 60 mesures** : sommeil, fréquence cardiaque, VFC, tension, SpO₂, température, respiration, poids, masse grasse/musculaire/osseuse, hydratation, VO₂ max, pas, distance, calories, étages, exercice, apport calorique et macronutriments, glycémie…
 - **Tendances et comparaisons** : jour, semaine, mois, année ; période précédente, même période l'an dernier, 30 derniers jours, 12 derniers mois. **Sur le long terme** : tout l'historique mois par mois, comparaison avec il y a 1, 2, 3 ans et plus, avec vos débuts et la moyenne depuis le début, records haut et bas datés.
 - **Rapport pour le médecin** (PDF) : synthèse par catégorie avec évolution, tension classée selon les seuils de la Société européenne d'hypertension (mesure à domicile 135/85), tableau des mesures, sommeil et index d'apnées, courbes, vos notes. **Envoi chiffré** au soignant : le PDF part chiffré d'un côté, la clé de l'autre (lien ou QR code), ouvert dans le navigateur avec [Pli](https://tmzvqs.github.io/Pli/). Ou **envoi à [Carnet](https://github.com/TmzVQS/Carnet)** : le téléphone relié une fois (un QR code), « Envoyer à … » range le rapport et les courbes dans votre dossier sur l'ordinateur du soignant ou de la famille. **Export CSV** de toutes les données.
+- **Enregistrer une activité au GPS**, comme Strava mais sans compte : course, trail, marche, rando, vélo, VTT, roller, skate, ski, kayak… Carte en direct, gros chrono, distance, allure ou vitesse, dénivelé (baromètre du téléphone s'il en a un), pause automatique quand vous vous arrêtez, et l'enregistrement continue écran éteint. Ensuite : la carte de la sortie, le profil d'altitude, chaque kilomètre (allure, D+, pouls), vos **meilleurs efforts** (1 km, 5 km, 10 km, semi…) et vos **records**.
+- **Explorer autour de soi** : sur la carte, les **itinéraires balisés** (GR, PR, circuits VTT, véloroutes, parcours santé) et les **lieux de sport** : salles, street workout, **skateparks**, piscines, escalade, terrains, pistes d'athlétisme, parcs, points d'eau, avec adresse, horaires, revêtement, éclairage… (données OpenStreetMap). Un itinéraire se garde en un geste, avec son dénivelé.
+- **Parcours** : gardez ceux d'OpenStreetMap, de vos sorties, ou **importez ceux de Visorando, AllTrails, Komoot, Wikiloc, UtagawaVTT, Strava, Garmin…** (fichiers **GPX, KML, KMZ, TCX, FIT, GeoJSON** : « Ouvrir avec » ou « Partager » → Moni-vie). Puis **suivez-les** pendant l'enregistrement (distance restante, alerte hors parcours), exportez-les en GPX ou ouvrez-les dans Organic Maps.
+- **Cartes hors ligne** : gardez sur le téléphone la zone de votre choix (fond clair et sombre, jusqu'aux chemins).
 - **Sport** : vos séances (course, vélo, natation, musculation…) venues de Health Connect, de Withings ou de l'export Apple Santé, sans doublon, avec bilan par semaine, mois ou année. Les calories brûlées sont celles de l'appareil quand il les mesure ; sinon Moni-vie les calcule d'après votre fréquence cardiaque (équation de Keytel), votre vitesse (équations de l'ACSM) ou le type d'activité (tables MET), et dit toujours comment. Une séance peut être ajoutée à la main et enregistrée aussi dans Health Connect.
 - **Saisie manuelle** : tension, poids, glycémie, température, SpO₂… avec contrôle des valeurs.
 - **Sauvegarde chiffrée** : tout Moni-vie (données, historique Health Connect, réglages, accès Withings) dans un seul fichier protégé par votre mot de passe. À envoyer vers Proton Drive ou ailleurs en un geste, ou automatique chaque jour vers un dossier et/ou un NAS (WebDAV). Restauration sur un nouveau téléphone.
@@ -28,6 +32,11 @@
 <img src="docs/screenshots/9-rapport-pdf.png" width="283" alt="Rapport PDF pour le médecin" />
 <img src="docs/screenshots/8-sombre.png" width="200" alt="Thème sombre" />
 <img src="docs/screenshots/10-sport.png" width="200" alt="Séances de sport" />
+<img src="docs/screenshots/13-enregistrement.png" width="200" alt="Enregistrement GPS en direct" />
+<img src="docs/screenshots/14-activite.png" width="200" alt="Une activité : carte et chiffres" />
+<img src="docs/screenshots/15-kilometres.png" width="200" alt="Profil, kilomètres et meilleurs efforts" />
+<img src="docs/screenshots/16-explorer.png" width="200" alt="Explorer : lieux de sport et itinéraires" />
+<img src="docs/screenshots/17-parcours.png" width="200" alt="Un itinéraire OpenStreetMap avec son profil" />
 <img src="docs/screenshots/11-long-terme.png" width="200" alt="Sur le long terme" />
 
 ## D'où viennent les données
@@ -67,7 +76,9 @@ Health Connect et Moni-vie gardent tout sur le téléphone : s'il est perdu, l'h
 
 ## Confidentialité
 
-Les données restent sur le téléphone, dans le stockage privé de l'appli (sauvegarde Android désactivée) ; elles n'en sortent que dans une sauvegarde chiffrée, là où vous l'envoyez. Pas de compte, pas de publicité, pas de statistiques. Les seules connexions : l'API Withings si vous la reliez, votre NAS si vous en réglez un, et GitHub pour vérifier les mises à jour.
+Les données restent sur le téléphone, dans le stockage privé de l'appli (sauvegarde Android désactivée) ; elles n'en sortent que dans une sauvegarde chiffrée, là où vous l'envoyez. Pas de compte, pas de publicité, pas de statistiques. Les seules connexions : l'API Withings si vous la reliez, votre NAS si vous en réglez un, GitHub pour vérifier les mises à jour, et pour le sport les cartes [OpenFreeMap](https://openfreemap.org), les lieux et itinéraires [OpenStreetMap](https://www.openstreetmap.org) (serveurs Overpass) et l'altitude des parcours [Open-Meteo](https://open-meteo.com) : ils ne reçoivent que la zone affichée, jamais vos traces. Le GPS ne sert que pendant un enregistrement.
+
+Cartes © [OpenMapTiles](https://openmaptiles.org) · données © contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL) · altitude Copernicus DEM via Open-Meteo.
 
 > Moni-vie n'est pas un dispositif médical. Les scores sont des estimations ; parlez de vos mesures à un professionnel de santé.
 

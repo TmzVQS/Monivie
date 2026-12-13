@@ -159,6 +159,10 @@ data class Sample(val metric: Metric, val time: Long, val value: Double, val sou
 /** Origines des données, de la plus prioritaire à la moins prioritaire par défaut. */
 object Sources {
     const val MANUAL = "manuel"
+    /** Séances enregistrées avec le GPS du téléphone. */
+    const val GPS = "gps"
+    /** Séances importées d'un fichier (GPX, FIT, TCX…). */
+    const val IMPORT = "fichier"
     const val WITHINGS = "withings"
     const val HEALTH_CONNECT = "hc"
     const val COMPUTED = "calcul"
@@ -166,7 +170,7 @@ object Sources {
     /** Données Health Connect d'un ancien téléphone, reprises d'une sauvegarde (jamais effacées par la synchro). */
     const val ARCHIVE = "sauvegarde"
 
-    val defaultOrder = listOf(MANUAL, WITHINGS, HEALTH_CONNECT, APPLE, ARCHIVE, COMPUTED)
+    val defaultOrder = listOf(MANUAL, GPS, IMPORT, WITHINGS, HEALTH_CONNECT, APPLE, ARCHIVE, COMPUTED)
 
     /** Source d'une ligne restaurée : « hc:… » → « sauvegarde:hc:… », le reste inchangé. */
     fun restored(source: String): String =
@@ -184,6 +188,8 @@ object Sources {
 
     fun label(source: String): String = when {
         source == MANUAL -> "Saisie manuelle"
+        source == GPS -> "Enregistrée avec Moni-vie (GPS)"
+        source == IMPORT -> "Fichier importé"
         source == WITHINGS -> "Withings"
         source == COMPUTED -> "Calcul Moni-vie"
         source == APPLE -> "Apple Santé (import)"

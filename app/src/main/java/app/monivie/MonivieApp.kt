@@ -27,6 +27,7 @@ class MonivieApp : Application() {
     lateinit var appleImport: app.monivie.data.AppleHealthImport; private set
     lateinit var updater: Updater; private set
     lateinit var backup: app.monivie.data.Backup; private set
+    lateinit var geo: app.monivie.geo.GeoStore; private set
 
     override fun onCreate() {
         super.onCreate()
@@ -36,6 +37,9 @@ class MonivieApp : Application() {
         withings = Withings(prefs, db, Http.client)
         repo = Repo(prefs, db, hc, withings, scope)
         report = Report(this, repo, prefs)
+        geo = app.monivie.geo.GeoStore(db, repo)
+        // Cartes : client HTTP de l'appli (nom, 4 requêtes à la fois au plus)
+        runCatching { app.monivie.ui.map.MapStyles.init(this); app.monivie.geo.OfflineMaps.configureHttp() }
         appleImport = app.monivie.data.AppleHealthImport(this, db, prefs) { repo.computeDerived(); repo.changed() }
         updater = Updater(this)
         backup = app.monivie.data.Backup(this, prefs, db, Http.client) { repo.computeDerived(); repo.changed(); repo.syncInBackground() }

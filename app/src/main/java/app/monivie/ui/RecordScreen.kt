@@ -1,0 +1,401 @@
+package app.monivie.ui
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import app.monivie.data.Fmt
+import app.monivie.data.Sport
+import app.monivie.geo.Geo
+import app.monivie.geo.GeoPoint
+import app.monivie.geo.LiveRecording
+import app.monivie.geo.Recorder
+import app.monivie.geo.RecordService
+import app.monivie.ui.map.MapHandle
+import app.monivie.ui.map.MvMap
+import kotlinx.coroutines.launch
+
+/** Sports proposés à l'enregistrement GPS (ceux où une trace a du sens). */
+val GPS_SPORTS = listOf(Sport.RUNNING, Sport.TRAIL, Sport.WALKING, Sport.HIKING, Sport.CYCLING, Sport.MTB,
+    Sport.ROLLER, Sport.SKATEBOARD, Sport.SKIING, Sport.KAYAK, Sport.SWIMMING, Sport.OTHER)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RecordScreen(routeId: String?) {
+    val c = Palette.colors
+    val app = LocalApp.current
+    val nav = LocalNav.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val live by Recorder.state.collectAsState()
+    val effectiveRoute = if (live.active) live.routeId else routeId
+    val route by load(effectiveRoute) { effectiveRoute?.let { db.route(it) } }
+    val routeLoaded by load(effectiveRoute) { effectiveRoute?.let { db.routePoints(it) } ?: emptyList() }
+    val routePts = routeLoaded ?: emptyList()
+    var sport by remember { mutableStateOf(Sport.RUNNING) }
+    LaunchedEffect(route) { route?.let { if (!live.active) sport = it.kind.sport } }
+    var granted by remember { mutableStateOf(Recorder.hasPermission(context)) }
+    var preview by remember { mutableStateOf<Location?>(null) }
+    var follow by remember { mutableStateOf(true) }
+    var finishing by remember { mutableStateOf(false) }
+    var map by remember { mutableStateOf<MapHandle?>(null) }
+
+    val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        granted = r[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        if (granted && Build.VERSION.SDK_INT >= 33) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    // GPS allumé avant le départ : on voit sa précision et on part avec une bonne position
+    if (granted && !live.active) GpsPreview { preview = it }
+
+    val lat = live.lat ?: preview?.latitude
+    val lon = live.lon ?: preview?.longitude
+    val acc = live.accuracy ?: preview?.accuracy?.toDouble()
+    val accent = c.accent
+
+    // Carte : position, trace, parcours suivi
+    LaunchedEffect(map, lat, lon, live.points.size, routePts, follow) {
+        val m = map ?: return@LaunchedEffect
+        if (routePts.isNotEmpty()) m.line("route", routePts, (route?.kind?.color() ?: c.accent), 6f, opacity = 0.55f)
+        if (live.points.size >= 2) m.line("trace", live.points, accent, 5f)
+        if (lat != null && lon != null) {
+            m.me(lat, lon, acc, accent)
+            if (follow) m.center(lat, lon, if (m.zoom < 13) 16.0 else null)
+        }
+    }
+    LaunchedEffect(map, routePts) { if (routePts.isNotEmpty() && lat == null) map?.fit(routePts) }
+
+    Box(Modifier.fillMaxSize().background(c.background)) {
+        MvMap(Modifier.fillMaxSize(), dark = c.isDark, compassTopDp = 72,
+            onReady = { m -> map = m; follow = true },
+            onMove = { _, idle -> if (!idle) follow = false })
+
+        // Haut : retour, état du GPS
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "Retour") { nav.pop() }
+            Spacer(Modifier.width(10.dp))
+            GpsPill(granted, acc)
+            Spacer(Modifier.weight(1f))
+            AnimatedVisibility(!follow && lat != null, enter = fadeIn(), exit = fadeOut()) {
+                RoundButton(Icons.Default.MyLocation, "Recentrer") { follow = true }
+            }
+        }
+
+        // Bas : panneau de commande
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .shadow(24.dp, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(c.card)
+            .navigationBarsPadding().padding(top = 18.dp, bottom = 16.dp)) {
+            if (!live.active) {
+                route?.let { r ->
+                    Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Pill(r.kind.label, r.kind.color())
+                        Text("  " + r.name, style = MaterialTheme.typography.bodyMedium, color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
+                        Text(kmText(r.distanceM) + " km", style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+                    }
+                }
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(GPS_SPORTS) { s -> SportChip(s, s == sport) { sport = s } }
+                }
+                Spacer(Modifier.height(18.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (!granted) {
+                        Button(onClick = { askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
+                            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp)) {
+                            Icon(Icons.Default.GpsFixed, null); Spacer(Modifier.width(8.dp)); Text("Autoriser la position")
+                        }
+                    } else StartButton(ready = acc != null && acc <= 30) { Recorder.start(context, sport, routeId) }
+                }
+                Text(
+                    if (!granted) "Moni-vie utilise le GPS seulement pendant l'enregistrement. La trace reste sur votre téléphone."
+                    else if (acc == null || acc > 30) "Attendez que le GPS soit précis pour une trace propre (à découvert, c'est plus rapide)."
+                    else "Le GPS est prêt. L'enregistrement continue écran éteint.",
+                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+                    modifier = Modifier.padding(horizontal = 24.dp).padding(top = 12.dp).fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            } else {
+                LivePanel(live, route?.name, routePts)
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    if (live.status == LiveRecording.Status.RUNNING) {
+                        ControlButton(Icons.Default.Pause, "Pause", c.text, c.field, 76) { Recorder.pause(context) }
+                    } else {
+                        ControlButton(Icons.Default.Stop, "Terminer", Color.White, Color(0xFF1C2024), 68) { finishing = true }
+                        Spacer(Modifier.width(28.dp))
+                        ControlButton(Icons.Default.PlayArrow, "Reprendre", c.onAccent, c.accent, 76) { Recorder.resume(context) }
+                    }
+                }
+            }
+        }
+    }
+
+    if (finishing) FinishSheet(live, onDismiss = { finishing = false }) { save, title ->
+        scope.launch {
+            val w = Recorder.finish(context, save, title)
+            finishing = false
+            nav.pop()
+            if (w?.trackId != null) nav.push(Route.Activity(w.trackId))
+        }
+    }
+}
+
+/** Chiffres en direct. */
+@Composable
+private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<GeoPoint>) {
+    val c = Palette.colors
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        val banner = when {
+            live.status == LiveRecording.Status.PAUSED -> "En pause" to c.textSecondary
+            live.autoPaused -> "Pause automatique : vous êtes arrêté" to Color(0xFFF5A524)
+            else -> null
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(live.sport.icon(), null, tint = c.accent, modifier = Modifier.size(18.dp))
+            Text(" " + live.sport.label + (routeName?.let { " · $it" } ?: ""), style = MaterialTheme.typography.labelLarge, color = c.textSecondary, maxLines = 1)
+        }
+        BigStat(RecordService.chrono(live.elapsedMs), null, "Durée", big = true)
+        banner?.let { (t, col) -> Text(t, style = MaterialTheme.typography.labelLarge, color = col, modifier = Modifier.padding(bottom = 4.dp)) }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth()) {
+            BigStat(kmText(live.distance), "km", "Distance", Modifier.weight(1f))
+            val (v, u) = speedOrPace(live.sport, live.speed)
+            BigStat(v, u, if (live.sport.usesPace) "Allure" else "Vitesse", Modifier.weight(1f))
+            BigStat(Fmt.num(live.ascent, 0), "m", "Dénivelé +", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            val (avg, au) = speedOrPace(live.sport, live.avgSpeed)
+            SmallFact("Moyenne", "$avg $au")
+            live.altitude?.let { SmallFact("Altitude", Fmt.num(it, 0) + " m") }
+            live.kmTimes.lastOrNull()?.let { last ->
+                val prev = live.kmTimes.getOrNull(live.kmTimes.size - 2) ?: 0L
+                SmallFact("Dernier km", durationText((last - prev) / 1000.0))
+            }
+            // Parcours suivi : ce qu'il reste, et l'écart s'il y en a un
+            if (routePts.size >= 2 && live.lat != null && live.lon != null) {
+                val progress = remember(routePts, live.lat, live.lon) { routeProgress(routePts, live.lat, live.lon, live.distance) }
+                SmallFact("Reste", kmText(progress.second) + " km")
+                if (progress.first > 60) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Warning, null, tint = Color(0xFFF5A524), modifier = Modifier.size(14.dp))
+                    Text(" Hors parcours (" + Fmt.num(progress.first, 0) + " m)", style = MaterialTheme.typography.labelMedium, color = Color(0xFFF5A524))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Distance au parcours (m) et distance qui reste jusqu'à son arrivée (m). Un parcours peut passer
+ * deux fois au même endroit (boucle : départ = arrivée) : parmi les points proches, on garde celui
+ * qui correspond le mieux à la distance déjà parcourue [done].
+ */
+fun routeProgress(route: List<GeoPoint>, lat: Double, lon: Double, done: Double = 0.0): Pair<Double, Double> {
+    val cum = Geo.cumulative(route)
+    val dist = DoubleArray(route.size) { Geo.distance(lat, lon, route[it].lat, route[it].lon) }
+    val best = dist.minOrNull() ?: return 0.0 to 0.0
+    val at = route.indices.filter { dist[it] <= best + 30 }.minByOrNull { kotlin.math.abs(cum[it] - done) } ?: 0
+    return best to (cum.last() - cum[at]).coerceAtLeast(0.0)
+}
+
+@Composable
+private fun SmallFact(label: String, value: String) {
+    val c = Palette.colors
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleSmall.merge(TabularNums), color = c.text)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+    }
+}
+
+@Composable
+fun SportChip(s: Sport, selected: Boolean, onClick: () -> Unit) {
+    val c = Palette.colors
+    Column(
+        Modifier.width(76.dp).clip(RoundedCornerShape(18.dp))
+            .background(if (selected) c.accent.copy(alpha = 0.14f) else c.field.copy(alpha = 0.6f))
+            .border(1.5.dp, if (selected) c.accent else Color.Transparent, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(s.icon(), null, tint = if (selected) c.accent else c.text, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(s.label.substringBefore(" /").substringBefore(" à pied"), style = MaterialTheme.typography.labelSmall, color = if (selected) c.accent else c.textSecondary, maxLines = 1)
+    }
+}
+
+@Composable
+private fun StartButton(ready: Boolean, onClick: () -> Unit) {
+    val c = Palette.colors
+    val pulse = rememberInfiniteTransition(label = "pulse")
+    val s by pulse.animateFloat(1f, if (ready) 1.12f else 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "s")
+    Box(contentAlignment = Alignment.Center) {
+        Box(Modifier.size(96.dp).scale(s).clip(CircleShape).background(c.accent.copy(alpha = 0.18f)))
+        Box(
+            Modifier.size(84.dp).shadow(12.dp, CircleShape).clip(CircleShape)
+                .background(Brush.linearGradient(listOf(c.accent, Color(0xFFFF8A4C))))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(34.dp))
+                Text("GO", style = MaterialTheme.typography.labelLarge, color = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlButton(icon: ImageVector, label: String, tint: Color, bg: Color, sizeDp: Int, onClick: () -> Unit) {
+    val c = Palette.colors
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(sizeDp.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(bg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+            Icon(icon, label, tint = tint, modifier = Modifier.size((sizeDp * 0.42).dp))
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/** Bouton rond posé sur la carte. */
+@Composable
+fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val c = Palette.colors
+    Box(Modifier.size(44.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(c.card).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = c.text, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun GpsPill(granted: Boolean, acc: Double?) {
+    val c = Palette.colors
+    val (color, text) = when {
+        !granted -> c.textSecondary to "Position non autorisée"
+        acc == null -> Color(0xFFF5A524) to "Recherche du GPS…"
+        acc <= 10 -> Color(0xFF30A46C) to "GPS précis · ±${Fmt.num(acc, 0)} m"
+        acc <= 30 -> Color(0xFFF5A524) to "GPS correct · ±${Fmt.num(acc, 0)} m"
+        else -> c.bad to "GPS imprécis · ±${Fmt.num(acc, 0)} m"
+    }
+    Row(Modifier.shadow(6.dp, CircleShape).clip(CircleShape).background(c.card).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+        Text("  $text", style = MaterialTheme.typography.labelLarge, color = c.text)
+    }
+}
+
+/** Positions avant le départ (pas d'enregistrement). */
+@SuppressLint("MissingPermission")
+@Composable
+private fun GpsPreview(onFix: (Location) -> Unit) {
+    val context = LocalContext.current
+    DisposableEffect(Unit) {
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val l = LocationListener { onFix(it) }
+        runCatching {
+            lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { if (System.currentTimeMillis() - it.time < 120_000) onFix(it) }
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, l, Looper.getMainLooper())
+        }
+        onDispose { runCatching { lm.removeUpdates(l) } }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FinishSheet(live: LiveRecording, onDismiss: () -> Unit, onDone: (save: Boolean, title: String) -> Unit) {
+    val c = Palette.colors
+    var title by remember { mutableStateOf(Recorder.autoTitle(live.sport, java.time.Instant.ofEpochMilli(live.startedAt.takeIf { it > 0 } ?: System.currentTimeMillis()))) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val tooShort = live.distance < 50
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+            Text("Terminer l'activité", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth()) {
+                BigStat(kmText(live.distance), "km", "Distance", Modifier.weight(1f), align = Alignment.Start)
+                BigStat(RecordService.chrono(live.movingMs), null, "En mouvement", Modifier.weight(1f), align = Alignment.Start)
+                BigStat(Fmt.num(live.ascent, 0), "m", "D+", Modifier.weight(0.7f), align = Alignment.Start)
+            }
+            OutlinedTextField(title, { title = it }, label = { Text("Titre") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
+            if (tooShort) Text("Moins de 50 m parcourus : il n'y a presque rien à enregistrer.", style = MaterialTheme.typography.bodySmall,
+                color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = { onDone(true, title) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Enregistrer l'activité") }
+            Spacer(Modifier.height(8.dp))
+            if (!confirmDelete) TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Supprimer sans enregistrer", color = c.bad) }
+            else OutlinedButton(onClick = { onDone(false, title) }, modifier = Modifier.fillMaxWidth()) { Text("Confirmer : supprimer cette activité", color = c.bad) }
+        }
+    }
+}

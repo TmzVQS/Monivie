@@ -7,3 +7,6 @@
     public java.time.Instant getTime();
     public java.time.Instant getStartTime();
 }
+# Cartes (MapLibre) : classes appelées depuis le code natif
+-keep class org.maplibre.** { *; }
+-dontwarn org.maplibre.**

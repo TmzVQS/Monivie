@@ -29,6 +29,8 @@ android {
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersion
+        // Cartes (MapLibre, code natif) : téléphones ARM 64 et 32 bits, et x86_64 (émulateurs, Chromebook)
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         val updateRepo = (findProperty("monivieUpdateRepo") as String?).orEmpty()
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
     }
@@ -98,4 +100,5 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.health.connect)
     implementation(libs.work.runtime)
+    implementation(libs.maplibre)
 }

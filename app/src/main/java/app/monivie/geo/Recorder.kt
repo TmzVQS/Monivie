@@ -1,0 +1,337 @@
+package app.monivie.geo
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import app.monivie.MainActivity
+import app.monivie.MonivieApp
+import app.monivie.R
+import app.monivie.data.Fmt
+import app.monivie.data.Sources
+import app.monivie.data.Sport
+import app.monivie.data.Workout
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
+
+/** État de l'enregistrement en cours, lu par l'écran et la notification. */
+data class LiveRecording(
+    val status: Status = Status.IDLE,
+    val sport: Sport = Sport.RUNNING,
+    val trackId: String? = null,
+    val routeId: String? = null,
+    val startedAt: Long = 0,
+    /** Temps écoulé hors pauses manuelles (ms). */
+    val elapsedMs: Long = 0,
+    val movingMs: Long = 0,
+    val distance: Double = 0.0,
+    val ascent: Double = 0.0,
+    val descent: Double = 0.0,
+    val speed: Double = 0.0,
+    val autoPaused: Boolean = false,
+    val accuracy: Double? = null,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val altitude: Double? = null,
+    val points: List<GeoPoint> = emptyList(),
+    val kmTimes: List<Long> = emptyList(),
+) {
+    enum class Status { IDLE, RUNNING, PAUSED }
+    val active get() = status != Status.IDLE
+    /** Vitesse moyenne en mouvement (m/s). */
+    val avgSpeed get() = if (movingMs > 0) distance / (movingMs / 1000.0) else 0.0
+}
+
+/** Commandes de l'enregistrement GPS (le travail est fait par [RecordService]). */
+object Recorder {
+    internal val _state = MutableStateFlow(LiveRecording())
+    val state: StateFlow<LiveRecording> = _state.asStateFlow()
+
+    fun hasPermission(c: Context) = ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    fun start(c: Context, sport: Sport, routeId: String?) = send(c, RecordService.START) {
+        putExtra("sport", sport.key); putExtra("route", routeId)
+    }
+    fun pause(c: Context) = send(c, RecordService.PAUSE)
+    fun resume(c: Context) = send(c, RecordService.RESUME)
+    fun setSport(c: Context, sport: Sport) = send(c, RecordService.SPORT) { putExtra("sport", sport.key) }
+
+    /** Enregistrement interrompu (appli arrêtée par le système) à reprendre ou à enregistrer. */
+    fun pending(c: Context): Boolean = prefs(c).getString("track", null) != null && !_state.value.active
+    fun resumePending(c: Context) = send(c, RecordService.RESTORE)
+
+    private fun send(c: Context, action: String, extras: Intent.() -> Unit = {}) {
+        ContextCompat.startForegroundService(c, Intent(c, RecordService::class.java).setAction(action).apply(extras))
+    }
+
+    internal fun prefs(c: Context) = c.getSharedPreferences("enregistrement", Context.MODE_PRIVATE)
+
+    /**
+     * Termine l'enregistrement. [save] : en faire une séance (sinon tout est effacé).
+     * Renvoie la séance créée.
+     */
+    suspend fun finish(c: Context, save: Boolean, title: String? = null): Workout? {
+        val app = c.applicationContext as MonivieApp
+        val p = prefs(c)
+        val track = p.getString("track", null) ?: _state.value.trackId
+        val sport = Sport.of(p.getString("sport", null) ?: _state.value.sport.key)
+        val routeId = p.getString("route", null)
+        c.stopService(Intent(c, RecordService::class.java))
+        _state.value = LiveRecording()
+        p.edit(commit = true) { clear() }
+        if (track == null) return null
+        val points = app.db.track(track)
+        if (!save || points.size < 2) { app.db.deleteTrack(track); return null }
+        val w = workoutOf(track, sport, points, title, routeId?.let { app.db.route(it)?.name })
+        val toHc = runCatching { (app.hc.workoutWritePermissions - app.hc.grantedPermissions()).isEmpty() }.getOrDefault(false)
+        app.repo.addWorkout(w, toHc)
+        return w
+    }
+
+    /** Séance tirée d'une trace (enregistrée ou importée). */
+    fun workoutOf(id: String, sport: Sport, points: List<GeoPoint>, title: String?, routeName: String? = null, source: String = Sources.GPS): Workout {
+        val start = Instant.ofEpochMilli(points.first().t ?: System.currentTimeMillis())
+        val moving = Geo.movingSeconds(points)
+        val (up, _) = Geo.climb(points)
+        val hrs = points.mapNotNull { it.hr }
+        return Workout(
+            id = id, source = source, sport = sport,
+            start = start, end = start.plusSeconds(moving.toLong().coerceAtLeast(60)),
+            distanceM = Geo.length(points), avgHr = hrs.takeIf { it.isNotEmpty() }?.average(), maxHr = hrs.maxOrNull(),
+            title = title?.takeIf { it.isNotBlank() } ?: routeName ?: autoTitle(sport, start),
+            ascentM = up, trackId = id,
+        )
+    }
+
+    /** « Course du matin », « Sortie VTT de l'après-midi »… */
+    fun autoTitle(sport: Sport, start: Instant): String {
+        val h = start.atZone(ZoneId.systemDefault()).hour
+        val moment = when (h) { in 5..11 -> "du matin"; in 12..13 -> "du midi"; in 14..17 -> "de l'après-midi"; in 18..21 -> "du soir"; else -> "de nuit" }
+        val what = when (sport) {
+            Sport.RUNNING -> "Course"; Sport.TRAIL -> "Trail"; Sport.WALKING -> "Marche"; Sport.HIKING -> "Randonnée"
+            Sport.CYCLING -> "Sortie vélo"; Sport.MTB -> "Sortie VTT"; Sport.ROLLER -> "Roller"; Sport.SKATEBOARD -> "Session skate"
+            Sport.SKIING -> "Ski"; Sport.KAYAK -> "Sortie kayak"; Sport.SWIMMING -> "Nage"; else -> sport.label
+        }
+        return "$what $moment"
+    }
+}
+
+/** Service au premier plan : reçoit le GPS (et le baromètre) même écran éteint. */
+class RecordService : Service(), LocationListener, SensorEventListener {
+
+    private lateinit var app: MonivieApp
+    private var builder: TrackBuilder? = null
+    private var track: String? = null
+    private var index = 0
+    private var status = LiveRecording.Status.IDLE
+    private var activeSince = 0L
+    private var elapsedBefore = 0L
+    private var baro: Double? = null
+    private var wake: PowerManager.WakeLock? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var lastNotif = 0L
+    private val tick = object : Runnable {
+        override fun run() { publish(); handler.postDelayed(this, 1000) }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        app = application as MonivieApp
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startInForeground()
+        val p = Recorder.prefs(this)
+        when (intent?.action) {
+            START -> if (builder == null) {
+                val sport = Sport.of(intent.getStringExtra("sport"))
+                val id = "gps:" + UUID.randomUUID()
+                p.edit(commit = true) {
+                    putString("track", id); putString("sport", sport.key); putString("route", intent.getStringExtra("route"))
+                    putLong("start", System.currentTimeMillis()); putLong("elapsed", 0)
+                }
+                begin(id, sport, 0L, emptyList())
+            }
+            PAUSE -> if (status == LiveRecording.Status.RUNNING) {
+                elapsedBefore += System.currentTimeMillis() - activeSince
+                status = LiveRecording.Status.PAUSED
+                builder?.pause()
+                p.edit { putLong("elapsed", elapsedBefore); putBoolean("paused", true) }
+                publish()
+            }
+            RESUME -> if (status == LiveRecording.Status.PAUSED) {
+                activeSince = System.currentTimeMillis()
+                status = LiveRecording.Status.RUNNING
+                p.edit { putBoolean("paused", false) }
+                publish()
+            }
+            SPORT -> {
+                val s = Sport.of(intent.getStringExtra("sport"))
+                p.edit { putString("sport", s.key) }
+                builder?.let { old ->
+                    // Le sport change les seuils (vitesse plausible, arrêt) : on reconstruit avec les mêmes points
+                    val nb = TrackBuilder(s); nb.restore(old.points); builder = nb
+                }
+                publish()
+            }
+            // Reprise après un arrêt de l'appli (ou relance par le système : intent nul)
+            RESTORE, null -> if (builder == null) {
+                val id = p.getString("track", null)
+                if (id == null) { stopSelf(); return START_NOT_STICKY }
+                begin(id, Sport.of(p.getString("sport", null)), p.getLong("elapsed", 0), app.db.track(id))
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun begin(id: String, sport: Sport, elapsed: Long, saved: List<GeoPoint>) {
+        track = id
+        index = saved.size
+        builder = TrackBuilder(sport).also { if (saved.isNotEmpty()) { it.restore(saved); it.pause() } }
+        elapsedBefore = elapsed
+        activeSince = System.currentTimeMillis()
+        status = LiveRecording.Status.RUNNING
+        listen()
+        handler.removeCallbacks(tick); handler.post(tick)
+    }
+
+    @SuppressLint("MissingPermission", "WakelockTimeout")
+    private fun listen() {
+        val lm = getSystemService(LOCATION_SERVICE) as LocationManager
+        if (Recorder.hasPermission(this)) runCatching {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper())
+        }
+        val sm = getSystemService(SENSOR_SERVICE) as SensorManager
+        sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        if (wake == null) wake = (getSystemService(POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "monivie:enregistrement").apply { acquire() }
+    }
+
+    override fun onLocationChanged(l: Location) {
+        val b = builder ?: return
+        val alt = when {
+            Build.VERSION.SDK_INT >= 34 && l.hasMslAltitude() -> l.mslAltitudeMeters
+            l.hasAltitude() -> l.altitude
+            else -> null
+        }
+        val fix = Fix(l.time.takeIf { it > 0 } ?: System.currentTimeMillis(), l.latitude, l.longitude,
+            if (l.hasAccuracy()) l.accuracy.toDouble() else 50.0, alt, baro)
+        if (status != LiveRecording.Status.RUNNING) {
+            Recorder._state.value = Recorder._state.value.copy(accuracy = fix.acc, lat = fix.lat, lon = fix.lon)
+            return
+        }
+        val kept = b.add(fix)
+        if (kept != null) track?.let { app.db.appendTrackPoint(it, index++, kept) }
+        publish()
+    }
+
+    override fun onSensorChanged(e: SensorEvent) {
+        if (e.sensor.type == Sensor.TYPE_PRESSURE) baro = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, e.values[0]).toDouble()
+    }
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    @Deprecated("Android < 10") override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
+    override fun onProviderEnabled(provider: String) = Unit
+    override fun onProviderDisabled(provider: String) = Unit
+
+    private fun publish() {
+        val b = builder ?: return
+        val p = Recorder.prefs(this)
+        val elapsed = elapsedBefore + if (status == LiveRecording.Status.RUNNING) System.currentTimeMillis() - activeSince else 0
+        val f = b.lastFix
+        Recorder._state.value = LiveRecording(
+            status = status, sport = b.sport, trackId = track, routeId = p.getString("route", null),
+            startedAt = p.getLong("start", 0), elapsedMs = elapsed, movingMs = b.movingMs, distance = b.distance,
+            ascent = b.ascent, descent = b.descent, speed = b.speed, autoPaused = b.autoPaused,
+            accuracy = f?.acc, lat = f?.lat, lon = f?.lon, altitude = b.points.lastOrNull()?.ele,
+            points = if (Recorder._state.value.points.size == b.points.size) Recorder._state.value.points else b.points.toList(),
+            kmTimes = b.kmTimes.toList(),
+        )
+        if (System.currentTimeMillis() - lastNotif > 5000) {
+            lastNotif = System.currentTimeMillis()
+            p.edit { putLong("elapsed", elapsed) }
+            runCatching { (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID, notification()) }
+        }
+    }
+
+    private fun notification(): Notification {
+        val s = Recorder._state.value
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setAction(OPEN)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+        val toggle = PendingIntent.getService(this, 1, Intent(this, RecordService::class.java)
+            .setAction(if (s.status == LiveRecording.Status.PAUSED) RESUME else PAUSE), PendingIntent.FLAG_IMMUTABLE)
+        val text = buildList {
+            add(Fmt.num(s.distance / 1000, 2) + " km")
+            add(chrono(s.elapsedMs))
+            if (s.status == LiveRecording.Status.PAUSED) add("en pause") else if (s.autoPaused) add("arrêt")
+        }.joinToString(" · ")
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_record)
+            .setContentTitle(s.sport.label + " en cours")
+            .setContentText(text)
+            .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_WORKOUT)
+            .setContentIntent(open)
+            .addAction(0, if (s.status == LiveRecording.Status.PAUSED) "Reprendre" else "Pause", toggle)
+            .build()
+    }
+
+    private fun startInForeground() {
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null)
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Enregistrement d'une activité", NotificationManager.IMPORTANCE_LOW))
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        else startForeground(NOTIF_ID, notification())
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tick)
+        runCatching { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(this) }
+        runCatching { (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this) }
+        runCatching { wake?.release() }
+        super.onDestroy()
+    }
+
+    companion object {
+        const val START = "app.monivie.enregistrement.DEMARRER"
+        const val PAUSE = "app.monivie.enregistrement.PAUSE"
+        const val RESUME = "app.monivie.enregistrement.REPRENDRE"
+        const val RESTORE = "app.monivie.enregistrement.RESTAURER"
+        const val SPORT = "app.monivie.enregistrement.SPORT"
+        const val OPEN = "app.monivie.enregistrement.OUVRIR"
+        private const val CHANNEL = "enregistrement"
+        private const val NOTIF_ID = 42
+
+        fun chrono(ms: Long): String {
+            val s = ms / 1000
+            return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+        }
+    }
+}

@@ -63,10 +63,11 @@ class BackupLogicTest {
         assertEquals("manuel", Sources.restored("manuel"))
         assertEquals("sauvegarde:hc:x", Sources.restored("sauvegarde:hc:x"))
         // Ordre réglé avant la 1.3.0 : la nouvelle source se place avant « calcul »
-        assertEquals(listOf("hc", "manuel", "withings", "apple", "sauvegarde", "calcul"),
+        // (et les séances GPS ou importées, de la 1.4.0, juste après la saisie manuelle)
+        assertEquals(listOf("hc", "manuel", "gps", "fichier", "withings", "apple", "sauvegarde", "calcul"),
             Sources.completeOrder(listOf("hc", "manuel", "withings", "apple", "calcul")))
         assertEquals(Sources.defaultOrder, Sources.completeOrder(emptyList()))
-        assertEquals(listOf("calcul", "manuel", "withings", "hc", "apple", "sauvegarde"), Sources.completeOrder(listOf("calcul", "manuel", "withings", "hc", "apple")))
+        assertEquals(listOf("calcul", "manuel", "gps", "fichier", "withings", "hc", "apple", "sauvegarde"), Sources.completeOrder(listOf("calcul", "manuel", "withings", "hc", "apple")))
     }
 
     @org.junit.Test fun calendarFolders() {

@@ -138,6 +138,13 @@ class Repo(
     fun workouts(from: LocalDate, to: LocalDate): List<Workout> =
         WorkoutMerge.merge(db.workouts(from.atStartOfDay(zone).toInstant().toEpochMilli(), to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()), ::rank)
 
+    /** Séance d'après sa trace (ou son identifiant), toutes sources fusionnées. */
+    fun workoutByTrack(id: String): Workout? {
+        val raw = db.workout(id) ?: return null
+        val day = raw.start.atZone(zone).toLocalDate()
+        return workouts(day, day).firstOrNull { it.trackId == id || it.id == id } ?: raw
+    }
+
     /** Calories d'une séance (mesurées, sinon estimées avec le profil et le poids du jour). */
     fun workoutEnergy(w: Workout): WorkoutEnergy.Result {
         val day = w.start.atZone(zone).toLocalDate()
@@ -159,7 +166,8 @@ class Repo(
 
     suspend fun deleteWorkout(w: Workout) {
         db.deleteWorkout(w.id)
-        if (w.source == Sources.MANUAL) hc.deleteWorkout(w.id)
+        w.trackId?.let { db.deleteWorkout(it); db.deleteTrack(it) }
+        if (w.source == Sources.MANUAL || w.source == Sources.GPS) hc.deleteWorkout(w.id)
         computeDerived(); changed()
     }
 

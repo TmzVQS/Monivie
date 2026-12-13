@@ -22,6 +22,11 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createWorkouts(db)
+        else if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE workouts ADD COLUMN ascent REAL")
+            db.execSQL("ALTER TABLE workouts ADD COLUMN track TEXT")
+        }
+        if (oldVersion < 3) createGeo(db)
     }
 
     // ------------------------------------------------------------------ Sauvegarde
@@ -88,13 +93,13 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     }
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
 
         /** Moyenne par jour de mesures ponctuelles (une valeur par mesure, jour et source). */
         fun dailyFromSamples(samples: Collection<Sample>, zone: ZoneId = ZoneId.systemDefault()): List<Daily> =
             samples.groupBy { Triple(it.metric, Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate(), it.source) }
                 .map { (k, v) -> Daily(k.first, k.second, k.third, v.map { it.value }.average()) }
-        private val TABLES = listOf("daily", "samples", "workouts")
+        private val TABLES = listOf("daily", "samples", "workouts", "track_points", "routes", "route_points")
 
         fun createSchema(db: SQLiteDatabase) {
             db.execSQL(
@@ -108,12 +113,30 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
             db.execSQL("CREATE INDEX samples_time ON samples (time)")
             db.execSQL("CREATE INDEX daily_day ON daily (day)")
             createWorkouts(db)
+            createGeo(db)
+        }
+
+        /** Traces GPS des séances, parcours enregistrés (importés, OpenStreetMap, tirés d'une séance). */
+        private fun createGeo(db: SQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS track_points (track TEXT NOT NULL, i INTEGER NOT NULL, seg INTEGER NOT NULL DEFAULT 0, " +
+                    "t INTEGER, lat REAL NOT NULL, lon REAL NOT NULL, ele REAL, hr REAL, PRIMARY KEY (track, i))"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS routes (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, origin TEXT NOT NULL, " +
+                    "created INTEGER NOT NULL, distance REAL NOT NULL, ascent REAL, descent REAL, url TEXT, note TEXT)"
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS route_points (route TEXT NOT NULL, i INTEGER NOT NULL, seg INTEGER NOT NULL DEFAULT 0, " +
+                    "lat REAL NOT NULL, lon REAL NOT NULL, ele REAL, PRIMARY KEY (route, i))"
+            )
         }
 
         private fun createWorkouts(db: SQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS workouts (id TEXT PRIMARY KEY, source TEXT NOT NULL, sport TEXT NOT NULL, " +
-                    "start INTEGER NOT NULL, end_time INTEGER NOT NULL, distance REAL, kcal REAL, avg_hr REAL, max_hr REAL, title TEXT)"
+                    "start INTEGER NOT NULL, end_time INTEGER NOT NULL, distance REAL, kcal REAL, avg_hr REAL, max_hr REAL, title TEXT, " +
+                    "ascent REAL, track TEXT)"
             )
             db.execSQL("CREATE INDEX IF NOT EXISTS workouts_start ON workouts (start)")
         }
@@ -128,6 +151,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
                 put("id", w.id); put("source", w.source); put("sport", w.sport.key)
                 put("start", w.start.toEpochMilli()); put("end_time", w.end.toEpochMilli())
                 put("distance", w.distanceM); put("kcal", w.activeKcal); put("avg_hr", w.avgHr); put("max_hr", w.maxHr); put("title", w.title)
+                put("ascent", w.ascentM); put("track", w.trackId)
             }, SQLiteDatabase.CONFLICT_REPLACE)
         }
     }
@@ -136,13 +160,14 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     fun workouts(fromMs: Long, toMs: Long): List<Workout> {
         val out = mutableListOf<Workout>()
         readableDatabase.rawQuery(
-            "SELECT id, source, sport, start, end_time, distance, kcal, avg_hr, max_hr, title FROM workouts WHERE start >= ? AND start < ? ORDER BY start DESC",
+            "SELECT id, source, sport, start, end_time, distance, kcal, avg_hr, max_hr, title, ascent, track FROM workouts WHERE start >= ? AND start < ? ORDER BY start DESC",
             arrayOf(fromMs.toString(), toMs.toString())
         ).use { c ->
             fun d(i: Int) = if (c.isNull(i)) null else c.getDouble(i)
             while (c.moveToNext()) out += Workout(
                 c.getString(0), c.getString(1), Sport.of(c.getString(2)), Instant.ofEpochMilli(c.getLong(3)), Instant.ofEpochMilli(c.getLong(4)),
                 d(5), d(6), d(7), d(8), if (c.isNull(9)) null else c.getString(9),
+                ascentM = d(10), trackId = if (c.isNull(11)) null else c.getString(11),
             )
         }
         return out
@@ -154,6 +179,88 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     }
 
     fun deleteWorkout(id: String) { writableDatabase.delete("workouts", "id = ?", arrayOf(id)) }
+
+    fun workout(id: String): Workout? = readableDatabase.rawQuery(
+        "SELECT start FROM workouts WHERE id = ? OR track = ? LIMIT 1", arrayOf(id, id)).use { c ->
+        if (!c.moveToFirst()) null else workouts(c.getLong(0), c.getLong(0) + 1).firstOrNull { it.id == id || it.trackId == id }
+    }
+
+    // ------------------------------------------------------------------ Traces et parcours
+
+    /** Remplace les points d'une trace. */
+    fun putTrack(track: String, points: List<app.monivie.geo.GeoPoint>) {
+        writableDatabase.transaction {
+            delete("track_points", "track = ?", arrayOf(track))
+            points.forEachIndexed { i, p -> insertTrackPoint(this, track, i, p) }
+        }
+    }
+
+    /** Ajoute un point à la fin d'une trace (enregistrement en cours : rien n'est perdu si l'appli s'arrête). */
+    fun appendTrackPoint(track: String, i: Int, p: app.monivie.geo.GeoPoint) = insertTrackPoint(writableDatabase, track, i, p)
+
+    private fun insertTrackPoint(db: SQLiteDatabase, track: String, i: Int, p: app.monivie.geo.GeoPoint) {
+        db.insertWithOnConflict("track_points", null, ContentValues().apply {
+            put("track", track); put("i", i); put("seg", p.seg); put("t", p.t); put("lat", p.lat); put("lon", p.lon)
+            put("ele", p.ele); put("hr", p.hr)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun track(track: String): List<app.monivie.geo.GeoPoint> {
+        val out = ArrayList<app.monivie.geo.GeoPoint>()
+        readableDatabase.rawQuery("SELECT lat, lon, ele, t, hr, seg FROM track_points WHERE track = ? ORDER BY i", arrayOf(track)).use { c ->
+            while (c.moveToNext()) out += app.monivie.geo.GeoPoint(c.getDouble(0), c.getDouble(1),
+                if (c.isNull(2)) null else c.getDouble(2), if (c.isNull(3)) null else c.getLong(3), if (c.isNull(4)) null else c.getDouble(4), c.getInt(5))
+        }
+        return out
+    }
+
+    fun deleteTrack(track: String) { writableDatabase.delete("track_points", "track = ?", arrayOf(track)) }
+
+    fun putRoute(r: app.monivie.geo.SavedRoute, points: List<app.monivie.geo.GeoPoint>) {
+        writableDatabase.transaction {
+            insertWithOnConflict("routes", null, ContentValues().apply {
+                put("id", r.id); put("name", r.name); put("kind", r.kind.key); put("origin", r.origin); put("created", r.created)
+                put("distance", r.distanceM); put("ascent", r.ascentM); put("descent", r.descentM); put("url", r.url); put("note", r.note)
+            }, SQLiteDatabase.CONFLICT_REPLACE)
+            delete("route_points", "route = ?", arrayOf(r.id))
+            points.forEachIndexed { i, p ->
+                insert("route_points", null, ContentValues().apply {
+                    put("route", r.id); put("i", i); put("seg", p.seg); put("lat", p.lat); put("lon", p.lon); put("ele", p.ele)
+                })
+            }
+        }
+    }
+
+    fun renameRoute(id: String, name: String) {
+        writableDatabase.update("routes", ContentValues().apply { put("name", name) }, "id = ?", arrayOf(id))
+    }
+
+    fun routes(): List<app.monivie.geo.SavedRoute> {
+        val out = mutableListOf<app.monivie.geo.SavedRoute>()
+        readableDatabase.rawQuery("SELECT id, name, kind, origin, created, distance, ascent, descent, url, note FROM routes ORDER BY created DESC", null).use { c ->
+            fun d(i: Int) = if (c.isNull(i)) null else c.getDouble(i)
+            fun s(i: Int) = if (c.isNull(i)) null else c.getString(i)
+            while (c.moveToNext()) out += app.monivie.geo.SavedRoute(c.getString(0), c.getString(1), app.monivie.geo.RouteKind.of(c.getString(2)),
+                c.getString(3), c.getLong(4), c.getDouble(5), d(6), d(7), s(8), s(9))
+        }
+        return out
+    }
+
+    fun route(id: String): app.monivie.geo.SavedRoute? = routes().firstOrNull { it.id == id }
+
+    fun routePoints(id: String): List<app.monivie.geo.GeoPoint> {
+        val out = ArrayList<app.monivie.geo.GeoPoint>()
+        readableDatabase.rawQuery("SELECT lat, lon, ele, seg FROM route_points WHERE route = ? ORDER BY i", arrayOf(id)).use { c ->
+            while (c.moveToNext()) out += app.monivie.geo.GeoPoint(c.getDouble(0), c.getDouble(1), if (c.isNull(2)) null else c.getDouble(2), seg = c.getInt(3))
+        }
+        return out
+    }
+
+    fun deleteRoute(id: String) {
+        writableDatabase.transaction {
+            delete("routes", "id = ?", arrayOf(id)); delete("route_points", "route = ?", arrayOf(id))
+        }
+    }
 
     data class Daily(val metric: Metric, val day: LocalDate, val source: String, val value: Double)
 

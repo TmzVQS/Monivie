@@ -60,6 +60,7 @@ import app.monivie.ui.SubScreen
 import app.monivie.ui.Tab
 import app.monivie.ui.TodayScreen
 import app.monivie.ui.TrendsScreen
+import app.monivie.ui.immersive
 
 class MainActivity : ComponentActivity() {
 
@@ -100,6 +101,22 @@ class MainActivity : ComponentActivity() {
     /** Health Connect ouvre Moni-vie pour montrer pourquoi elle demande l'accès. */
     private fun handleIntent(intent: Intent?) {
         when (intent?.action) {
+            // Notification d'enregistrement : retour à l'écran de l'activité en cours
+            app.monivie.geo.RecordService.OPEN -> {
+                nav.tab = Tab.SPORT
+                if (nav.stack.lastOrNull() !is Route.Record) nav.push(Route.Record())
+            }
+            // Fichier de trace ouvert ou partagé avec Moni-vie (GPX, FIT, KML…)
+            Intent.ACTION_VIEW -> intent.data?.let { if (it.scheme == "content" || it.scheme == "file") { nav.tab = Tab.SPORT; nav.importUri = it } }
+            Intent.ACTION_SEND -> {
+                @Suppress("DEPRECATION")
+                val uri = if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                    else intent.getParcelableExtra(Intent.EXTRA_STREAM) as? android.net.Uri
+                if (uri != null) { nav.tab = Tab.SPORT; nav.importUri = uri }
+                else if (intent.getStringExtra(Intent.EXTRA_TEXT)?.contains("http") == true) {
+                    android.widget.Toast.makeText(this, "Moni-vie lit les fichiers de traces, pas les pages web : téléchargez le GPX sur le site, puis ouvrez-le avec Moni-vie.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
             "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE", "android.intent.action.VIEW_PERMISSION_USAGE" -> {
                 nav.tab = Tab.SETTINGS
                 nav.stack.clear()
@@ -134,11 +151,11 @@ private fun Root() {
     Scaffold(
         containerColor = c.background,
         topBar = {
-            if (top != null) {
+            if (top != null && !top.immersive) {
                 TopAppBar(
                     title = {
                         Text(
-                            when (top) { is Route.Detail -> top.metric.label; is Route.Sub -> top.page.title },
+                            when (top) { is Route.Detail -> top.metric.label; is Route.Sub -> top.page.title; else -> "" },
                             maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge,
                         )
                     },
@@ -186,6 +203,9 @@ private fun Root() {
                 when (screen) {
                     is Route.Detail -> Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) { MetricScreen(screen, padding) }
                     is Route.Sub -> Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) { SubScreen(screen.page, padding) }
+                    is Route.Activity -> app.monivie.ui.ActivityScreen(screen.trackId)
+                    is Route.RouteDetail -> app.monivie.ui.RouteDetailScreen(screen.routeId)
+                    is Route.Record -> app.monivie.ui.RecordScreen(screen.routeId)
                     // Onglets : le contenu défile sous la barre d'état sans la chevaucher
                     Tab.TODAY -> Box(Modifier.fillMaxSize().statusBarsPadding()) { TodayScreen(padding) }
                     Tab.TRENDS -> Box(Modifier.fillMaxSize().statusBarsPadding()) { TrendsScreen(padding) }
@@ -198,4 +218,5 @@ private fun Root() {
         }
     }
     if (nav.manualOpen) ManualEntrySheet(nav.manualEntry) { nav.manualOpen = false }
+    nav.importUri?.let { u -> app.monivie.ui.ImportSheet(u) { nav.importUri = null } }
 }

@@ -45,6 +45,12 @@ import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Sports
+import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.RollerSkating
+import androidx.compose.material.icons.filled.Skateboarding
+import androidx.compose.material.icons.filled.Kayaking
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,6 +69,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +116,11 @@ fun Sport.icon(): ImageVector = when (this) {
     Sport.BOXING -> Icons.Default.SportsMartialArts
     Sport.DANCING -> Icons.Default.Celebration
     Sport.SKIING -> Icons.Default.DownhillSkiing
+    Sport.MTB -> Icons.AutoMirrored.Filled.DirectionsBike
+    Sport.TRAIL -> Icons.Default.Landscape
+    Sport.ROLLER -> Icons.Default.RollerSkating
+    Sport.SKATEBOARD -> Icons.Default.Skateboarding
+    Sport.KAYAK -> Icons.Default.Kayaking
     Sport.OTHER -> Icons.Default.Sports
 }
 
@@ -137,10 +149,45 @@ fun Workout.paceText(): String? {
     } else Fmt.num(kmh, 1) + " km/h"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Onglet Sport : activités, carte « Explorer », parcours. */
 @Composable
 fun SportScreen(padding: PaddingValues) {
     val c = Palette.colors
+    val nav = LocalNav.current
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Sport", style = MaterialTheme.typography.displaySmall, color = c.text, modifier = Modifier.weight(1f))
+            Segmented(listOf("Activités", "Explorer", "Parcours"), nav.sportView) { nav.sportView = it }
+        }
+        when (nav.sportView) {
+            1 -> ExploreView(padding.calculateBottomPadding())
+            2 -> RoutesView(padding.calculateBottomPadding())
+            else -> ActivitiesView(padding)
+        }
+    }
+}
+
+/** Choix entre quelques vues : pastille qui glisse sur un fond discret. */
+@Composable
+fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val c = Palette.colors
+    Row(Modifier.clip(CircleShape).background(c.field).padding(3.dp)) {
+        options.forEachIndexed { i, o ->
+            val on = i == selected
+            Text(o, style = MaterialTheme.typography.labelLarge, color = if (on) c.text else c.textSecondary,
+                modifier = Modifier.clip(CircleShape).background(if (on) c.card else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable { onSelect(i) }.padding(horizontal = 12.dp, vertical = 7.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ActivitiesView(padding: PaddingValues) {
+    val c = Palette.colors
+    val nav = LocalNav.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val live by app.monivie.geo.Recorder.state.collectAsState()
     val today = LocalDate.now()
     var period by rememberSaveable { mutableStateOf(Period.WEEK) }
     var day by remember { mutableStateOf(today) }
@@ -162,7 +209,10 @@ fun SportScreen(padding: PaddingValues) {
             modifier = Modifier.fillMaxSize(),
         ) {
             item {
-                Text("Sport", style = MaterialTheme.typography.headlineMedium, color = c.text, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+                if (live.active) LiveBanner(live) { nav.push(Route.Record()) }
+                else if (app.monivie.geo.Recorder.pending(context)) PendingBanner()
+                else StartHero { nav.push(Route.Record()) }
+                Spacer(Modifier.height(16.dp))
                 Chips(listOf(Period.WEEK, Period.MONTH, Period.YEAR), period, { it.label }, { period = it; day = today }, Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     IconButton(onClick = { day = period.shift(day, -1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Période précédente", tint = c.text) }
@@ -187,7 +237,7 @@ fun SportScreen(padding: PaddingValues) {
                     item(key = "l$d") {
                         MvCard {
                             list.forEachIndexed { i, r ->
-                                WorkoutLine(r) { open = r }
+                                WorkoutLine(r) { if (r.w.trackId != null) nav.push(Route.Activity(r.w.trackId)) else open = r }
                                 if (i < list.lastIndex) androidx.compose.material3.HorizontalDivider(color = c.separator, modifier = Modifier.padding(vertical = 6.dp))
                             }
                         }
@@ -254,12 +304,20 @@ fun WorkoutLine(r: WorkoutRow, onClick: () -> Unit) {
     val c = Palette.colors
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
         .clickable(onClick = onClick).padding(vertical = 4.dp)) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(c.category(Category.ACTIVITY).copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+        val track = r.w.trackId
+        if (track != null) {
+            val pts by load(track) { db.track(track) }
+            Box(Modifier.size(52.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(c.accent.copy(alpha = 0.10f))) {
+                pts?.let { TrackShape(it, c.accent, Modifier.fillMaxSize().padding(5.dp), 2f) }
+                Icon(r.w.sport.icon(), null, tint = c.accent, modifier = Modifier.size(14.dp).align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 2.dp))
+            }
+        } else Box(Modifier.size(40.dp).clip(CircleShape).background(c.category(Category.ACTIVITY).copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
             Icon(r.w.sport.icon(), null, tint = c.category(Category.ACTIVITY), modifier = Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(r.w.title ?: r.w.sport.label, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1)
-            Text(r.w.subtitle(), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1)
+            Text(r.w.subtitle() + (r.w.ascentM?.takeIf { it >= 10 }?.let { " · D+ " + Fmt.num(it, 0) + " m" } ?: ""),
+                style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(Fmt.num(r.energy.activeKcal, 0) + " kcal", style = MaterialTheme.typography.titleSmall, color = c.text)
@@ -275,7 +333,7 @@ private fun SportEmpty() {
     MvCard {
         Text("Aucune séance sur cette période", style = MaterialTheme.typography.titleMedium, color = c.text)
         Text(
-            "Vos séances arrivent toutes seules depuis :\n" +
+            "Enregistrez une activité avec le GPS (bouton en haut), importez un fichier depuis Parcours, ou laissez arriver vos séances depuis :\n" +
                 "• une montre Withings (ou une séance ajoutée dans l'appli Withings) ;\n" +
                 "• toute appli de sport qui écrit dans Health Connect ;\n" +
                 "• l'import Apple Santé (Apple Watch).\n\n" +
@@ -427,4 +485,63 @@ private fun AddWorkoutSheet(onDismiss: () -> Unit) {
 
     if (pickDate) DatePickDialog(date, { date = it }) { pickDate = false }
     if (pickTime) TimePickDialog(time, { time = it }) { pickTime = false }
+}
+
+
+/** Grande carte « Démarrer une activité » en haut des activités. */
+@Composable
+private fun StartHero(onClick: () -> Unit) {
+    val c = Palette.colors
+    Row(
+        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c.accent, androidx.compose.ui.graphics.Color(0xFFFF8A4C))))
+            .clickable(onClick = onClick).padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Démarrer une activité", style = MaterialTheme.typography.titleLarge, color = androidx.compose.ui.graphics.Color.White)
+            Text("Course, rando, vélo, VTT, roller… avec le GPS. Tout reste sur votre téléphone.",
+                style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), modifier = Modifier.padding(top = 4.dp))
+        }
+        Box(Modifier.padding(start = 12.dp).size(54.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.White), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.PlayArrow, "Démarrer", tint = c.accent, modifier = Modifier.size(30.dp))
+        }
+    }
+}
+
+/** Enregistrement en cours (l'écran a été quitté) : on y revient d'un geste. */
+@Composable
+private fun LiveBanner(live: app.monivie.geo.LiveRecording, onClick: () -> Unit) {
+    val c = Palette.colors
+    MvCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.FiberManualRecord, null, tint = c.accent, modifier = Modifier.size(14.dp))
+            Text("  " + live.sport.label + (if (live.status == app.monivie.geo.LiveRecording.Status.PAUSED) " en pause" else " en cours"),
+                style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
+            Text(kmText(live.distance) + " km · " + app.monivie.geo.RecordService.chrono(live.elapsedMs),
+                style = MaterialTheme.typography.titleSmall.merge(TabularNums), color = c.textSecondary)
+        }
+    }
+}
+
+/** Enregistrement interrompu (appli arrêtée par le système) : reprendre ou enregistrer. */
+@Composable
+private fun PendingBanner() {
+    val c = Palette.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    MvCard {
+        Text("Un enregistrement a été interrompu", style = MaterialTheme.typography.titleMedium, color = c.text)
+        Text("Le téléphone a arrêté Moni-vie pendant une activité. La trace jusque-là est gardée.",
+            style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+            Button(onClick = { app.monivie.geo.Recorder.resumePending(context); nav.push(Route.Record()) },
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Reprendre") }
+            OutlinedButton(onClick = { scope.launch {
+                val w = app.monivie.geo.Recorder.finish(context, true)
+                w?.trackId?.let { nav.push(Route.Activity(it)) }
+            } }) { Text("Enregistrer tel quel", color = c.text) }
+        }
+    }
 }

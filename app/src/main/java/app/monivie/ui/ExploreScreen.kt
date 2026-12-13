@@ -1,0 +1,451 @@
+package app.monivie.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.location.LocationManager
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.DownloadForOffline
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import app.monivie.data.Fmt
+import app.monivie.geo.Bounds
+import app.monivie.geo.Geo
+import app.monivie.geo.GeoPoint
+import app.monivie.geo.OfflineMaps
+import app.monivie.geo.Overpass
+import app.monivie.geo.Place
+import app.monivie.geo.PlaceKind
+import app.monivie.geo.Recorder
+import app.monivie.geo.Trail
+import app.monivie.geo.TrailKind
+import app.monivie.ui.map.MapHandle
+import app.monivie.ui.map.Marker
+import app.monivie.ui.map.MvMap
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+/** Lieu ou itinéraire touché sur la carte. */
+private sealed interface Picked {
+    data class P(val place: Place) : Picked
+    data class T(val trail: Trail) : Picked
+}
+
+/** Mémoire de la carte entre deux visites de l'onglet (zone, résultats). */
+private object ExploreMemory {
+    var center: Triple<Double, Double, Double>? = null
+    var places: List<Place> = emptyList()
+    var trails: List<Trail> = emptyList()
+    var searchedArea: Bounds? = null
+}
+
+/** Explorer : lieux de sport et itinéraires balisés autour de soi (OpenStreetMap). */
+@Composable
+fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
+    val c = Palette.colors
+    val app = LocalApp.current
+    val nav = LocalNav.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var placeKinds by rememberSaveable { mutableStateOf(setOf(PlaceKind.GYM.key, PlaceKind.WORKOUT.key, PlaceKind.SKATE.key)) }
+    var trailKinds by rememberSaveable { mutableStateOf(setOf(TrailKind.HIKING.key, TrailKind.MTB.key)) }
+    var places by remember { mutableStateOf(ExploreMemory.places) }
+    var trails by remember { mutableStateOf(ExploreMemory.trails) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var moved by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<Picked?>(null) }
+    var pickedGeom by remember { mutableStateOf<List<GeoPoint>>(emptyList()) }
+    var map by remember { mutableStateOf<MapHandle?>(null) }
+    var askOffline by remember { mutableStateOf<Bounds?>(null) }
+    val offline by OfflineMaps.progress.collectAsState()
+    var loadingPlaces by remember { mutableStateOf(false) }
+    var loadingTrails by remember { mutableStateOf(false) }
+    fun search(h: MapHandle) {
+        if (h.zoom < 9.5) { error = "Zoomez sur une ville ou une région pour chercher."; return }
+        val area = h.visible()
+        error = null; moved = false
+        ExploreMemory.searchedArea = area
+        val pk = PlaceKind.entries.filter { it.key in placeKinds }.toSet()
+        val tk = TrailKind.entries.filter { it.key in trailKinds }.toSet()
+        // Lieux et itinéraires en parallèle : chacun s'affiche dès qu'il arrive
+        loadingPlaces = pk.isNotEmpty(); loadingTrails = tk.isNotEmpty()
+        if (pk.isEmpty()) places = emptyList()
+        if (tk.isEmpty()) trails = emptyList()
+        if (pk.isNotEmpty()) scope.launch {
+            runCatching { Overpass.places(pk, area) }.onSuccess { places = it; ExploreMemory.places = it }.onFailure { error = it.message }
+            loadingPlaces = false
+            if (!loadingTrails && places.isEmpty() && trails.isEmpty() && error == null) error = "Rien trouvé ici pour ces catégories."
+        }
+        if (tk.isNotEmpty()) scope.launch {
+            runCatching { Overpass.trails(tk, area) }.onSuccess { t ->
+                trails = t.sortedBy { Geo.distance(area.centerLat, area.centerLon, it.lat, it.lon) }; ExploreMemory.trails = trails
+            }.onFailure { error = it.message }
+            loadingTrails = false
+            if (!loadingPlaces && places.isEmpty() && trails.isEmpty() && error == null) error = "Rien trouvé ici pour ces catégories."
+        }
+    }
+    loading = loadingPlaces || loadingTrails
+
+    // Position : demandée une fois, pour centrer la carte autour de soi
+    val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        var first = true
+        if (r.values.any { it }) currentLocation(context) { la, lo -> map?.let { h -> h.me(la, lo, null, c.accent); if (first) { first = false; h.center(la, lo, 13.0, animate = false); search(h) } } }
+    }
+    LaunchedEffect(Unit) {
+        if (lastLocation(context) == null && !Recorder.hasPermission(context) && ExploreMemory.center == null)
+            askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
+    // Repères sur la carte
+    LaunchedEffect(map, places, trails, picked, pickedGeom) {
+        val h = map ?: return@LaunchedEffect
+        h.markers("trails", trails.map { Marker("t${it.relationId}", it.lat, it.lon, Color(it.kind.color), it.ref ?: it.name) }, radius = 8f)
+        h.markers("places", places.map { Marker(it.id, it.lat, it.lon, Color(it.kind.color), it.name) }, radius = 7f)
+        val p = picked
+        if (p is Picked.T && pickedGeom.isNotEmpty()) h.line("picked", pickedGeom, Color(p.trail.kind.color), 5f) else h.remove("picked")
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        MvMap(Modifier.fillMaxSize(), dark = c.isDark, compassTopDp = 112,
+            onReady = { h ->
+                map = h
+                val mem = ExploreMemory.center
+                if (mem != null) h.map.moveCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(org.maplibre.android.geometry.LatLng(mem.first, mem.second), mem.third))
+                else {
+                    h.center(46.6, 2.4, 5.0, animate = false)
+                    var first = true
+                    currentLocation(context) { la, lo ->
+                        h.me(la, lo, null, c.accent)
+                        if (first) { first = false; h.center(la, lo, 13.0, animate = false); search(h) }
+                    }
+                }
+            },
+            onMove = { h, idle ->
+                if (idle) {
+                    ExploreMemory.center = Triple(h.map.cameraPosition.target?.latitude ?: 0.0, h.map.cameraPosition.target?.longitude ?: 0.0, h.zoom)
+                    val s = ExploreMemory.searchedArea
+                    moved = s == null || !s.contains(h.visible().centerLat, h.visible().centerLon) || h.zoom < 11 && places.isEmpty()
+                }
+            },
+            onClick = { h, at ->
+                val id = h.hit(at, "places", "trails")
+                picked = when {
+                    id == null -> null
+                    id.startsWith("t") -> trails.firstOrNull { "t${it.relationId}" == id }?.let { Picked.T(it) }
+                    else -> places.firstOrNull { it.id == id }?.let { Picked.P(it) }
+                }
+            })
+
+        // Filtres
+        Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(TrailKind.entries) { k ->
+                    FilterPill(k.label, Color(k.color), k.key in trailKinds) { trailKinds = if (k.key in trailKinds) trailKinds - k.key else trailKinds + k.key; moved = true }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(PlaceKind.entries) { k ->
+                    FilterPill(k.label, Color(k.color), k.key in placeKinds) { placeKinds = if (k.key in placeKinds) placeKinds - k.key else placeKinds + k.key; moved = true }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                AnimatedVisibility(moved || loading, enter = fadeIn(), exit = fadeOut()) {
+                    Row(Modifier.shadow(8.dp, CircleShape).clip(CircleShape).background(c.accent).clickable(enabled = !loading) { map?.let { search(it) } }
+                        .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (loading) CircularProgressIndicator(Modifier.size(16.dp), color = c.onAccent, strokeWidth = 2.dp)
+                        else Icon(Icons.Default.Search, null, tint = c.onAccent, modifier = Modifier.size(18.dp))
+                        Text(if (loading) "  Recherche dans OpenStreetMap…" else "  Chercher dans cette zone", style = MaterialTheme.typography.labelLarge, color = c.onAccent)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+            }
+            error?.let { e ->
+                Text(e, style = MaterialTheme.typography.labelLarge, color = c.text, modifier = Modifier.align(Alignment.CenterHorizontally)
+                    .shadow(4.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(c.card).padding(horizontal = 14.dp, vertical = 8.dp))
+            }
+        }
+
+        // Boutons à droite : ma position, carte hors ligne
+        Column(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            RoundButton(Icons.Default.MyLocation, "Ma position") {
+                currentLocation(context) { la, lo -> map?.me(la, lo, null, c.accent); map?.center(la, lo, 14.0) }
+            }
+            RoundButton(Icons.Default.DownloadForOffline, "Carte hors ligne") { map?.let { askOffline = it.visible() } }
+        }
+
+        // Bas : itinéraires trouvés, ou le détail de ce qui est touché
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = bottomPadding + 12.dp)) {
+            offline?.let { p -> OfflineProgress(p) }
+            when (val p = picked) {
+                is Picked.P -> PlaceCard(p.place) { picked = null }
+                is Picked.T -> {
+                    LaunchedEffect(p.trail.relationId) {
+                        pickedGeom = emptyList()
+                        runCatching { Overpass.trailGeometry(p.trail.relationId) }.onSuccess { g ->
+                            pickedGeom = g; map?.fit(g, intArrayOf(40, 130, 40, 330), animate = true)
+                        }.onFailure { error = it.message }
+                    }
+                    TrailCard(p.trail, pickedGeom, onClose = { picked = null; pickedGeom = emptyList() }) { geom ->
+                        scope.launch {
+                            val r = app.geo.saveRoute(p.trail.name, p.trail.kind.kind, "osm:relation/${p.trail.relationId}", geom, p.trail.osmUrl, p.trail.description)
+                            nav.push(Route.RouteDetail(r.id))
+                        }
+                    }
+                }
+                null -> if (trails.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(trails.take(40), key = { it.relationId }) { t -> TrailChipCard(t) { picked = Picked.T(t) } }
+                }
+            }
+        }
+    }
+
+    askOffline?.let { b -> OfflineDialog(b) { askOffline = null } }
+}
+
+@Composable
+private fun FilterPill(label: String, color: Color, on: Boolean, onClick: () -> Unit) {
+    val c = Palette.colors
+    Row(
+        Modifier.shadow(if (on) 4.dp else 2.dp, CircleShape).clip(CircleShape)
+            .background(if (on) color else c.card).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!on) { Box(Modifier.size(8.dp).clip(CircleShape).background(color)); Spacer(Modifier.width(6.dp)) }
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.text)
+    }
+}
+
+@Composable
+private fun TrailChipCard(t: Trail, onClick: () -> Unit) {
+    val c = Palette.colors
+    Column(Modifier.width(220.dp).shadow(8.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(c.card)
+        .clickable(onClick = onClick).padding(14.dp)) {
+        Pill(t.kind.label, Color(t.kind.color))
+        Text(t.name, style = MaterialTheme.typography.titleSmall, color = c.text, maxLines = 2, modifier = Modifier.padding(top = 8.dp).heightIn(min = 40.dp))
+        Text(listOfNotNull(t.distanceKm?.let { Fmt.num(it, 1) + " km" }, t.network, t.ref).joinToString(" · ").ifEmpty { "Itinéraire balisé" },
+            style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1)
+    }
+}
+
+@Composable
+private fun SheetCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val c = Palette.colors
+    Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().shadow(16.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
+        .background(c.card).heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(18.dp), content = content)
+}
+
+@Composable
+private fun TrailCard(t: Trail, geom: List<GeoPoint>, onClose: () -> Unit, onSave: (List<GeoPoint>) -> Unit) {
+    val c = Palette.colors
+    SheetCard {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Pill(t.kind.label, Color(t.kind.color))
+                Text(t.name, style = MaterialTheme.typography.titleLarge, color = c.text, modifier = Modifier.padding(top = 8.dp))
+            }
+            Icon(Icons.Default.Close, "Fermer", tint = c.textSecondary, modifier = Modifier.clip(CircleShape).clickable(onClick = onClose).padding(4.dp))
+        }
+        val length = if (geom.isNotEmpty()) Geo.length(geom) / 1000 else t.distanceKm
+        Text(listOfNotNull(length?.let { Fmt.num(it, 1) + " km" }, t.network, t.ref?.let { "réf. $it" },
+            t.tags["roundtrip"]?.let { if (it == "yes") "boucle" else null }).joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+        t.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.text, modifier = Modifier.padding(top = 8.dp), maxLines = 4) }
+        t.tags["from"]?.let { f -> t.tags["to"]?.let { Text("De $f à $it", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp)) } }
+        Spacer(Modifier.height(14.dp))
+        if (geom.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accent)
+            Text("  Chargement du tracé…", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        } else Button(onClick = { onSave(geom) }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Garder ce parcours et le voir") }
+        Text("Itinéraire balisé d'OpenStreetMap. Le tracé peut être incomplet : vérifiez le balisage sur place.",
+            style = MaterialTheme.typography.labelSmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun PlaceCard(p: Place, onClose: () -> Unit) {
+    val c = Palette.colors
+    val context = LocalContext.current
+    val here = remember { lastLocation(context) }
+    SheetCard {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Pill(p.kind.label.removeSuffix("s"), Color(p.kind.color))
+                Text(p.title, style = MaterialTheme.typography.titleLarge, color = c.text, modifier = Modifier.padding(top = 8.dp))
+                here?.let { (la, lo) ->
+                    val d = Geo.distance(la, lo, p.lat, p.lon)
+                    Text("À " + (if (d < 1000) Fmt.num(d, 0) + " m" else Fmt.num(d / 1000, 1) + " km") + " de vous",
+                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                }
+            }
+            Icon(Icons.Default.Close, "Fermer", tint = c.textSecondary, modifier = Modifier.clip(CircleShape).clickable(onClick = onClose).padding(4.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        p.facts().forEach { (k, v) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Text(k, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.width(110.dp))
+                Text(v, style = MaterialTheme.typography.bodySmall, color = c.text, modifier = Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionButton(Icons.Default.Directions, "Y aller", Modifier.weight(1f)) {
+                val label = Uri.encode(p.title)
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}($label)"))) }
+                    .onFailure { toast(context, "Aucune appli de cartes installée (Organic Maps, OsmAnd…).") }
+            }
+            p.website?.let { url -> ActionButton(Icons.Default.OpenInNew, "Site", Modifier.weight(1f)) {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(if (url.startsWith("http")) url else "https://$url"))) }
+            } }
+            p.phone?.let { tel -> ActionButton(Icons.Default.Phone, "Appeler", Modifier.weight(1f)) {
+                runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + tel.replace(" ", "")))) }
+            } }
+        }
+        Text("Données OpenStreetMap, modifiables par tous : une info manque ou est fausse ? Corrigez-la sur openstreetmap.org.",
+            style = MaterialTheme.typography.labelSmall, color = c.textSecondary,
+            modifier = Modifier.padding(top = 10.dp).clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.osmUrl))) } })
+    }
+}
+
+@Composable
+private fun OfflineProgress(p: OfflineMaps.Progress) {
+    val c = Palette.colors
+    Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp).fillMaxWidth().shadow(8.dp, RoundedCornerShape(18.dp))
+        .clip(RoundedCornerShape(18.dp)).background(c.card).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.DownloadForOffline, null, tint = c.accent, modifier = Modifier.size(20.dp))
+            Text(when {
+                p.error != null -> "  " + p.error
+                p.finished -> "  « ${p.name} » disponible hors ligne (" + Fmt.num(p.bytes / 1_048_576.0, 1) + " Mo)"
+                else -> "  Téléchargement de « ${p.name} »… " + Fmt.num(p.bytes / 1_048_576.0, 1) + " Mo"
+            }, style = MaterialTheme.typography.labelLarge, color = if (p.error != null) c.bad else c.text, modifier = Modifier.weight(1f))
+            if (p.finished) Icon(Icons.Default.Close, "Fermer", tint = c.textSecondary, modifier = Modifier.clip(CircleShape).clickable { OfflineMaps.clearProgress() }.padding(2.dp))
+        }
+        if (!p.finished) LinearProgressIndicator(progress = { if (p.required > 0) p.done.toFloat() / p.required else 0f },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp), color = c.accent, trackColor = c.field)
+    }
+}
+
+@Composable
+private fun OfflineDialog(b: Bounds, onDismiss: () -> Unit) {
+    val c = Palette.colors
+    val context = LocalContext.current
+    val app = LocalApp.current
+    val tiles = remember(b) { OfflineMaps.tileCount(b) }
+    var name by remember { mutableStateOf("Zone du " + Fmt.dayShort(LocalDate.now())) }
+    val tooBig = tiles > OfflineMaps.MAX_TILES
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = c.card,
+        title = { Text("Garder cette carte hors ligne") },
+        text = {
+            Column {
+                Text(if (tooBig) "La zone affichée est trop grande ($tiles tuiles, 3 000 au plus). Zoomez un peu, puis recommencez : vous pouvez garder plusieurs zones."
+                else "La zone affichée sera utilisable sans réseau, jusqu'au niveau des chemins ($tiles tuiles, quelques dizaines de Mo au plus).",
+                    style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                if (!tooBig) OutlinedTextField(name, { name = it }, label = { Text("Nom") }, singleLine = true, modifier = Modifier.padding(top = 12.dp))
+                Text("Pour tout un pays, l'appli Organic Maps (libre) est idéale : vos parcours s'y ouvrent en un geste.",
+                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp))
+            }
+        },
+        confirmButton = {
+            if (!tooBig) TextButton(onClick = {
+                onDismiss()
+                app.scope.launch { OfflineMaps.download(context, name.ifBlank { "Zone" }, b) }
+            }) { Text("Télécharger", color = c.accent) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(if (tooBig) "OK" else "Annuler", color = c.textSecondary) } },
+    )
+}
+
+/** Dernière position connue (GPS ou réseau), sans allumer le GPS. */
+@SuppressLint("MissingPermission")
+fun lastLocation(context: Context): Pair<Double, Double>? {
+    if (!Recorder.hasPermission(context) && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    val l = runCatching {
+        lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
+    }.getOrNull() ?: return null
+    return l.latitude to l.longitude
+}
+
+/** Position actuelle (une seule mesure, GPS ou réseau) ; [onFix] est rappelée sur le fil principal. */
+@SuppressLint("MissingPermission")
+fun currentLocation(context: Context, onFix: (Double, Double) -> Unit) {
+    lastLocation(context)?.let { (la, lo) -> onFix(la, lo) }
+    if (!Recorder.hasPermission(context) && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    val providers = lm.getProviders(true).filter { it != LocationManager.PASSIVE_PROVIDER }
+    var done = false
+    for (p in providers) runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            lm.getCurrentLocation(p, null, context.mainExecutor) { l -> if (l != null && !done) { done = true; onFix(l.latitude, l.longitude) } }
+        } else {
+            @Suppress("DEPRECATION")
+            lm.requestSingleUpdate(p, { l -> if (!done) { done = true; onFix(l.latitude, l.longitude) } }, android.os.Looper.getMainLooper())
+        }
+    }
+}
