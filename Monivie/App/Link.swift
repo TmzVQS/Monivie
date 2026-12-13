@@ -15,6 +15,23 @@ enum LinkError: LocalizedError {
     }
 }
 
+/// Adresse http d'un téléphone : IPv4 telle quelle, IPv6 entre crochets (zone « %en0 » encodée).
+/// Jamais de plantage : une adresse impossible donne une URL qui échouera proprement (« introuvable »).
+func httpURL(host: String, port: Int, path: String) -> URL {
+    var h = host.trimmingCharacters(in: .whitespaces)
+    if h.contains(":") && !h.hasPrefix("[") {
+        h = "[" + h.replacingOccurrences(of: "%25", with: "%").replacingOccurrences(of: "%", with: "%25") + "]"
+    }
+    return URL(string: "http://\(h):\(port)\(path)") ?? URL(string: "http://0.0.0.0:\(port)\(path)")!
+}
+
+/// Connexions vers le téléphone : IPv4 de préférence (adresse simple et stable sur le Wi-Fi de la maison).
+func ipv4Parameters() -> NWParameters {
+    let p = NWParameters.tcp
+    if let ip = p.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options { ip.version = .v4 }
+    return p
+}
+
 struct Link {
     var pairing: Pairing
 
@@ -26,7 +43,7 @@ struct Link {
         return URLSession(configuration: c)
     }()
 
-    private func url(_ host: String, _ path: String) -> URL { URL(string: "http://\(host):\(pairing.port)\(path)")! }
+    private func url(_ host: String, _ path: String) -> URL { httpURL(host: host, port: pairing.port, path: path) }
 
     /// Le téléphone répond-il à cette adresse ?
     private func ping(_ host: String) async -> Bool {
@@ -60,12 +77,10 @@ struct Link {
             browser.browseResultsChangedHandler = { results, _ in
                 guard let r = results.first else { return }
                 // Résolution : on se connecte un instant pour connaître l'adresse réelle
-                let c = NWConnection(to: r.endpoint, using: .tcp)
+                let c = NWConnection(to: r.endpoint, using: ipv4Parameters())
                 c.stateUpdateHandler = { s in
                     if case .ready = s, case .hostPort(let h, _)? = c.currentPath?.remoteEndpoint {
-                        var host = "\(h)"
-                        if let i = host.firstIndex(of: "%") { host = String(host[..<i]) }
-                        c.cancel(); finish(host)
+                        c.cancel(); finish("\(h)")
                     } else if case .failed = s { c.cancel() }
                 }
                 c.start(queue: .global())
@@ -140,14 +155,12 @@ final class Finder {
     /// Adresse IP d'un téléphone trouvé (connexion d'un instant).
     nonisolated static func resolve(_ e: NWEndpoint) async -> String? {
         await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in
-            let c = NWConnection(to: e, using: .tcp)
+            let c = NWConnection(to: e, using: ipv4Parameters())
             let lock = NSLock(); var done = false
             func finish(_ v: String?) { lock.lock(); defer { lock.unlock() }; if done { return }; done = true; c.cancel(); cont.resume(returning: v) }
             c.stateUpdateHandler = { s in
                 if case .ready = s, case .hostPort(let h, _)? = c.currentPath?.remoteEndpoint {
-                    var host = "\(h)"
-                    if let i = host.firstIndex(of: "%") { host = String(host[..<i]) }
-                    finish(host)
+                    finish("\(h)")
                 } else if case .failed = s { finish(nil) }
             }
             c.start(queue: .global())
@@ -168,7 +181,7 @@ struct Pairer {
 
     init(host: String) { self.host = host }
 
-    private func url(_ p: String) -> URL { URL(string: "http://\(host):\(port)\(p)")! }
+    private func url(_ p: String) -> URL { httpURL(host: host, port: port, path: p) }
 
     /// Envoie notre clé publique, reçoit celle du téléphone : les deux affichent alors le même code.
     mutating func start(deviceName: String) async throws {
