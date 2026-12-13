@@ -61,6 +61,7 @@ import app.monivie.ui.Tab
 import app.monivie.ui.TodayScreen
 import app.monivie.ui.TrendsScreen
 import app.monivie.ui.immersive
+import app.monivie.iphone.IphoneLink
 
 class MainActivity : ComponentActivity() {
 
@@ -129,12 +130,15 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         val app = application as MonivieApp
         app.updater.onAppVisible()
+        // Moni-vie ouvert : prêt à recevoir les envois de l'iPhone jumelé
+        IphoneLink.acquire(this)
         // Synchronisation à l'ouverture (pas plus d'une fois toutes les 2 minutes)
         if (System.currentTimeMillis() - app.prefs.lastSync > 120_000) app.repo.syncInBackground()
     }
 
     override fun onStop() {
         (application as MonivieApp).updater.onAppHidden()
+        IphoneLink.release()
         super.onStop()
     }
 }

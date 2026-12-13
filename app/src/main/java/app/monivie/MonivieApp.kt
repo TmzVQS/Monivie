@@ -39,6 +39,7 @@ class MonivieApp : Application() {
         report = Report(this, repo, prefs)
         geo = app.monivie.geo.GeoStore(db, repo)
         app.monivie.geo.Overpass.init(this)
+        if (app.monivie.iphone.IphoneLink.alwaysReady(this)) runCatching { app.monivie.iphone.IphoneService.start(this) }
         // Cartes : client HTTP de l'appli (nom, 4 requêtes à la fois au plus)
         runCatching { app.monivie.ui.map.MapStyles.init(this); app.monivie.geo.OfflineMaps.configureHttp() }
         appleImport = app.monivie.data.AppleHealthImport(this, db, prefs) { repo.computeDerived(); repo.changed() }

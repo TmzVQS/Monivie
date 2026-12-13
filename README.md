@@ -47,7 +47,8 @@
 |---|---|
 | **Health Connect** | Toutes les applis qui y écrivent (Withings, MyFitnessPal, montres…). Moni-vie gère les autorisations et les applis connectées depuis ses réglages, sans fouiller dans ceux d'Android. Lecture seule. |
 | **Withings** (en direct) | Via l'API officielle et votre propre accès développeur gratuit : balance, Sleep Analyzer, tensiomètre, montres. Score de sommeil, VFC nocturne, index d'apnées, température… que Health Connect ne transmet pas toujours. Sans abonnement. |
-| **Apple Santé** | Import du fichier `export.zip` de l'iPhone (historique iPhone + Apple Watch). |
+| **iPhone et Apple Watch** | L'appli **Moni-vie pour iPhone** lit Santé et envoie tout à ce téléphone **par le Wi-Fi de la maison**, chiffré : pas, sommeil, cœur, poids, nutrition, et les entraînements avec leurs calories, leur pouls et leur **tracé GPS**. Jumelage en scannant un QR code (Réglages › iPhone et Apple Watch). Rien ne passe par Internet. |
+| **Apple Santé** | Ou import du fichier `export.zip` de l'iPhone (historique iPhone + Apple Watch, tracés GPS compris). |
 | **Saisie manuelle** | Ce que vous mesurez vous-même. |
 
 Quand plusieurs sources donnent la même mesure le même jour, l'ordre de priorité se règle dans *Réglages › Sources et données*.

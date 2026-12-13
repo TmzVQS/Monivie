@@ -29,6 +29,7 @@ enum class Page(val title: String) {
     OFFLINE("Cartes hors ligne"),
     SENSORS("Capteurs Bluetooth"),
     LEADERBOARD("Classement public"),
+    IPHONE("iPhone et Apple Watch"),
     ABOUT("À propos et confidentialité"),
 }
 

@@ -192,7 +192,7 @@ object Sources {
         source == IMPORT -> "Fichier importé"
         source == WITHINGS -> "Withings"
         source == COMPUTED -> "Calcul Moni-vie"
-        source == APPLE -> "Apple Santé (import)"
+        source == APPLE -> "Apple Santé (iPhone, Apple Watch)"
         source == ARCHIVE || source.startsWith("$ARCHIVE:") -> "Sauvegarde restaurée"
         source.startsWith(HEALTH_CONNECT) -> "Health Connect"
         else -> source

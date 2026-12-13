@@ -4,6 +4,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.PhoneIphone
+import app.monivie.iphone.IphoneLink
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DragHandle
@@ -129,6 +131,9 @@ fun SettingsScreen(padding: PaddingValues) {
                 SettingRow("Withings", if (app.prefs.withingsConnected) "Compte connecté" else "Non connecté",
                     Icons.Default.Scale, c.category(Category.BODY)) { nav.push(Route.Sub(Page.WITHINGS)) }
                 HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
+                SettingRow("iPhone et Apple Watch", if (IphoneLink.paired(androidx.compose.ui.platform.LocalContext.current)) "Relié par le Wi-Fi" else "Recevoir Santé par le Wi-Fi",
+                    Icons.Default.PhoneIphone, c.textSecondary) { nav.push(Route.Sub(Page.IPHONE)) }
+                HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                 SettingRow("Sources et données", "Priorités, synchronisation, effacement", Icons.Default.Storage, c.category(Category.NUTRITION)) {
                     nav.push(Route.Sub(Page.DATA))
                 }
@@ -198,6 +203,7 @@ fun SubScreen(page: Page, padding: PaddingValues) {
                 Page.OFFLINE -> OfflinePage()
                 Page.SENSORS -> SensorsPage()
                 Page.LEADERBOARD -> LeaderboardPage()
+                Page.IPHONE -> IphonePage()
                 Page.ABOUT -> AboutPage()
             }
         }

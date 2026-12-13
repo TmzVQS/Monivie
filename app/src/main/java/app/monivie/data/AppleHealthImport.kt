@@ -62,10 +62,15 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
                     found ?: error("export.xml introuvable dans l'archive")
                 } else parse(input, zone) { n -> _state.value = State.Running(n) }
             } ?: error("Fichier illisible")
+            // Tracés déjà reçus (l'iPhone n'envoie que les nouveaux) : gardés d'un envoi à l'autre
+            val previous = db.workouts(0, Long.MAX_VALUE).filter { it.source == Sources.APPLE && it.trackId != null }.associateBy { it.id }
             db.deleteSource(Sources.APPLE)
             db.putSamples(result.samples)
             db.putDaily(result.daily)
-            db.putWorkouts(attachRoutes(uri, result))
+            db.putWorkouts(attachRoutes(uri, result).map { w ->
+                val p = previous[w.id]
+                if (w.trackId == null && p != null) w.copy(trackId = p.trackId, ascentM = p.ascentM, distanceM = w.distanceM ?: p.distanceM) else w
+            })
             onImported()
             result.heightCm?.let { if (!prefs.heightManual && prefs.heightCm <= 0) prefs.heightCm = it }
             val days = result.daily.map { it.day }.toSet()
@@ -130,6 +135,7 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
             "HKWorkoutActivityTypeKickboxing" to Sport.BOXING, "HKWorkoutActivityTypeDance" to Sport.DANCING,
             "HKWorkoutActivityTypeSocialDance" to Sport.DANCING, "HKWorkoutActivityTypeCardioDance" to Sport.DANCING,
             "HKWorkoutActivityTypeDownhillSkiing" to Sport.SKIING, "HKWorkoutActivityTypeCrossCountrySkiing" to Sport.SKIING,
+            "HKWorkoutActivityTypeSkatingSports" to Sport.ROLLER, "HKWorkoutActivityTypePaddleSports" to Sport.KAYAK,
         )
 
         private val POINT = mapOf(
@@ -264,6 +270,24 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
                                 val m = CUMULATIVE.getValue(type)
                                 convert(m, unit, v)?.let { val k = Triple(m, day, source); cumul[k] = (cumul[k] ?: 0.0) + it }
                             }
+                        }
+                    }
+                    // Totaux du jour envoyés par Moni-vie pour iPhone (Santé les a déjà dédoublonnés) :
+                    // <DayStat type=… date="AAAA-MM-JJ" unit=… sum=… avg=… min=… max=… sourceName=…/>
+                    "DayStat" -> {
+                        count++
+                        val type = parser.getAttributeValue(null, "type") ?: continue
+                        val day = runCatching { LocalDate.parse(parser.getAttributeValue(null, "date")) }.getOrNull() ?: continue
+                        val unit = parser.getAttributeValue(null, "unit") ?: ""
+                        val source = parser.getAttributeValue(null, "sourceName") ?: "Santé"
+                        fun a(n: String) = parser.getAttributeValue(null, n)?.toDoubleOrNull()
+                        when {
+                            type == HEART_RATE -> { val avg = a("avg") ?: continue
+                                heart[day] = Acc().apply { sum = avg; n = 1; min = a("min") ?: avg; max = a("max") ?: avg } }
+                            type == BASAL -> a("sum")?.let { convert(null, unit, it) }?.let { basal[day to source] = (basal[day to source] ?: 0.0) + it }
+                            type in DENSE -> { val m = DENSE.getValue(type); a("avg")?.let { convert(m, unit, it) }?.let { dense.getOrPut(m to day) { Acc() }.add(it) } }
+                            type in CUMULATIVE -> { val m = CUMULATIVE.getValue(type)
+                                a("sum")?.let { convert(m, unit, it) }?.let { val k = Triple(m, day, source); cumul[k] = (cumul[k] ?: 0.0) + it } }
                         }
                     }
                     "Workout" -> {
