@@ -39,7 +39,8 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()
 
-    suspend fun import(uri: Uri, zone: ZoneId = ZoneId.systemDefault()) = withContext(Dispatchers.IO) {
+    /** [since] : envoi partiel de l'iPhone, qui ne remplace que les données à partir de ce jour. */
+    suspend fun import(uri: Uri, zone: ZoneId = ZoneId.systemDefault(), since: LocalDate? = null) = withContext(Dispatchers.IO) {
         _state.value = State.Running(0)
         try {
             val result = context.contentResolver.openInputStream(uri)?.use { raw ->
@@ -64,7 +65,7 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
             } ?: error("Fichier illisible")
             // Tracés déjà reçus (l'iPhone n'envoie que les nouveaux) : gardés d'un envoi à l'autre
             val previous = db.workouts(0, Long.MAX_VALUE).filter { it.source == Sources.APPLE && it.trackId != null }.associateBy { it.id }
-            db.deleteSource(Sources.APPLE)
+            if (since == null) db.deleteSource(Sources.APPLE) else db.deleteSourceSince(Sources.APPLE, since, zone)
             db.putSamples(result.samples)
             db.putDaily(result.daily)
             db.putWorkouts(attachRoutes(uri, result).map { w ->

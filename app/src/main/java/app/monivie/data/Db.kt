@@ -318,6 +318,16 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
         }
     }
 
+    /** Données d'une source à partir d'un jour (inclus) : journalières, ponctuelles et séances. */
+    fun deleteSourceSince(source: String, day: LocalDate, zone: ZoneId) {
+        val ms = day.atStartOfDay(zone).toInstant().toEpochMilli().toString()
+        writableDatabase.transaction {
+            delete("daily", "(source = ? OR source LIKE ?) AND day >= ?", arrayOf(source, "$source:%", day.toString()))
+            delete("samples", "(source = ? OR source LIKE ?) AND time >= ?", arrayOf(source, "$source:%", ms))
+            delete("workouts", "(source = ? OR source LIKE ?) AND start >= ?", arrayOf(source, "$source:%", ms))
+        }
+    }
+
     fun deleteAll() {
         writableDatabase.transaction {
             delete("daily", null, null)

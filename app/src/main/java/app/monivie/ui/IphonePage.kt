@@ -49,15 +49,13 @@ fun IphonePage() {
     val c = Palette.colors
     val context = LocalContext.current
     var version by remember { mutableIntStateOf(0) }
-    val paired = remember(version) { IphoneLink.paired(context) }
-    // Le code reste affiché tant que l'iPhone n'a encore rien envoyé
-    var showQr by remember { mutableStateOf(IphoneLink.pairedName(context).isEmpty()) }
     var always by remember { mutableStateOf(IphoneLink.alwaysReady(context)) }
     val st by IphoneLink.state.collectAsState()
-    // Premier envoi reçu : le code n'a plus besoin d'être affiché
-    androidx.compose.runtime.LaunchedEffect(st.lastReceived) { if (st.lastReceived > 0 && IphoneLink.pairedName(context).isNotEmpty()) showQr = false }
-    // Page ouverte : on écoute (même si l'appli venait d'être jumelée)
-    DisposableEffect(version) { IphoneLink.acquire(context); onDispose { IphoneLink.release() } }
+    val pairing = st.pairingUntil > System.currentTimeMillis() || st.request?.status == "attente"
+    // Page ouverte : on écoute (jumelage et envois)
+    DisposableEffect(Unit) { IphoneLink.acquire(context); onDispose { IphoneLink.release(); IphoneLink.closePairing() } }
+    // Fin du jumelage (accepté) : l'écran se met à jour
+    androidx.compose.runtime.LaunchedEffect(st.request?.status) { if (st.request?.status == "accepte") version++ }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         MvCard {
@@ -72,28 +70,45 @@ fun IphonePage() {
                 style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
         }
 
-        if (showQr) MvCard {
-            val key = remember(version) { IphoneLink.key(context) ?: IphoneLink.newKey(context) }
-            val link = remember(key, st.listening) { IphoneLink.pairingLink(context, key) }
-            // Versions de test seulement : le lien dans le journal (essais avec le simulateur iPhone)
-            if (app.monivie.BuildConfig.DEBUG) androidx.compose.runtime.LaunchedEffect(link) { android.util.Log.d("MonivieJumelage", link) }
-            val noWifi = IphoneLink.localIp(context) == null
-            Text("Relier l'iPhone", style = MaterialTheme.typography.titleMedium, color = c.text)
-            Text("1. Ce téléphone et l'iPhone sur le même Wi-Fi.\n2. Sur l'iPhone, ouvrez Moni-vie › « Relier à Moni-vie Android ».\n3. Scannez ce code.",
-                style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
-            if (noWifi) Text("Ce téléphone n'est pas sur un Wi-Fi : connectez-le, puis revenez ici.", color = c.bad,
-                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
-            else Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White).padding(14.dp)) {
-                    Image(remember(link) { qrBitmap(link).asImageBitmap() }, "QR code de jumelage", Modifier.size(240.dp))
+        val req = st.request
+        when {
+            req != null && req.status == "attente" -> MvCard {
+                Text("Vérifiez le code", style = MaterialTheme.typography.titleMedium, color = c.text)
+                Text("« ${req.name} » demande à se relier. L'iPhone affiche-t-il le même code ?", style = MaterialTheme.typography.bodyMedium,
+                    color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
+                Text(req.code.chunked(3).joinToString(" "), style = TabularNums.copy(fontSize = androidx.compose.ui.unit.TextUnit(44f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = androidx.compose.ui.unit.TextUnit(4f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                    color = c.text, modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { IphoneLink.refuse() }, modifier = Modifier.weight(1f)) { Text("Non", color = c.bad) }
+                    Button(onClick = { IphoneLink.accept(context) }, modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Oui, relier") }
                 }
+                Text("Si les codes sont différents, touchez « Non » : un autre appareil essaie peut-être de se faire passer pour votre iPhone.",
+                    style = MaterialTheme.typography.labelSmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp))
             }
-            Text("Ce code contient la clé de chiffrement : ne le montrez qu'à votre iPhone.", style = MaterialTheme.typography.labelSmall,
-                color = c.textSecondary, modifier = Modifier.padding(top = 10.dp))
-            if (IphoneLink.pairedName(context).isNotEmpty()) TextButton(onClick = { showQr = false }) { Text("Masquer le code", color = c.accent) }
+            pairing -> MvCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = c.accent, strokeWidth = 2.dp)
+                    Text("  En attente de l'iPhone…", style = MaterialTheme.typography.titleMedium, color = c.text)
+                }
+                Text("Sur l'iPhone (même Wi-Fi que ce téléphone), ouvrez Moni-vie et touchez « Relier ». Il trouvera « ${android.os.Build.MODEL} ».",
+                    style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
+                IphoneLink.localIp(context)?.let { ip ->
+                    Text("Si l'iPhone ne le trouve pas, entrez cette adresse : $ip", style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
+                } ?: Text("Ce téléphone n'est pas sur un Wi-Fi : connectez-le d'abord.", color = c.bad, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 6.dp))
+                if (req?.status == "refuse") Text("Jumelage refusé.", color = c.bad, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { IphoneLink.closePairing() }) { Text("Annuler", color = c.textSecondary) }
+            }
+            !IphoneLink.paired(context) -> Button(onClick = { IphoneLink.openPairing() }, modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
+                Icon(Icons.Default.PhoneIphone, null); Text("  Relier un iPhone")
+            }
         }
 
-        if (IphoneLink.paired(context)) {
+        if (remember(version) { IphoneLink.paired(context) }) {
             MvCard {
                 Text("Réception", style = MaterialTheme.typography.titleMedium, color = c.text)
                 val name = IphoneLink.pairedName(context)
@@ -103,7 +118,7 @@ fun IphonePage() {
                     Text("  " + when { st.receiving -> "Réception en cours…"; st.listening -> "Prêt à recevoir"; else -> "En attente (ouvrez Moni-vie)" },
                         style = MaterialTheme.typography.bodyLarge, color = c.text)
                 }
-                Text(if (name.isNotEmpty()) "Relié à « $name »." else "Relié : en attente du premier envoi de l'iPhone.",
+                Text(if (name.isNotEmpty()) "Relié à « $name »." else "Relié.",
                     style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
                 IphoneLink.lastReceived(context)?.let { (t, s) ->
                     val f = DateTimeFormatter.ofPattern("d MMM à HH:mm", java.util.Locale.FRANCE)
@@ -121,8 +136,8 @@ fun IphonePage() {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { showQr = true }, modifier = Modifier.weight(1f)) { Text("Afficher le code", color = c.text) }
-                OutlinedButton(onClick = { IphoneLink.unpair(context); always = false; showQr = true; version++ }, modifier = Modifier.weight(1f)) { Text("Délier", color = c.bad) }
+                OutlinedButton(onClick = { IphoneLink.openPairing() }, modifier = Modifier.weight(1f)) { Text("Relier un autre iPhone", color = c.text) }
+                OutlinedButton(onClick = { IphoneLink.unpair(context); always = false; version++ }, modifier = Modifier.weight(1f)) { Text("Délier", color = c.bad) }
             }
             Text("Les données de l'iPhone apparaissent avec la source « Apple Santé » : priorité réglable dans Réglages › Sources et données.",
                 style = MaterialTheme.typography.labelSmall, color = c.textSecondary)

@@ -37,14 +37,17 @@ import kotlin.concurrent.thread
 /**
  * Réception des données de Santé envoyées par Moni-vie pour iPhone, sur le Wi-Fi de la maison.
  *
- * Jumelage : ce téléphone affiche un QR code `monivie://relier?k=<clé>&h=<adresse>&p=<port>&n=<nom>`.
- * La clé (256 bits) ne passe que par ce QR code ; tout ce qui circule ensuite est chiffré
+ * Jumelage sans caméra (voir [Pairing]) : l'iPhone trouve ce téléphone sur le réseau (Bonjour),
+ * les deux échangent des clés Diffie-Hellman et affichent le même code à 6 chiffres, confirmé ici.
+ * Tout ce qui circule ensuite est chiffré
  * (AES-256-GCM : nonce de 12 octets, puis texte chiffré et étiquette ; données associées = le chemin).
  * L'iPhone trouve ce téléphone par son adresse, ou sur le réseau (Bonjour, `_monivie._tcp`).
  *
  * - `GET /v1/bonjour` : présence (rien de personnel) ;
  * - `POST /v1/etat` : séances qui ont déjà leur tracé (l'iPhone ne renvoie pas ceux-là) ;
- * - `POST /v1/envoi` : un export Santé (zip compressé), lu comme l'export manuel d'Apple Santé.
+ * - `POST /v1/jumelage` puis `GET /v1/jumelage/<id>` : jumelage (seulement quand on l'a lancé ici) ;
+ * - `POST /v1/envoi` : un export Santé (zip compressé), lu comme l'export manuel d'Apple Santé ;
+ *   en-tête `X-Depuis: AAAA-MM-JJ` : seulement les données à partir de ce jour (envois suivants).
  */
 object IphoneLink {
     const val PORT = 47821
@@ -57,7 +60,13 @@ object IphoneLink {
         val lastReceived: Long = 0,
         val lastSummary: String? = null,
         val error: String? = null,
+        /** Jumelage en cours : ouvert jusqu'à… (0 = fermé), et la demande d'un iPhone à confirmer. */
+        val pairingUntil: Long = 0,
+        val request: PairRequest? = null,
     )
+
+    /** Demande de jumelage d'un iPhone : [code] à comparer avec celui affiché par l'iPhone. */
+    data class PairRequest(val id: String, val name: String, val code: String, internal val key: ByteArray, val status: String = "attente")
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -77,24 +86,27 @@ object IphoneLink {
         if (on) IphoneService.start(c) else IphoneService.stop(c)
     }
 
-    /** Nouvelle clé de jumelage (l'ancien iPhone ne pourra plus envoyer). */
-    fun newKey(c: Context): ByteArray {
-        val k = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        prefs(c).edit().putString("cle", SecretBox.seal(Base64.encodeToString(k, Base64.NO_WRAP))).remove("nom").apply()
-        return k
-    }
-
     fun unpair(c: Context) {
         prefs(c).edit().clear().apply()
         IphoneService.stop(c)
     }
 
-    /** Contenu du QR code de jumelage. */
-    fun pairingLink(c: Context, key: ByteArray): String {
-        val host = localIp(c).orEmpty()
-        val k = Base64.encodeToString(key, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-        val name = Uri.encode(Build.MODEL ?: "Android")
-        return "monivie://relier?k=$k&h=$host&p=$PORT&n=$name"
+    /** Ouvre le jumelage pendant 5 minutes (un iPhone peut alors demander à se relier). */
+    fun openPairing() { _state.value = _state.value.copy(pairingUntil = System.currentTimeMillis() + 5 * 60_000, request = null) }
+    fun closePairing() { _state.value = _state.value.copy(pairingUntil = 0, request = _state.value.request?.takeIf { it.status != "attente" }) }
+    private fun pairingOpen() = System.currentTimeMillis() < _state.value.pairingUntil
+
+    /** La personne a vérifié le code : la clé est gardée, l'iPhone en est averti. */
+    fun accept(c: Context) {
+        val r = _state.value.request ?: return
+        prefs(c).edit().putString("cle", SecretBox.seal(Base64.encodeToString(r.key, Base64.NO_WRAP))).putString("nom", r.name.take(60))
+            .remove("recu").remove("resume").apply()
+        _state.value = _state.value.copy(request = r.copy(status = "accepte"), pairingUntil = 0)
+    }
+
+    fun refuse() {
+        val r = _state.value.request ?: return
+        _state.value = _state.value.copy(request = r.copy(status = "refuse"))
     }
 
     /** Adresse IPv4 du téléphone sur le Wi-Fi. */
@@ -143,7 +155,7 @@ object IphoneLink {
     /** Écoute tant qu'au moins un « utilisateur » le demande (écran ouvert, appli au premier plan, service). */
     @Synchronized fun acquire(c: Context) {
         users++
-        if (server == null && paired(c)) startServer(c.applicationContext)
+        if (server == null) startServer(c.applicationContext)
     }
 
     @Synchronized fun release() {
@@ -235,10 +247,31 @@ object IphoneLink {
         sock.soTimeout = 120_000
         val req = readRequest(sock.getInputStream()) ?: return
         val out = sock.getOutputStream()
-        val key = key(c) ?: return respond(out, 401, "{}".toByteArray(), "application/json")
+        fun json(code: Int, o: JSONObject) = respond(out, code, o.toString().toByteArray(), "application/json")
         when {
             req.method == "GET" && req.path == "/v1/bonjour" ->
-                respond(out, 200, JSONObject().put("appli", "Moni-vie").put("nom", Build.MODEL ?: "Android").toString().toByteArray(), "application/json")
+                return json(200, JSONObject().put("appli", "Moni-vie").put("nom", Build.MODEL ?: "Android").put("jumelage", pairingOpen()))
+            req.method == "POST" && req.path == "/v1/jumelage" -> {
+                if (!pairingOpen()) return json(403, JSONObject().put("erreur", "Sur le téléphone Android : Moni-vie › Réglages › iPhone et Apple Watch › « Relier un iPhone »."))
+                val o = runCatching { JSONObject(String(req.body)) }.getOrNull() ?: return json(400, JSONObject())
+                val iphonePub = runCatching { Base64.decode(o.getString("pub"), Base64.DEFAULT) }.getOrNull() ?: return json(400, JSONObject())
+                val mine = Pairing.newKeyPair()
+                val androidPub = Pairing.x963(mine.public as java.security.interfaces.ECPublicKey)
+                val k = runCatching { Pairing.sharedKey(mine, iphonePub, iphonePub, androidPub) }.getOrNull() ?: return json(400, JSONObject())
+                val id = java.util.UUID.randomUUID().toString()
+                _state.value = _state.value.copy(request = PairRequest(id, o.optString("nom").ifBlank { "iPhone" }, Pairing.code(k), k))
+                return json(200, JSONObject().put("id", id).put("pub", Base64.encodeToString(androidPub, Base64.NO_WRAP)).put("nom", Build.MODEL ?: "Android"))
+            }
+            req.method == "GET" && req.path.startsWith("/v1/jumelage/") -> {
+                val r = _state.value.request?.takeIf { it.id == req.path.substringAfterLast('/') } ?: return json(404, JSONObject().put("etat", "inconnu"))
+                val reply = JSONObject().put("etat", r.status)
+                // Preuve que c'est bien ce téléphone qui accepte : un message chiffré avec la clé commune
+                if (r.status == "accepte") reply.put("preuve", Base64.encodeToString(seal(r.key, "accepte".toByteArray(), "/v1/jumelage"), Base64.NO_WRAP))
+                return json(200, reply)
+            }
+        }
+        val key = key(c) ?: return respond(out, 401, "{}".toByteArray(), "application/json")
+        when {
             req.method == "POST" && req.path == "/v1/etat" -> {
                 runCatching { open(key, req.body, req.path) }.getOrNull() ?: return respond(out, 401, ByteArray(0))
                 val app = c.applicationContext as MonivieApp
@@ -250,7 +283,7 @@ object IphoneLink {
                 val zip = runCatching { inflate(open(key, req.body, req.path)) }.getOrNull() ?: return respond(out, 401, ByteArray(0))
                 _state.value = _state.value.copy(receiving = true, error = null)
                 // « traces » : seulement des tracés à ajouter aux séances déjà reçues (envoyés par paquets)
-                val summary = runCatching { if (req.headers["x-envoi"] == "traces") importTracks(c, zip) else importZip(c, zip, req.headers["x-appareil"]) }
+                val summary = runCatching { if (req.headers["x-envoi"] == "traces") importTracks(c, zip) else importZip(c, zip, req.headers["x-appareil"], req.headers["x-depuis"]) }
                 _state.value = _state.value.copy(receiving = false, lastReceived = summary.map { System.currentTimeMillis() }.getOrDefault(_state.value.lastReceived),
                     lastSummary = summary.getOrNull() ?: _state.value.lastSummary, error = summary.exceptionOrNull()?.message)
                 val reply = JSONObject().put("ok", summary.isSuccess).put("message", summary.getOrElse { it.message ?: "erreur" })
@@ -261,12 +294,13 @@ object IphoneLink {
     }
 
     /** Lit l'export reçu comme un export Apple Santé ; renvoie un résumé en clair. */
-    private fun importZip(c: Context, zip: ByteArray, device: String?): String {
+    private fun importZip(c: Context, zip: ByteArray, device: String?, since: String?): String {
         val app = c.applicationContext as MonivieApp
         val f = File(c.cacheDir, "iphone-envoi.zip")
         f.writeBytes(zip)
         try {
-            runBlocking { app.appleImport.import(Uri.fromFile(f)) }
+            val from = since?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+            runBlocking { app.appleImport.import(Uri.fromFile(f), since = from) }
             val s = app.appleImport.state.value
             if (s is AppleHealthImport.State.Error) error(s.message)
             device?.takeIf { it.isNotBlank() }?.let { prefs(c).edit().putString("nom", it.take(60)).apply() }
