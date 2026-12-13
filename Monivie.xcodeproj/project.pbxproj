@@ -1,0 +1,420 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		05BB3CDE85AFA2BDBA574D6A /* Link.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B3F40AFF64662F157971E9 /* Link.swift */; };
+		6690938F52FDE47CB3C6C321 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAAFE89C6961DF50D491A6D6 /* AppModel.swift */; };
+		7911561F6E4459F7C3EA8B98 /* Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = 475EC15197DF6E15604993BE /* Views.swift */; };
+		7A9FA7E9088B84DC4B44F17B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 54C08D25372E7E7056CE21E5 /* Assets.xcassets */; };
+		85CC2CC5B39E05A616B02E76 /* MoniKit in Frameworks */ = {isa = PBXBuildFile; productRef = E359C4E12D4DF74545EE4297 /* MoniKit */; };
+		ED0D9FBCB6A8AB0C647BFBEF /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 446DFFDEE994674F467F1444 /* HealthKit.framework */; };
+		EDA109E7098EF25E47437C70 /* Health.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40F8CFECD73FB58014892FD4 /* Health.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		3B4CEA7BE967DBCCF3E5D8D3 /* Monivie.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Monivie.entitlements; sourceTree = "<group>"; };
+		40F8CFECD73FB58014892FD4 /* Health.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Health.swift; sourceTree = "<group>"; };
+		446DFFDEE994674F467F1444 /* HealthKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = HealthKit.framework; path = System/Library/Frameworks/HealthKit.framework; sourceTree = SDKROOT; };
+		475EC15197DF6E15604993BE /* Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views.swift; sourceTree = "<group>"; };
+		54C08D25372E7E7056CE21E5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		8F545E478C3A674685219CA7 /* Monivie.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Monivie.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B431AF684F7C017383D9D239 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		D4B3F40AFF64662F157971E9 /* Link.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Link.swift; sourceTree = "<group>"; };
+		EAAFE89C6961DF50D491A6D6 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		FFFB0B522673A6E2DAE25583 /* MoniKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MoniKit; path = MoniKit; sourceTree = SOURCE_ROOT; };
+		"TEMP_F8C7BCF3-8E79-4889-8F90-981E2EBD5609" /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		AEEBB419A5E534A77A87AECD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				85CC2CC5B39E05A616B02E76 /* MoniKit in Frameworks */,
+				ED0D9FBCB6A8AB0C647BFBEF /* HealthKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		367CCF534EDF9626C429C702 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				446DFFDEE994674F467F1444 /* HealthKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		3C46B99DDCFAD570A91469C0 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				EAAFE89C6961DF50D491A6D6 /* AppModel.swift */,
+				40F8CFECD73FB58014892FD4 /* Health.swift */,
+				D4B3F40AFF64662F157971E9 /* Link.swift */,
+				475EC15197DF6E15604993BE /* Views.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		66BE706FEB4D2F5BF6052701 = {
+			isa = PBXGroup;
+			children = (
+				FA5D03DEAB1A921CF17D2B33 /* Monivie */,
+				BC575A4E36CEB3A4ACC58093 /* Packages */,
+				367CCF534EDF9626C429C702 /* Frameworks */,
+				989C2EAEB246407447385FF6 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		989C2EAEB246407447385FF6 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8F545E478C3A674685219CA7 /* Monivie.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		BB4734B92A4B4DDF4A356220 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				54C08D25372E7E7056CE21E5 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		BC575A4E36CEB3A4ACC58093 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				FFFB0B522673A6E2DAE25583 /* MoniKit */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		FA5D03DEAB1A921CF17D2B33 /* Monivie */ = {
+			isa = PBXGroup;
+			children = (
+				B431AF684F7C017383D9D239 /* Info.plist */,
+				3B4CEA7BE967DBCCF3E5D8D3 /* Monivie.entitlements */,
+				3C46B99DDCFAD570A91469C0 /* App */,
+				BB4734B92A4B4DDF4A356220 /* Resources */,
+			);
+			path = Monivie;
+			sourceTree = "<group>";
+		};
+		"TEMP_5BDDDE76-36AB-40FE-9B88-A1AFAB67633C" /* Monivie-iPhone */ = {
+			isa = PBXGroup;
+			children = (
+				"TEMP_F8C7BCF3-8E79-4889-8F90-981E2EBD5609" /* Base.xcconfig */,
+			);
+			path = "Monivie-iPhone";
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		BC90E0A6915AE99D3F2D0386 /* Monivie */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E948B6EEC868232B7A579F5C /* Build configuration list for PBXNativeTarget "Monivie" */;
+			buildPhases = (
+				A3F37705CC78E686AD02C218 /* Sources */,
+				37DAFFAB8DC6699885810843 /* Resources */,
+				AEEBB419A5E534A77A87AECD /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Monivie;
+			packageProductDependencies = (
+				E359C4E12D4DF74545EE4297 /* MoniKit */,
+			);
+			productName = Monivie;
+			productReference = 8F545E478C3A674685219CA7 /* Monivie.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		CD2243209D209FB91A4093F2 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					BC90E0A6915AE99D3F2D0386 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 58369BBA54763FFABDB18C9B /* Build configuration list for PBXProject "Monivie" */;
+			developmentRegion = fr;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				fr,
+			);
+			mainGroup = 66BE706FEB4D2F5BF6052701;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				7E223F3692D78363557CFCF9 /* XCLocalSwiftPackageReference "MoniKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 989C2EAEB246407447385FF6 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				BC90E0A6915AE99D3F2D0386 /* Monivie */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		37DAFFAB8DC6699885810843 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7A9FA7E9088B84DC4B44F17B /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A3F37705CC78E686AD02C218 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6690938F52FDE47CB3C6C321 /* AppModel.swift in Sources */,
+				EDA109E7098EF25E47437C70 /* Health.swift in Sources */,
+				05BB3CDE85AFA2BDBA574D6A /* Link.swift in Sources */,
+				7911561F6E4459F7C3EA8B98 /* Views.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		2378E1893C26E698B9A52655 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Monivie/Monivie.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Monivie/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Moni-vie";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Pour scanner le QR code affiché par Moni-vie sur votre téléphone Android.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Moni-vie lit vos données de Santé (pas, sommeil, cœur, poids, entraînements et leurs tracés…) pour les envoyer à votre téléphone Android, chiffrées, par le Wi-Fi de la maison. Rien ne part sur Internet.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Pour trouver votre téléphone Android sur le Wi-Fi de la maison et lui envoyer vos données de Santé.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.tmzvqs.monivie;
+				PRODUCT_NAME = Monivie;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		89EB2008A3BA0B996CB6D135 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = "TEMP_F8C7BCF3-8E79-4889-8F90-981E2EBD5609" /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A24E626DFADA02EE79BAAC8B /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = "TEMP_F8C7BCF3-8E79-4889-8F90-981E2EBD5609" /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		FA5941556297D8059035CB6D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Monivie/Monivie.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Monivie/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Moni-vie";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Pour scanner le QR code affiché par Moni-vie sur votre téléphone Android.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Moni-vie lit vos données de Santé (pas, sommeil, cœur, poids, entraînements et leurs tracés…) pour les envoyer à votre téléphone Android, chiffrées, par le Wi-Fi de la maison. Rien ne part sur Internet.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Pour trouver votre téléphone Android sur le Wi-Fi de la maison et lui envoyer vos données de Santé.";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.tmzvqs.monivie;
+				PRODUCT_NAME = Monivie;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		58369BBA54763FFABDB18C9B /* Build configuration list for PBXProject "Monivie" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				89EB2008A3BA0B996CB6D135 /* Debug */,
+				A24E626DFADA02EE79BAAC8B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E948B6EEC868232B7A579F5C /* Build configuration list for PBXNativeTarget "Monivie" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA5941556297D8059035CB6D /* Debug */,
+				2378E1893C26E698B9A52655 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		7E223F3692D78363557CFCF9 /* XCLocalSwiftPackageReference "MoniKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = MoniKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		E359C4E12D4DF74545EE4297 /* MoniKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MoniKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = CD2243209D209FB91A4093F2 /* Project object */;
+}

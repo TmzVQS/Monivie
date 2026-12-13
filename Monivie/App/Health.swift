@@ -1,0 +1,279 @@
+import Foundation
+import HealthKit
+import CoreLocation
+import MoniKit
+
+/// Lecture de Santé et fabrication des envois pour Moni-vie Android.
+@MainActor
+final class Health {
+    let store = HKHealthStore()
+
+    var available: Bool { HKHealthStore.isHealthDataAvailable() }
+
+    // MARK: Ce qui est lu
+
+    /// Cumuls du jour (somme dédoublonnée par Santé entre iPhone et montre).
+    static let cumulative: [(HKQuantityTypeIdentifier, HKUnit, String)] = [
+        (.stepCount, .count(), "count"),
+        (.distanceWalkingRunning, .meter(), "m"),
+        (.activeEnergyBurned, .kilocalorie(), "kcal"),
+        (.basalEnergyBurned, .kilocalorie(), "kcal"),
+        (.flightsClimbed, .count(), "count"),
+        (.appleExerciseTime, .minute(), "min"),
+        (.dietaryEnergyConsumed, .kilocalorie(), "kcal"),
+        (.dietaryProtein, .gram(), "g"),
+        (.dietaryCarbohydrates, .gram(), "g"),
+        (.dietarySugar, .gram(), "g"),
+        (.dietaryFatTotal, .gram(), "g"),
+        (.dietaryFiber, .gram(), "g"),
+        (.dietaryWater, .literUnit(with: .milli), "mL"),
+    ]
+
+    /// Mesures fréquentes : moyenne (et mini/maxi pour le pouls) du jour.
+    static let averaged: [(HKQuantityTypeIdentifier, HKUnit, String)] = [
+        (.heartRate, .count().unitDivided(by: .minute()), "count/min"),
+        (.restingHeartRate, .count().unitDivided(by: .minute()), "count/min"),
+        (.heartRateVariabilitySDNN, .secondUnit(with: .milli), "ms"),
+        (.oxygenSaturation, .percent(), "%"),
+        (.respiratoryRate, .count().unitDivided(by: .minute()), "count/min"),
+        (.appleSleepingWristTemperature, .degreeCelsius(), "degC"),
+    ]
+
+    /// Mesures ponctuelles, gardées une à une (pesées, tensions…).
+    static let points: [(HKQuantityTypeIdentifier, HKUnit, String)] = [
+        (.bodyMass, .gramUnit(with: .kilo), "kg"),
+        (.bodyFatPercentage, .percent(), "%"),
+        (.leanBodyMass, .gramUnit(with: .kilo), "kg"),
+        (.bloodPressureSystolic, .millimeterOfMercury(), "mmHg"),
+        (.bloodPressureDiastolic, .millimeterOfMercury(), "mmHg"),
+        (.bodyTemperature, .degreeCelsius(), "degC"),
+        (.bloodGlucose, HKUnit(from: "mg/dL"), "mg/dL"),
+        (.vo2Max, HKUnit(from: "ml/kg*min"), "mL/min·kg"),
+        (.height, .meterUnit(with: .centi), "cm"),
+    ]
+
+    var readTypes: Set<HKObjectType> {
+        var s = Set<HKObjectType>()
+        for (id, _, _) in Self.cumulative + Self.averaged + Self.points { s.insert(HKQuantityType(id)) }
+        s.insert(HKCategoryType(.sleepAnalysis))
+        s.insert(HKObjectType.workoutType())
+        s.insert(HKSeriesType.workoutRoute())
+        return s
+    }
+
+    func authorize() async throws {
+        try await store.requestAuthorization(toShare: [], read: readTypes)
+    }
+
+    // MARK: Envoi principal
+
+    /// Tout sauf les tracés : totaux du jour, mesures, sommeil, entraînements (avec pouls et calories).
+    /// Renvoie aussi les entraînements qui ont un tracé GPS, pour les envois de tracés qui suivent.
+    func buildMain(since: Date, progress: @escaping (String) -> Void) async throws -> (xml: Data, records: Int, workouts: [HKWorkout]) {
+        var b = ExportBuilder()
+        let now = Date()
+        for (i, (id, unit, u)) in Self.cumulative.enumerated() {
+            progress("Mesures du jour… \(i + 1)/\(Self.cumulative.count + Self.averaged.count)")
+            for (day, s) in try await daily(id, options: .cumulativeSum, since: since, until: now) {
+                if let v = s.sumQuantity()?.doubleValue(for: unit), v > 0 {
+                    b.dayStat(type: "HKQuantityTypeIdentifier" + Self.name(id), day: day, unit: u, sum: v)
+                }
+            }
+        }
+        for (i, (id, unit, u)) in Self.averaged.enumerated() {
+            progress("Mesures du jour… \(Self.cumulative.count + i + 1)/\(Self.cumulative.count + Self.averaged.count)")
+            let opts: HKStatisticsOptions = id == .heartRate ? [.discreteAverage, .discreteMin, .discreteMax] : .discreteAverage
+            for (day, s) in try await daily(id, options: opts, since: since, until: now) {
+                guard let avg = s.averageQuantity()?.doubleValue(for: unit) else { continue }
+                b.dayStat(type: "HKQuantityTypeIdentifier" + Self.name(id), day: day, unit: u, avg: avg,
+                          min: s.minimumQuantity()?.doubleValue(for: unit), max: s.maximumQuantity()?.doubleValue(for: unit))
+            }
+        }
+        progress("Pesées et mesures…")
+        for (id, unit, u) in Self.points {
+            for s in try await samples(HKQuantityType(id), since: since) {
+                guard let q = s as? HKQuantitySample else { continue }
+                b.record(type: "HKQuantityTypeIdentifier" + Self.name(id), unit: u, value: String(q.quantity.doubleValue(for: unit)),
+                         start: q.startDate, end: q.endDate, source: q.sourceRevision.source.name)
+            }
+        }
+        progress("Sommeil…")
+        for s in try await samples(HKCategoryType(.sleepAnalysis), since: since) {
+            guard let c = s as? HKCategorySample, let v = Self.sleepValue(c.value) else { continue }
+            b.record(type: "HKCategoryTypeIdentifierSleepAnalysis", value: v, start: c.startDate, end: c.endDate, source: c.sourceRevision.source.name)
+        }
+        progress("Entraînements…")
+        let workouts = try await samples(HKObjectType.workoutType(), since: since).compactMap { $0 as? HKWorkout }
+        for w in workouts {
+            b.workout(activityType: "HKWorkoutActivityType" + Self.activityName(w.workoutActivityType), start: w.startDate, end: w.endDate,
+                      source: w.sourceRevision.source.name, stats: Self.stats(w))
+        }
+        return (b.finish(), b.count, workouts)
+    }
+
+    static func stats(_ w: HKWorkout) -> [ExportBuilder.Stat] {
+        var out: [ExportBuilder.Stat] = []
+        let kcal = HKUnit.kilocalorie()
+        if let e = w.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: kcal) {
+            out.append(.init(type: "HKQuantityTypeIdentifierActiveEnergyBurned", unit: "kcal", sum: e))
+        }
+        for id in [HKQuantityTypeIdentifier.distanceWalkingRunning, .distanceCycling, .distanceSwimming, .distanceDownhillSnowSports] {
+            if let d = w.statistics(for: HKQuantityType(id))?.sumQuantity()?.doubleValue(for: .meter()), d > 0 {
+                out.append(.init(type: "HKQuantityTypeIdentifier" + name(id), unit: "m", sum: d))
+            }
+        }
+        let bpm = HKUnit.count().unitDivided(by: .minute())
+        if let hr = w.statistics(for: HKQuantityType(.heartRate)) {
+            out.append(.init(type: "HKQuantityTypeIdentifierHeartRate", unit: "count/min",
+                             average: hr.averageQuantity()?.doubleValue(for: bpm), maximum: hr.maximumQuantity()?.doubleValue(for: bpm)))
+        }
+        return out
+    }
+
+    // MARK: Tracés
+
+    /// Paquet de tracés (GPX avec le pouls) pour les entraînements donnés.
+    func buildRoutes(_ workouts: [HKWorkout]) async throws -> (zip: Data, count: Int) {
+        var b = ExportBuilder()
+        var files: [(name: String, data: Data)] = []
+        for w in workouts {
+            let pts = try await route(for: w)
+            guard pts.count >= 2 else { continue }
+            let hr = try await heartRates(from: w.startDate, to: w.endDate)
+            let id = workoutID(start: w.startDate).replacingOccurrences(of: "apple:", with: "")
+            let path = "workout-routes/route_\(id).gpx"
+            files.append((path, GPX.make(name: Self.activityName(w.workoutActivityType), points: GPX.withHeartRate(GPX.thin(pts), hr: hr))))
+            b.workout(activityType: "HKWorkoutActivityType" + Self.activityName(w.workoutActivityType), start: w.startDate, end: w.endDate,
+                      source: w.sourceRevision.source.name, stats: Self.stats(w), routePath: path)
+        }
+        return (Zip.make([("apple_health_export/export.xml", b.finish())] + files), files.count)
+    }
+
+    /// L'entraînement a-t-il un tracé GPS ?
+    func hasRoute(_ w: HKWorkout) async -> Bool {
+        (try? await routeSamples(w).isEmpty == false) ?? false
+    }
+
+    private func routeSamples(_ w: HKWorkout) async throws -> [HKWorkoutRoute] {
+        try await withCheckedThrowingContinuation { cont in
+            let q = HKSampleQuery(sampleType: HKSeriesType.workoutRoute(), predicate: HKQuery.predicateForObjects(from: w),
+                                  limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, r, e in
+                if let e { cont.resume(throwing: e) } else { cont.resume(returning: (r as? [HKWorkoutRoute]) ?? []) }
+            }
+            store.execute(q)
+        }
+    }
+
+    private func route(for w: HKWorkout) async throws -> [RoutePoint] {
+        var all: [RoutePoint] = []
+        for r in try await routeSamples(w) {
+            let locs: [CLLocation] = try await withCheckedThrowingContinuation { cont in
+                var acc: [CLLocation] = []
+                let q = HKWorkoutRouteQuery(route: r) { _, locations, done, e in
+                    if let e { cont.resume(throwing: e); return }
+                    acc += locations ?? []
+                    if done { cont.resume(returning: acc) }
+                }
+                store.execute(q)
+            }
+            all += locs.filter { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy < 50 }.map {
+                RoutePoint(time: $0.timestamp, lat: $0.coordinate.latitude, lon: $0.coordinate.longitude,
+                           ele: $0.verticalAccuracy >= 0 ? $0.altitude : nil, hr: nil)
+            }
+        }
+        return all.sorted { $0.time < $1.time }
+    }
+
+    private func heartRates(from: Date, to: Date) async throws -> [(Date, Double)] {
+        let bpm = HKUnit.count().unitDivided(by: .minute())
+        let pred = HKQuery.predicateForSamples(withStart: from, end: to)
+        let s: [HKSample] = try await withCheckedThrowingContinuation { cont in
+            let q = HKSampleQuery(sampleType: HKQuantityType(.heartRate), predicate: pred, limit: HKObjectQueryNoLimit,
+                                  sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]) { _, r, e in
+                if let e { cont.resume(throwing: e) } else { cont.resume(returning: r ?? []) }
+            }
+            store.execute(q)
+        }
+        return s.compactMap { ($0 as? HKQuantitySample).map { ($0.startDate, $0.quantity.doubleValue(for: bpm)) } }
+    }
+
+    // MARK: Requêtes
+
+    private func daily(_ id: HKQuantityTypeIdentifier, options: HKStatisticsOptions, since: Date, until: Date) async throws -> [(Date, HKStatistics)] {
+        let cal = Calendar.current
+        let anchor = cal.startOfDay(for: until)
+        return try await withCheckedThrowingContinuation { cont in
+            let q = HKStatisticsCollectionQuery(quantityType: HKQuantityType(id), quantitySamplePredicate: HKQuery.predicateForSamples(withStart: since, end: until),
+                                                options: options, anchorDate: anchor, intervalComponents: DateComponents(day: 1))
+            q.initialResultsHandler = { _, results, e in
+                // Type jamais autorisé ou sans donnée : simplement rien
+                if let e = e as? HKError, e.code == .errorNoData || e.code == .errorAuthorizationDenied { cont.resume(returning: []); return }
+                if let e { cont.resume(throwing: e); return }
+                var out: [(Date, HKStatistics)] = []
+                results?.enumerateStatistics(from: since, to: until) { s, _ in out.append((s.startDate, s)) }
+                cont.resume(returning: out)
+            }
+            store.execute(q)
+        }
+    }
+
+    private func samples(_ type: HKSampleType, since: Date) async throws -> [HKSample] {
+        try await withCheckedThrowingContinuation { cont in
+            let q = HKSampleQuery(sampleType: type, predicate: HKQuery.predicateForSamples(withStart: since, end: nil), limit: HKObjectQueryNoLimit,
+                                  sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]) { _, r, e in
+                if let e = e as? HKError, e.code == .errorNoData || e.code == .errorAuthorizationDenied { cont.resume(returning: []); return }
+                if let e { cont.resume(throwing: e) } else { cont.resume(returning: r ?? []) }
+            }
+            store.execute(q)
+        }
+    }
+
+    // MARK: Noms (ceux de l'export d'Apple Santé)
+
+    /// « HKQuantityTypeIdentifierStepCount » → « StepCount ».
+    static func name(_ id: HKQuantityTypeIdentifier) -> String { id.rawValue.replacingOccurrences(of: "HKQuantityTypeIdentifier", with: "") }
+
+    static func sleepValue(_ v: Int) -> String? {
+        switch HKCategoryValueSleepAnalysis(rawValue: v) {
+        case .inBed: "HKCategoryValueSleepAnalysisInBed"
+        case .asleepUnspecified: "HKCategoryValueSleepAnalysisAsleepUnspecified"
+        case .awake: "HKCategoryValueSleepAnalysisAwake"
+        case .asleepCore: "HKCategoryValueSleepAnalysisAsleepCore"
+        case .asleepDeep: "HKCategoryValueSleepAnalysisAsleepDeep"
+        case .asleepREM: "HKCategoryValueSleepAnalysisAsleepREM"
+        default: nil
+        }
+    }
+
+    static func activityName(_ t: HKWorkoutActivityType) -> String {
+        switch t {
+        case .running: "Running"
+        case .walking: "Walking"
+        case .hiking: "Hiking"
+        case .cycling: "Cycling"
+        case .swimming: "Swimming"
+        case .traditionalStrengthTraining: "TraditionalStrengthTraining"
+        case .functionalStrengthTraining: "FunctionalStrengthTraining"
+        case .highIntensityIntervalTraining: "HighIntensityIntervalTraining"
+        case .yoga: "Yoga"
+        case .pilates: "Pilates"
+        case .elliptical: "Elliptical"
+        case .rowing: "Rowing"
+        case .soccer: "Soccer"
+        case .basketball: "Basketball"
+        case .tennis: "Tennis"
+        case .badminton: "Badminton"
+        case .climbing: "Climbing"
+        case .boxing: "Boxing"
+        case .martialArts: "MartialArts"
+        case .kickboxing: "Kickboxing"
+        case .socialDance: "SocialDance"
+        case .cardioDance: "CardioDance"
+        case .downhillSkiing: "DownhillSkiing"
+        case .crossCountrySkiing: "CrossCountrySkiing"
+        case .skatingSports: "SkatingSports"
+        case .paddleSports: "PaddleSports"
+        default: "Other"
+        }
+    }
+}
