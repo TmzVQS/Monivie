@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.verticalScroll
 import app.monivie.data.Fmt
 import app.monivie.geo.Podium
 import kotlinx.coroutines.launch
@@ -70,7 +71,7 @@ fun LeaderboardPage() {
                 color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
         }
         !joined -> JoinCard { version++ }
-        else -> Board { version++ }
+        else -> androidx.compose.runtime.key(version) { Board { version++ } }
     }
 }
 
@@ -78,10 +79,10 @@ fun LeaderboardPage() {
 private fun WhatIsShared() {
     val c = Palette.colors
     Text("Ce qui est partagé", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.padding(top = 10.dp))
-    Text("• Votre pseudo, et votre département si vous le choisissez.\n" +
+    Text("• Votre pseudo (ou rien, si vous choisissez « anonyme » ou « invisible »), votre département et votre tranche d'âge si vous le voulez.\n" +
         "• Pour chaque jour et chaque sport : kilomètres, dénivelé positif, nombre de sorties, temps en mouvement.\n" +
         "• Seulement les sorties enregistrées au GPS ou importées d'un fichier.\n\n" +
-        "Jamais vos traces, vos heures, vos lieux, votre nom ni vos données de santé. Pas d'e-mail ni de mot de passe : " +
+        "Jamais vos tracés GPS, vos heures, vos lieux, votre nom ni vos données de santé. Pas d'e-mail ni de mot de passe : " +
         "vous pouvez tout effacer du serveur à tout moment.",
         style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
 }
@@ -91,9 +92,7 @@ private fun JoinCard(onDone: () -> Unit) {
     val c = Palette.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pseudo by remember { mutableStateOf("") }
-    var zone by remember { mutableStateOf("") }
-    var pickZone by remember { mutableStateOf(false) }
+    var choices by remember { mutableStateOf(Podium.Choices(pseudo = "")) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -106,16 +105,13 @@ private fun JoinCard(onDone: () -> Unit) {
             }
         }
         MvCard {
-            OutlinedTextField(pseudo, { pseudo = it.take(24); error = null }, label = { Text("Pseudo (affiché à tous)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedButton(onClick = { pickZone = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text(if (zone.isEmpty()) "Département (facultatif)" else Podium.zoneName(zone), color = c.text)
-            }
+            PrivacyForm(choices) { choices = it; error = null }
             WhatIsShared()
             error?.let { Text(it, color = c.bad, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
-            Button(enabled = !busy && pseudo.trim().length >= 3, onClick = {
+            Button(enabled = !busy && choices.pseudo.trim().length >= 3 && choices.sports.isNotEmpty(), onClick = {
                 busy = true
                 scope.launch {
-                    runCatching { Podium.join(context, pseudo, zone) }.onSuccess { onDone() }.onFailure { error = it.message }
+                    runCatching { Podium.join(context, choices) }.onSuccess { onDone() }.onFailure { error = it.message }
                     busy = false
                 }
             }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(50.dp), shape = RoundedCornerShape(16.dp),
@@ -124,7 +120,6 @@ private fun JoinCard(onDone: () -> Unit) {
             }
         }
     }
-    if (pickZone) ZoneDialog(zone, { zone = it }) { pickZone = false }
 }
 
 @Composable
@@ -158,6 +153,9 @@ private fun Board(onLeft: () -> Unit) {
     var period by rememberSaveable { mutableStateOf("semaine") }
     var measure by rememberSaveable { mutableStateOf("km") }
     var local by rememberSaveable { mutableStateOf(false) }
+    var byAge by rememberSaveable { mutableStateOf(false) }
+    val mine = remember { Podium.choices(context) }
+    val myBand = if (mine.shareAge) Podium.ageBand(context) else ""
     var board by remember { mutableStateOf<Podium.Board?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -165,9 +163,9 @@ private fun Board(onLeft: () -> Unit) {
     var leaving by remember { mutableStateOf(false) }
     val myZone = Podium.zone(context)
     LaunchedEffect(Unit) { runCatching { Podium.sync(context) } }
-    LaunchedEffect(sport, period, measure, local) {
+    LaunchedEffect(sport, period, measure, local, byAge) {
         loading = true; error = null
-        runCatching { Podium.board(context, sport, period, measure, if (local) myZone else "") }.onSuccess { board = it }.onFailure { error = it.message }
+        runCatching { Podium.board(context, sport, period, measure, if (local) myZone else "", if (byAge) myBand else "") }.onSuccess { board = it }.onFailure { error = it.message }
         loading = false
     }
     fun fmt(v: Double) = when (measure) { "km" -> Fmt.num(v, if (v < 100) 1 else 0) + " km"; "dplus" -> Fmt.num(v, 0) + " m"; else -> Fmt.num(v, 0) + " sortie" + if (v >= 2) "s" else "" }
@@ -183,9 +181,13 @@ private fun Board(onLeft: () -> Unit) {
             Chips(listOf("semaine", "mois", "annee"), period, { mapOf("semaine" to "Semaine", "mois" to "Mois", "annee" to "Année")[it]!! }, { period = it }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             Chips(listOf("km", "dplus", "sorties"), measure, { mapOf("km" to "Distance", "dplus" to "Dénivelé", "sorties" to "Sorties")[it]!! }, { measure = it }, Modifier.fillMaxWidth())
-            if (myZone.isNotEmpty() && myZone != "autre") {
+            if (myZone.isNotEmpty() && myZone != "autre" && mine.showZone) {
                 Spacer(Modifier.height(8.dp))
                 Chips(listOf(false, true), local, { if (it) Podium.zoneName(myZone) else "France" }, { local = it }, Modifier.fillMaxWidth())
+            }
+            if (myBand.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Chips(listOf(false, true), byAge, { if (it) bandLabel(myBand).replaceFirstChar { c -> c.uppercase() } else "Tous âges" }, { byAge = it }, Modifier.fillMaxWidth())
             }
         }
         val b = board
@@ -195,6 +197,8 @@ private fun Board(onLeft: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(Podium.pseudo(context), style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    Text(when (mine.display) { "invisible" -> "Invisible pour les autres"; "anonyme" -> "Les autres voient « ${b.shownAs ?: "Anonyme"} »"; else -> "Visible sous votre pseudo" },
+                        style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.9f))
                     Text("Du ${Fmt.dayShort(b.from)} au ${Fmt.dayShort(b.to)} · ${b.count} participant${if (b.count > 1) "s" else ""}",
                         style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f))
                 }
@@ -214,7 +218,8 @@ private fun Board(onLeft: () -> Unit) {
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(l.pseudo, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1)
-                            if (l.zone.isNotEmpty() && !local) Text(Podium.zoneName(l.zone), style = MaterialTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1)
+                            val extra = listOfNotNull(l.zone.takeIf { it.isNotEmpty() && !local }?.let { Podium.zoneName(it) }, l.age.takeIf { it.isNotEmpty() && !byAge }?.let { bandLabel(it) })
+                            if (extra.isNotEmpty()) Text(extra.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1)
                         }
                         Text(fmt(l.value), style = MaterialTheme.typography.titleSmall.merge(TabularNums), color = c.text, textAlign = TextAlign.End)
                     }
@@ -225,7 +230,7 @@ private fun Board(onLeft: () -> Unit) {
         if (loading && b == null) CircularProgressIndicator(color = c.accent, modifier = Modifier.padding(8.dp))
         error?.let { Text(it, color = c.bad, style = MaterialTheme.typography.bodyMedium) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { editing = true }, modifier = Modifier.weight(1f)) { Text("Pseudo, département", color = c.text) }
+            OutlinedButton(onClick = { editing = true }, modifier = Modifier.weight(1f)) { Text("Ce que je montre", color = c.text) }
             OutlinedButton(onClick = { leaving = true }, modifier = Modifier.weight(1f)) { Text("Quitter", color = c.bad) }
         }
         Text("Seules les sorties enregistrées au GPS ou importées comptent. Les totaux sont envoyés après chaque sortie ; les chiffres impossibles sont écartés par le serveur.",
@@ -233,26 +238,94 @@ private fun Board(onLeft: () -> Unit) {
     }
 
     if (editing) {
-        var pseudo by remember { mutableStateOf(Podium.pseudo(context)) }
-        var zone by remember { mutableStateOf(myZone) }
-        var pick by remember { mutableStateOf(false) }
+        var choices by remember { mutableStateOf(Podium.choices(context)) }
         var err by remember { mutableStateOf<String?>(null) }
-        AlertDialog(onDismissRequest = { editing = false }, containerColor = c.card, title = { Text("Mon profil public") },
+        AlertDialog(onDismissRequest = { editing = false }, containerColor = c.card, title = { Text("Ce que je montre") },
             text = {
-                Column {
-                    OutlinedTextField(pseudo, { pseudo = it.take(24) }, label = { Text("Pseudo") }, singleLine = true)
-                    OutlinedButton(onClick = { pick = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        Text(if (zone.isEmpty()) "Aucun département" else Podium.zoneName(zone), color = c.text)
-                    }
-                    err?.let { Text(it, color = c.bad, style = MaterialTheme.typography.bodySmall) }
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    PrivacyForm(choices) { choices = it; err = null }
+                    err?.let { Text(it, color = c.bad, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
                 }
             },
-            confirmButton = { TextButton(onClick = { scope.launch { runCatching { Podium.update(context, pseudo, zone) }.onSuccess { editing = false; onLeft() }.onFailure { err = it.message } } }) { Text("Enregistrer", color = c.accent) } },
+            confirmButton = { TextButton(enabled = choices.pseudo.trim().length >= 3 && choices.sports.isNotEmpty(), onClick = {
+                scope.launch { runCatching { Podium.update(context, choices) }.onSuccess { editing = false; onLeft() }.onFailure { err = it.message } }
+            }) { Text("Enregistrer", color = c.accent) } },
             dismissButton = { TextButton(onClick = { editing = false }) { Text("Annuler", color = c.textSecondary) } })
-        if (pick) ZoneDialog(zone, { zone = it }) { pick = false }
     }
     if (leaving) AlertDialog(onDismissRequest = { leaving = false }, containerColor = c.card, title = { Text("Quitter le classement ?") },
         text = { Text("Votre pseudo et tous vos totaux seront effacés du serveur. Vos activités restent sur le téléphone.") },
         confirmButton = { TextButton(onClick = { scope.launch { runCatching { Podium.leave(context) }.onSuccess { leaving = false; onLeft() }.onFailure { error = it.message; leaving = false } } }) { Text("Tout effacer", color = c.bad) } },
         dismissButton = { TextButton(onClick = { leaving = false }) { Text("Annuler", color = c.textSecondary) } })
+}
+
+
+/**
+ * Ce que je montre sur le classement : pseudo, façon d'apparaître (pseudo, anonyme, invisible),
+ * département, tranche d'âge, et sports envoyés. Les traces GPS ne partent jamais.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PrivacyForm(ch: Podium.Choices, onChange: (Podium.Choices) -> Unit) {
+    val c = Palette.colors
+    val context = LocalContext.current
+    var pickZone by remember { mutableStateOf(false) }
+    val band = remember { Podium.ageBand(context) }
+    OutlinedTextField(ch.pseudo, { onChange(ch.copy(pseudo = it.take(24))) }, label = { Text("Pseudo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+
+    Text("Comment apparaître", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+    listOf(
+        Triple("pseudo", "Sous mon pseudo", "Les autres voient « ${ch.pseudo.ifBlank { "votre pseudo" }} »."),
+        Triple("anonyme", "Anonyme", "Les autres voient « Anonyme » suivi d'un numéro, jamais votre pseudo."),
+        Triple("invisible", "Invisible", "Vous voyez votre place, mais vous n'apparaissez pas chez les autres."),
+    ).forEach { (k, title, sub) ->
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onChange(ch.copy(display = k)) }.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.RadioButton(ch.display == k, { onChange(ch.copy(display = k)) },
+                colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = c.accent))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = c.text)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
+        }
+    }
+
+    Text("Département", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+    OutlinedButton(onClick = { pickZone = true }, modifier = Modifier.fillMaxWidth()) {
+        Text(if (ch.zone.isEmpty()) "Aucun (facultatif)" else Podium.zoneName(ch.zone), color = c.text)
+    }
+    if (ch.zone.isNotEmpty() && ch.zone != "autre") SwitchLine("Montrer mon département",
+        if (ch.showZone) "Visible à côté de votre nom, et vous apparaissez dans le classement du département."
+        else "Caché : vous n'apparaissez pas dans le classement du département, pour qu'on ne puisse pas le deviner.",
+        ch.showZone) { onChange(ch.copy(showZone = it)) }
+
+    SwitchLine("Partager ma tranche d'âge",
+        if (band.isEmpty()) "Indiquez votre date de naissance dans Réglages › Profil pour pouvoir la partager."
+        else "Seulement « ${bandLabel(band)} », jamais votre âge ni votre date de naissance. Permet les classements par âge.",
+        ch.shareAge && band.isNotEmpty(), enabled = band.isNotEmpty()) { onChange(ch.copy(shareAge = it)) }
+
+    Text("Sports envoyés", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Podium.sports.forEach { (k, l) ->
+            FilterChip(k in ch.sports, { onChange(ch.copy(sports = if (k in ch.sports) ch.sports - k else ch.sports + k)) }, { Text(l) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent.copy(alpha = 0.18f)))
+        }
+    }
+    Text("Les sports non cochés ne quittent jamais le téléphone. Vos tracés GPS, eux, ne sont jamais envoyés, quel que soit le sport.",
+        style = MaterialTheme.typography.labelSmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
+    if (pickZone) ZoneDialog(ch.zone, { onChange(ch.copy(zone = it)) }) { pickZone = false }
+}
+
+fun bandLabel(b: String) = when (b) { "-18" -> "moins de 18 ans"; "70+" -> "70 ans et plus"; "" -> ""; else -> b.replace("-", " à ") + " ans" }
+
+@Composable
+private fun SwitchLine(title: String, sub: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    val c = Palette.colors
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) c.text else c.textSecondary)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        }
+        androidx.compose.material3.Switch(checked, onChange, enabled = enabled,
+            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = c.accent))
+    }
 }

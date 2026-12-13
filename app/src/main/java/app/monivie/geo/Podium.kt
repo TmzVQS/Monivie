@@ -56,6 +56,39 @@ object Podium {
     fun joined(c: Context) = available && token(c) != null
     fun pseudo(c: Context): String = prefs(c).getString("pseudo", "").orEmpty()
     fun zone(c: Context): String = prefs(c).getString("zone", "").orEmpty()
+
+    /** Ce que la personne choisit de montrer (gardé sur le téléphone et envoyé au serveur). */
+    data class Choices(
+        val pseudo: String,
+        val zone: String = "",
+        /** "pseudo", "anonyme" ou "invisible". */
+        val display: String = "pseudo",
+        val showZone: Boolean = true,
+        /** Partager sa tranche d'âge (calculée d'après la date de naissance, jamais l'âge exact). */
+        val shareAge: Boolean = false,
+        /** Sports envoyés ; les autres ne quittent jamais le téléphone. */
+        val sports: Set<String> = Podium.sports.map { it.first }.toSet(),
+    )
+
+    fun choices(c: Context): Choices {
+        val p = prefs(c)
+        return Choices(pseudo(c), zone(c), p.getString("affichage", "pseudo")!!, p.getBoolean("montrer_zone", true),
+            p.getBoolean("age", false), p.getStringSet("sports", null)?.toSet() ?: sports.map { it.first }.toSet())
+    }
+
+    private fun save(c: Context, ch: Choices) = prefs(c).edit().putString("pseudo", ch.pseudo.trim()).putString("zone", ch.zone)
+        .putString("affichage", ch.display).putBoolean("montrer_zone", ch.showZone).putBoolean("age", ch.shareAge)
+        .putStringSet("sports", ch.sports).apply()
+
+    /** Tranche d'âge (« 30-39 ») d'après la date de naissance du profil, ou "" si inconnue. */
+    fun ageBand(c: Context): String {
+        val birth = (c.applicationContext as MonivieApp).prefs.birthDate ?: return ""
+        val age = java.time.Period.between(birth, LocalDate.now()).years
+        return when { age < 18 -> "-18"; age < 30 -> "18-29"; age < 40 -> "30-39"; age < 50 -> "40-49"; age < 60 -> "50-59"; age < 70 -> "60-69"; else -> "70+" }
+    }
+
+    private fun body(c: Context, ch: Choices) = JSONObject().put("pseudo", ch.pseudo.trim()).put("zone", ch.zone)
+        .put("affichage", ch.display).put("montrer_zone", ch.showZone).put("age", if (ch.shareAge) ageBand(c) else "")
     fun lastSync(c: Context): Long = prefs(c).getLong("envoi", 0)
 
     // ------------------------------------------------------------------ Appels
@@ -76,15 +109,19 @@ object Podium {
         catch (e: java.net.ConnectException) { throw IOException("Le serveur du classement est injoignable pour l'instant.") }
     }
 
-    suspend fun join(c: Context, pseudo: String, zone: String) {
-        val r = call("POST", "/v1/inscription", null, JSONObject().put("pseudo", pseudo.trim()).put("zone", zone))
-        prefs(c).edit().putString("jeton", SecretBox.seal(r.getString("jeton"))).putString("pseudo", pseudo.trim()).putString("zone", zone).apply()
+    suspend fun join(c: Context, ch: Choices) {
+        val r = call("POST", "/v1/inscription", null, body(c, ch))
+        prefs(c).edit().putString("jeton", SecretBox.seal(r.getString("jeton"))).apply()
+        save(c, ch)
         sync(c)
     }
 
-    suspend fun update(c: Context, pseudo: String, zone: String) {
-        call("PUT", "/v1/profil", token(c) ?: return, JSONObject().put("pseudo", pseudo.trim()).put("zone", zone))
-        prefs(c).edit().putString("pseudo", pseudo.trim()).putString("zone", zone).apply()
+    suspend fun update(c: Context, ch: Choices) {
+        call("PUT", "/v1/profil", token(c) ?: return, body(c, ch))
+        val sportsChanged = ch.sports != choices(c).sports
+        save(c, ch)
+        // Sport retiré : ses totaux sont effacés du serveur au prochain envoi (qui remplace tout)
+        if (sportsChanged) sync(c)
     }
 
     /** Quitter : tout est effacé du serveur, puis du téléphone. */
@@ -99,7 +136,8 @@ object Podium {
         val app = c.applicationContext as MonivieApp
         val today = LocalDate.now()
         val since = today.minusDays(399)
-        val list = withContext(Dispatchers.IO) { days(app.repo.workouts(since, today)) }
+        val shared = choices(c).sports
+        val list = withContext(Dispatchers.IO) { days(app.repo.workouts(since, today)).filter { it.sport in shared } }
         val a = JSONArray()
         list.forEach { d ->
             a.put(JSONObject().put("jour", d.day.toString()).put("sport", d.sport).put("km", d.km).put("dplus", d.dplus)
@@ -112,17 +150,19 @@ object Podium {
     /** Après une nouvelle sortie : envoi discret, sans erreur affichée. */
     suspend fun syncQuietly(c: Context) { if (joined(c)) runCatching { sync(c) } }
 
-    data class Line(val rank: Int, val pseudo: String, val zone: String, val value: Double, val me: Boolean)
-    data class Board(val from: LocalDate, val to: LocalDate, val count: Int, val lines: List<Line>, val myRank: Int?, val myValue: Double?)
+    data class Line(val rank: Int, val pseudo: String, val zone: String, val age: String, val value: Double, val me: Boolean)
+    data class Board(val from: LocalDate, val to: LocalDate, val count: Int, val lines: List<Line>, val myRank: Int?, val myValue: Double?,
+        /** Comment les autres me voient (« Anonyme 4821 »…). */
+        val shownAs: String?)
 
-    suspend fun board(c: Context, sport: String, period: String, measure: String, zone: String): Board {
-        val q = "/v1/classement?sport=$sport&periode=$period&mesure=$measure&zone=$zone&jour=${LocalDate.now()}"
+    suspend fun board(c: Context, sport: String, period: String, measure: String, zone: String, age: String = ""): Board {
+        val q = "/v1/classement?sport=$sport&periode=$period&mesure=$measure&zone=$zone&age=$age&jour=${LocalDate.now()}"
         val r = call("GET", q, token(c), null)
         val a = r.optJSONArray("lignes") ?: JSONArray()
         val me = r.optJSONObject("moi")
         return Board(LocalDate.parse(r.getString("debut")), LocalDate.parse(r.getString("fin")), r.optInt("participants"),
-            (0 until a.length()).map { i -> a.getJSONObject(i).let { Line(it.getInt("rang"), it.getString("pseudo"), it.optString("zone"), it.getDouble("valeur"), it.optBoolean("moi")) } },
-            me?.optInt("rang"), me?.optDouble("valeur"))
+            (0 until a.length()).map { i -> a.getJSONObject(i).let { Line(it.getInt("rang"), it.getString("pseudo"), it.optString("zone"), it.optString("age"), it.getDouble("valeur"), it.optBoolean("moi")) } },
+            me?.optInt("rang"), me?.optDouble("valeur"), me?.optString("affiche"))
     }
 
     /** Départements (code, nom), pour le classement local. */
