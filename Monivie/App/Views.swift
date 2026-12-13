@@ -1,5 +1,5 @@
 import SwiftUI
-import AVFoundation
+import Network
 import MoniKit
 
 @main
@@ -13,12 +13,23 @@ struct MonivieApp: App {
                 .environment(app)
                 .tint(.monivie)
                 .onChange(of: phase) { _, p in if p == .active { Task { await app.sendIfDue() } } }
-                .onOpenURL { url in _ = app.pair(link: url.absoluteString) }
                 #if DEBUG
                 // Versions de test : jumelage par argument (« -pair monivie://relier?… »), pour les essais au simulateur
                 .task {
                     let args = ProcessInfo.processInfo.arguments
                     if let i = args.firstIndex(of: "-pair"), i + 1 < args.count { _ = app.pair(link: args[i + 1]); await app.sendIfDue() }
+                    // Jumelage par code, comme le bouton « Relier », vers une adresse donnée
+                    if let i = args.firstIndex(of: "-relier"), i + 1 < args.count {
+                        var p = Pairer(host: args[i + 1])
+                        do {
+                            try await p.start(deviceName: "iPhone (test)")
+                            print("CODE-JUMELAGE \(p.code)")
+                            if try await p.waitForAcceptance() {
+                                app.paired(Pairing(key: p.key, host: args[i + 1], port: p.port, name: p.androidName))
+                                await app.send()
+                            } else { print("JUMELAGE-REFUSE") }
+                        } catch { print("JUMELAGE-ERREUR \(error)") }
+                    }
                 }
                 #endif
         }
@@ -70,10 +81,10 @@ struct HomeView: View {
     private var pairCard: some View {
         Card {
             Text("Relier à Moni-vie Android").font(.headline)
-            Text("Sur le téléphone Android : Moni-vie › Réglages › iPhone et Apple Watch. Un QR code s'affiche : scannez-le.")
+            Text("Sur le téléphone Android : Moni-vie › Réglages › iPhone et Apple Watch › « Relier un iPhone ». Puis touchez « Relier » ici : les deux écrans afficheront le même code.")
                 .font(.subheadline).foregroundStyle(.secondary)
             Button { pairing = true } label: {
-                Label("Scanner le QR code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity).padding(.vertical, 6)
+                Label("Relier", systemImage: "link").frame(maxWidth: .infinity).padding(.vertical, 6)
             }.buttonStyle(.borderedProminent)
         }
     }
@@ -117,7 +128,7 @@ struct HomeView: View {
             ], id: \.1) { icon, text in
                 Label(text, systemImage: icon).font(.subheadline)
             }
-            Text("Seulement ce que vous autorisez dans Santé. Tout est chiffré avec la clé du QR code, que seul votre téléphone Android connaît.")
+            Text("Seulement ce que vous autorisez dans Santé. Tout est chiffré avec une clé créée au jumelage, que seul votre téléphone Android connaît.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -126,9 +137,9 @@ struct HomeView: View {
         @Bindable var app = app
         return Card {
             Toggle("Envoyer à l'ouverture de l'appli", isOn: $app.autoSend)
-            Text("Au plus une fois par heure, si le téléphone Android est sur le même Wi-Fi.").font(.caption).foregroundStyle(.secondary)
+            Text("Au plus une fois par heure, si le téléphone Android est sur le même Wi-Fi. Après un entraînement, l'iPhone envoie aussi tout seul, appli fermée, si « Toujours prêt » est activé sur Android.").font(.caption).foregroundStyle(.secondary)
             Divider()
-            Button("Relier à nouveau (nouveau QR code)") { pairing = true }
+            Button("Relier à nouveau") { pairing = true }
             Button("Délier", role: .destructive) { confirmUnpair = true }
         }
     }
@@ -147,82 +158,80 @@ struct Card<Content: View>: View {
 struct PairSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @State private var finder = Finder()
+    @State private var manual = ""
+    @State private var pairer: Pairer?
+    @State private var working = false
     @State private var error: String?
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 14) {
-                QRScanner { code in
-                    if let e = app.pair(link: code) { error = e } else {
-                        dismiss()
-                        Task { await app.send() }
+            List {
+                if let p = pairer {
+                    Section {
+                        VStack(spacing: 14) {
+                            Text("Vérifiez que « \(p.androidName) » affiche le même code, puis touchez « Oui, relier » sur le téléphone Android.")
+                                .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                            Text(String(p.code.prefix(3)) + " " + String(p.code.suffix(3)))
+                                .font(.system(size: 48, weight: .bold, design: .rounded).monospacedDigit()).tracking(4)
+                            ProgressView("En attente de la confirmation…").font(.footnote)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    }
+                } else {
+                    Section {
+                        if finder.found.isEmpty {
+                            HStack { ProgressView(); Text("  Recherche sur le Wi-Fi…").foregroundStyle(.secondary) }
+                        }
+                        ForEach(finder.found) { f in
+                            Button { Task { await connect(endpoint: f.endpoint) } } label: {
+                                Label(f.name, systemImage: "iphone.gen3").foregroundStyle(.primary)
+                            }.disabled(working)
+                        }
+                    } header: { Text("Téléphones Android trouvés") } footer: {
+                        Text("Sur le téléphone Android : Moni-vie › Réglages › iPhone et Apple Watch › « Relier un iPhone ». Les deux sur le même Wi-Fi.")
+                    }
+                    Section("Ou par son adresse") {
+                        TextField("Adresse affichée sur Android (ex. 192.168.1.20)", text: $manual)
+                            .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button("Relier") { Task { await connect(host: manual.trimmingCharacters(in: .whitespaces)) } }
+                            .disabled(manual.trimmingCharacters(in: .whitespaces).isEmpty || working)
                     }
                 }
-                .clipShape(.rect(cornerRadius: 20))
-                .frame(maxHeight: 420)
-                Text("Visez le QR code affiché par Moni-vie sur le téléphone Android (Réglages › iPhone et Apple Watch).")
-                    .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                if let error { Text(error).font(.footnote).foregroundStyle(.red) }
-                Spacer()
+                if let error { Section { Text(error).font(.footnote).foregroundStyle(.red) } }
             }
-            .padding()
             .navigationTitle("Relier")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
+            .onAppear { finder.start() }
+            .onDisappear { finder.stop() }
         }
     }
-}
 
-struct QRScanner: UIViewControllerRepresentable {
-    let found: (String) -> Void
-
-    func makeUIViewController(context: Context) -> ScannerController {
-        let c = ScannerController(); c.found = found; return c
+    private func connect(endpoint: NWEndpoint) async {
+        working = true; error = nil
+        guard let host = await Finder.resolve(endpoint) else { error = "Impossible de joindre ce téléphone."; working = false; return }
+        await connect(host: host)
     }
-    func updateUIViewController(_ c: ScannerController, context: Context) {}
 
-    final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
-        var found: ((String) -> Void)?
-        private let session = AVCaptureSession()
-        private var last: String?
-
-        override func viewDidLoad() {
-            super.viewDidLoad()
-            view.backgroundColor = .black
-            guard let device = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: device),
-                  session.canAddInput(input) else {
-                let l = UILabel(); l.text = "Caméra indisponible"; l.textColor = .white; l.textAlignment = .center
-                l.frame = view.bounds; l.autoresizingMask = [.flexibleWidth, .flexibleHeight]; view.addSubview(l)
-                return
+    private func connect(host: String) async {
+        working = true; error = nil
+        defer { working = false }
+        var p = Pairer(host: host)
+        do {
+            try await p.start(deviceName: UIDevice.current.name)
+            pairer = p
+            if try await p.waitForAcceptance() {
+                app.paired(Pairing(key: p.key, host: host, port: p.port, name: p.androidName))
+                dismiss()
+                Task { await app.send() }
+            } else {
+                pairer = nil
+                error = "Jumelage refusé ou expiré. Recommencez, en vérifiant que les codes sont identiques."
             }
-            session.addInput(input)
-            let out = AVCaptureMetadataOutput()
-            guard session.canAddOutput(out) else { return }
-            session.addOutput(out)
-            out.setMetadataObjectsDelegate(self, queue: .main)
-            out.metadataObjectTypes = [.qr]
-            let layer = AVCaptureVideoPreviewLayer(session: session)
-            layer.videoGravity = .resizeAspectFill
-            layer.frame = view.bounds
-            view.layer.addSublayer(layer)
-            DispatchQueue.global(qos: .userInitiated).async { [session] in session.startRunning() }
-        }
-
-        override func viewDidLayoutSubviews() {
-            super.viewDidLayoutSubviews()
-            view.layer.sublayers?.forEach { $0.frame = view.bounds }
-        }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            DispatchQueue.global().async { [session] in session.stopRunning() }
-        }
-
-        func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
-            guard let s = (objects.first as? AVMetadataMachineReadableCodeObject)?.stringValue, s != last else { return }
-            last = s
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-            found?(s)
+        } catch {
+            pairer = nil
+            self.error = error.localizedDescription
         }
     }
 }

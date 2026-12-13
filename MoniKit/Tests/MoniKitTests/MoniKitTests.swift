@@ -1,5 +1,6 @@
 import XCTest
 @testable import MoniKit
+import CryptoKit
 
 final class MoniKitTests: XCTestCase {
     let key = Data((0..<32).map { UInt8($0) })
@@ -49,3 +50,20 @@ final class MoniKitTests: XCTestCase {
         if let out = ProcessInfo.processInfo.environment["MONIKIT_FIXTURE"] { try sealed.write(to: URL(fileURLWithPath: out)) }
     }
 }
+
+final class PairingCryptoTests: XCTestCase {
+    /// Valeurs de référence recopiées dans le test Android (PairingTest) : même clé, même code.
+    func testVector() throws {
+        let iphone = try P256.KeyAgreement.PrivateKey(rawRepresentation: Data(repeating: 0x11, count: 32))
+        let android = try P256.KeyAgreement.PrivateKey(rawRepresentation: Data(repeating: 0x22, count: 32))
+        let key = try PairingCrypto.sharedKey(mine: iphone, androidPub: android.publicKey.x963Representation)
+        // Le côté Android calcule la même chose à partir de sa clé privée
+        let back = try android.sharedSecretFromKeyAgreement(with: iphone.publicKey)
+            .hkdfDerivedSymmetricKey(using: SHA256.self, salt: PairingCrypto.salt,
+                                     sharedInfo: iphone.publicKey.x963Representation + android.publicKey.x963Representation, outputByteCount: 32)
+        XCTAssertEqual(key, back.withUnsafeBytes { Data($0) })
+        print("VECTEUR iphonePub=\(iphone.publicKey.x963Representation.hex) androidPub=\(android.publicKey.x963Representation.hex) cle=\(key.hex) code=\(PairingCrypto.code(key))")
+    }
+}
+
+extension Data { var hex: String { map { String(format: "%02x", $0) }.joined() } }

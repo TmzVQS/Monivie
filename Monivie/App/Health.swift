@@ -61,6 +61,19 @@ final class Health {
         return s
     }
 
+    /// Santé prévient l'appli (même en arrière-plan) quand un entraînement ou une nuit de sommeil arrive.
+    func watch(_ changed: @escaping @MainActor () async -> Void) {
+        guard available else { return }
+        for type in [HKObjectType.workoutType(), HKCategoryType(.sleepAnalysis), HKQuantityType(.bodyMass)] as [HKSampleType] {
+            let q = HKObserverQuery(sampleType: type, predicate: nil) { _, done, error in
+                guard error == nil else { done(); return }
+                Task { @MainActor in await changed(); done() }
+            }
+            store.execute(q)
+            store.enableBackgroundDelivery(for: type, frequency: .immediate) { _, _ in }
+        }
+    }
+
     func authorize() async throws {
         try await store.requestAuthorization(toShare: [], read: readTypes)
     }

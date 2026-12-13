@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import CryptoKit
 import MoniKit
 
 /// Liaison avec Moni-vie Android sur le Wi-Fi : retrouver le téléphone, puis envoyer (tout est chiffré).
@@ -8,7 +9,7 @@ enum LinkError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notFound: "Téléphone Android introuvable. Ouvrez Moni-vie dessus (ou activez « Toujours prêt »), sur le même Wi-Fi que l'iPhone."
-        case .refused: "Le téléphone Android a refusé l'envoi : reliez-les à nouveau (QR code dans Moni-vie › Réglages › iPhone et Apple Watch)."
+        case .refused: "Le téléphone Android a refusé l'envoi : reliez-les à nouveau (Moni-vie › Réglages › iPhone et Apple Watch › Relier un iPhone)."
         case .server(let m): m
         }
     }
@@ -95,12 +96,113 @@ struct Link {
         return Set((o?["avecTrace"] as? [String]) ?? [])
     }
 
-    /// Envoie un export (zip) ; `tracks` : seulement des tracés à ajouter.
-    func send(zip: Data, tracks: Bool, device: String) async throws -> String {
-        let d = try await post("/v1/envoi", body: try Box.deflate(zip),
-                               headers: ["X-Envoi": tracks ? "traces" : "complet", "X-Appareil": device])
+    /// Envoie un export (zip) ; `tracks` : seulement des tracés à ajouter ; `since` : envoi partiel (à partir de ce jour).
+    func send(zip: Data, tracks: Bool, device: String, since: String? = nil) async throws -> String {
+        var h = ["X-Envoi": tracks ? "traces" : "complet", "X-Appareil": device]
+        if let since { h["X-Depuis"] = since }
+        let d = try await post("/v1/envoi", body: try Box.deflate(zip), headers: h)
         let o = try JSONSerialization.jsonObject(with: d) as? [String: Any]
         if (o?["ok"] as? Bool) != true { throw LinkError.server((o?["message"] as? String) ?? "Échec de l'import sur Android.") }
         return (o?["message"] as? String) ?? ""
+    }
+}
+
+
+/// Un téléphone Android trouvé sur le Wi-Fi.
+struct Found: Identifiable, Hashable {
+    let name: String
+    let endpoint: NWEndpoint
+    var id: String { name }
+}
+
+/// Recherche continue des téléphones (Bonjour), pour l'écran de jumelage.
+@MainActor
+@Observable
+final class Finder {
+    var found: [Found] = []
+    private var browser: NWBrowser?
+
+    func start() {
+        let b = NWBrowser(for: .bonjour(type: "_monivie._tcp", domain: nil), using: .tcp)
+        b.browseResultsChangedHandler = { [weak self] results, _ in
+            let list = results.compactMap { r -> Found? in
+                if case .service(let name, _, _, _) = r.endpoint { return Found(name: name, endpoint: r.endpoint) }
+                return nil
+            }.sorted { $0.name < $1.name }
+            Task { @MainActor in self?.found = list }
+        }
+        b.start(queue: .main)
+        browser = b
+    }
+
+    func stop() { browser?.cancel(); browser = nil }
+
+    /// Adresse IP d'un téléphone trouvé (connexion d'un instant).
+    nonisolated static func resolve(_ e: NWEndpoint) async -> String? {
+        await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in
+            let c = NWConnection(to: e, using: .tcp)
+            let lock = NSLock(); var done = false
+            func finish(_ v: String?) { lock.lock(); defer { lock.unlock() }; if done { return }; done = true; c.cancel(); cont.resume(returning: v) }
+            c.stateUpdateHandler = { s in
+                if case .ready = s, case .hostPort(let h, _)? = c.currentPath?.remoteEndpoint {
+                    var host = "\(h)"
+                    if let i = host.firstIndex(of: "%") { host = String(host[..<i]) }
+                    finish(host)
+                } else if case .failed = s { finish(nil) }
+            }
+            c.start(queue: .global())
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) { finish(nil) }
+        }
+    }
+}
+
+/// Jumelage : échange de clés avec le téléphone Android, puis attente de la confirmation du code.
+struct Pairer {
+    let host: String
+    let port = 47821
+    private let mine = P256.KeyAgreement.PrivateKey()
+    private(set) var key = Data()
+    private(set) var code = ""
+    private(set) var id = ""
+    private(set) var androidName = ""
+
+    init(host: String) { self.host = host }
+
+    private func url(_ p: String) -> URL { URL(string: "http://\(host):\(port)\(p)")! }
+
+    /// Envoie notre clé publique, reçoit celle du téléphone : les deux affichent alors le même code.
+    mutating func start(deviceName: String) async throws {
+        var r = URLRequest(url: url("/v1/jumelage"))
+        r.httpMethod = "POST"; r.timeoutInterval = 8
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try JSONSerialization.data(withJSONObject: ["pub": mine.publicKey.x963Representation.base64EncodedString(), "nom": deviceName])
+        let (d, resp) = try await URLSession.shared.data(for: r)
+        let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+        guard (resp as? HTTPURLResponse)?.statusCode == 200, let pub = (o?["pub"] as? String).flatMap({ Data(base64Encoded: $0) }), let id = o?["id"] as? String else {
+            throw LinkError.server((o?["erreur"] as? String) ?? "Le téléphone n'accepte pas de jumelage. Sur Android : Moni-vie › Réglages › iPhone et Apple Watch › « Relier un iPhone ».")
+        }
+        key = try PairingCrypto.sharedKey(mine: mine, androidPub: pub)
+        code = PairingCrypto.code(key)
+        self.id = id
+        androidName = (o?["nom"] as? String) ?? "Android"
+    }
+
+    /// Attend la confirmation sur Android (2 minutes au plus). true = relié.
+    func waitForAcceptance() async throws -> Bool {
+        for _ in 0..<120 {
+            try await Task.sleep(for: .seconds(1))
+            guard let (d, _) = try? await URLSession.shared.data(from: url("/v1/jumelage/\(id)")),
+                  let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { continue }
+            switch o["etat"] as? String {
+            case "accepte":
+                // Preuve : un message chiffré avec la clé commune (personne d'autre ne peut le fabriquer)
+                guard let p = (o["preuve"] as? String).flatMap({ Data(base64Encoded: $0) }),
+                      let plain = try? Box.open(p, key: key, path: "/v1/jumelage"), plain == Data("accepte".utf8) else { return false }
+                return true
+            case "refuse", "inconnu": return false
+            default: continue
+            }
+        }
+        return false
     }
 }

@@ -15,12 +15,37 @@ final class AppModel {
     var progress: Double = 0
     var lastSent: Date? = UserDefaults.standard.object(forKey: "dernierEnvoi") as? Date
     var lastSummary: String = UserDefaults.standard.string(forKey: "resume") ?? ""
+    /// Dernier envoi complet (tout l'historique) : un par mois, sinon seulement les 7 derniers jours.
+    var lastFull: Date? = UserDefaults.standard.object(forKey: "dernierComplet") as? Date
     var error: String?
     var autoSend: Bool = UserDefaults.standard.object(forKey: "auto") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoSend, forKey: "auto") }
     }
 
     let health = Health()
+
+    init() {
+        // Nouveaux entraînements ou mesures : Santé réveille l'appli, qui envoie (si Android est joignable)
+        health.watch { [weak self] in await self?.backgroundSend() }
+    }
+
+    /// Envoi discret en arrière-plan (pas d'alerte : on réessaiera à la prochaine occasion).
+    func backgroundSend() async {
+        guard pairing != nil, !sending else { return }
+        if let d = lastSent, Date().timeIntervalSince(d) < 15 * 60 { return }
+        let id = UIApplication.shared.beginBackgroundTask(withName: "envoi-sante")
+        await send(quietlyIfAbsent: true)
+        UIApplication.shared.endBackgroundTask(id)
+    }
+
+    /// Jumelage réussi (code vérifié sur les deux écrans).
+    func paired(_ p: Pairing) {
+        Keychain.save(p)
+        pairing = p
+        error = nil
+        lastSent = nil; lastSummary = ""; lastFull = nil
+        UserDefaults.standard.removeObject(forKey: "dernierEnvoi"); UserDefaults.standard.removeObject(forKey: "dernierComplet")
+    }
 
     func pair(link: String) -> String? {
         guard let p = Pairing(link: link) else { return "Ce QR code ne vient pas de Moni-vie (Réglages › iPhone et Apple Watch)." }
@@ -44,7 +69,7 @@ final class AppModel {
         await send(quietlyIfAbsent: true)
     }
 
-    /// Envoi complet : mesures et entraînements, puis les tracés manquants par paquets.
+    /// Mesures et entraînements (tout l'historique, ou les 7 derniers jours), puis les tracés manquants par paquets.
     func send(quietlyIfAbsent: Bool = false) async {
         guard var p = pairing, !sending else { return }
         sending = true; error = nil; progress = 0
@@ -62,12 +87,18 @@ final class AppModel {
             try await link.locate()
             if link.pairing.host != p.host { p = link.pairing; Keychain.save(p); pairing = p }
             let known = try await link.knownTracks()
-            let since = health.store.earliestPermittedSampleDate()
+            // Tout l'historique au premier envoi puis une fois par mois ; sinon les 7 derniers jours
+            let full = lastFull.map { Date().timeIntervalSince($0) > 30 * 86_400 } ?? true
+            let cal = Calendar.current
+            let fromDay = cal.startOfDay(for: cal.date(byAdding: .day, value: -7, to: Date())!)
+            let since = full ? health.store.earliestPermittedSampleDate() : cal.date(byAdding: .day, value: -1, to: fromDay)!
             let main = try await health.buildMain(since: since) { [weak self] s in self?.step = s }
             progress = 0.3
             step = "Envoi des mesures (\(main.records) éléments)…"
             let zip = Zip.make([("apple_health_export/export.xml", main.xml)])
-            var summary = try await link.send(zip: zip, tracks: false, device: UIDevice.current.name)
+            var summary = try await link.send(zip: zip, tracks: false, device: UIDevice.current.name,
+                                              since: full ? nil : ExportBuilder().day(fromDay))
+            if full { lastFull = Date(); UserDefaults.standard.set(lastFull, forKey: "dernierComplet") }
             progress = 0.5
             // Tracés GPS des entraînements qui n'en ont pas encore sur Android
             step = "Recherche des tracés GPS…"
