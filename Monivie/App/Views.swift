@@ -88,7 +88,11 @@ struct HomeView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Moni-vie")
-            .sheet(isPresented: $pairing) { PairSheet() }
+            // Premier envoi seulement une fois l'écran de jumelage refermé : sinon iOS ne peut pas afficher
+            // la fenêtre d'autorisation de Santé (une fenêtre déjà en train de se fermer), et tout reste bloqué
+            .sheet(isPresented: $pairing, onDismiss: {
+                if app.pendingFirstSend { app.pendingFirstSend = false; Task { await app.send() } }
+            }) { PairSheet() }
             .confirmationDialog("Délier ce téléphone Android ?", isPresented: $confirmUnpair, titleVisibility: .visible) {
                 Button("Délier", role: .destructive) { app.unpair() }
             } message: { Text("L'iPhone n'enverra plus rien. Les données déjà reçues restent sur Android.") }
@@ -256,8 +260,8 @@ struct PairSheet: View {
                 let resolved = await Finder.resolve(endpoint)
                 let host = resolved ?? typed ?? ""
                 app.paired(Pairing(key: p.key, host: host, port: p.port, name: p.androidName, service: service))
+                app.pendingFirstSend = true
                 dismiss()
-                Task { await app.send() }
             } else {
                 pairer = nil
                 error = "Jumelage refusé ou expiré. Recommencez, en vérifiant que les codes sont identiques."

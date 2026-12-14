@@ -74,8 +74,24 @@ final class Health {
         }
     }
 
-    func authorize() async throws {
-        try await store.requestAuthorization(toShare: [], read: readTypes)
+    /// Accès en lecture à Santé. Déjà demandé : on passe tout de suite. Sinon iOS affiche sa fenêtre ;
+    /// si rien ne se passe en 3 minutes (fenêtre jamais affichée), on abandonne avec un message au lieu d'attendre sans fin.
+    @MainActor
+    func authorize(asking: @escaping @MainActor () -> Void = {}) async throws {
+        let status: HKAuthorizationRequestStatus = await withCheckedContinuation { cont in
+            store.getRequestStatusForAuthorization(toShare: [], read: readTypes) { s, _ in cont.resume(returning: s) }
+        }
+        if status == .unnecessary { return }
+        asking()
+        let once = Once()
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            store.requestAuthorization(toShare: [], read: readTypes) { _, e in
+                once.run { if let e { cont.resume(throwing: e) } else { cont.resume() } }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 180) {
+                once.run { cont.resume(throwing: HealthError.noAnswer) }
+            }
+        }
     }
 
     // MARK: Envoi principal
@@ -288,5 +304,22 @@ final class Health {
         case .paddleSports: "PaddleSports"
         default: "Other"
         }
+    }
+}
+
+enum HealthError: LocalizedError {
+    case noAnswer
+    var errorDescription: String? {
+        "Santé n'a pas répondu. Touchez « Envoyer maintenant » ; si la fenêtre d'autorisation n'apparaît pas, fermez l'appli et rouvrez-la."
+    }
+}
+
+/// Exécute un bloc une seule fois, quel que soit le premier qui arrive (réponse ou délai dépassé).
+final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func run(_ block: () -> Void) {
+        lock.lock(); let first = !done; done = true; lock.unlock()
+        if first { block() }
     }
 }

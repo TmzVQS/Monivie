@@ -14,6 +14,8 @@ final class AppModel {
     var sending = false
     var step = ""
     var progress: Double = 0
+    /** Relié à l'instant : envoyer dès que l'écran de jumelage est fermé. */
+    var pendingFirstSend = false
     var lastSent: Date? = UserDefaults.standard.object(forKey: "dernierEnvoi") as? Date
     var lastSummary: String = UserDefaults.standard.string(forKey: "resume") ?? ""
     /// Dernier envoi complet (tout l'historique) : un par mois, sinon seulement les 7 derniers jours.
@@ -86,7 +88,9 @@ final class AppModel {
             if ProcessInfo.processInfo.arguments.contains("-demo") { try await sendDemo(p); return }
             #endif
             step = "Accès à Santé…"
-            try await health.authorize()
+            try await health.authorize { [weak self] in
+                self?.step = "Autorisez l'accès à Santé dans la fenêtre d'iOS…"
+            }
             step = "Recherche du téléphone Android…"
             var link = Link(pairing: p)
             try await link.locate()
