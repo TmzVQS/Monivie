@@ -152,8 +152,8 @@ class ExploreCache(private val file: File?) {
         const val FRESH_MS = 30L * 24 * 3600 * 1000      // un mois : OpenStreetMap change peu
         const val KEEP_MS = 180L * 24 * 3600 * 1000
         const val MAX_SEARCHES = 400
-        const val MAX_PLACES = 6000
-        const val MAX_TRAILS = 2000
+        const val MAX_PLACES = 15000
+        const val MAX_TRAILS = 5000
 
         fun placeKey(k: PlaceKind) = "p:${k.key}"
         fun trailKey(k: TrailKind) = "t:${k.key}"

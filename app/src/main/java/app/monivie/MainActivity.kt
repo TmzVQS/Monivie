@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Favorite
@@ -171,6 +172,7 @@ private fun Root() {
                                     Tab.REPORT -> Icons.Default.Description
                                     Tab.EXPLORE -> Icons.Default.Explore
                                     Tab.ROUTES -> Icons.Default.Route
+                                    Tab.GUIDES -> Icons.Default.School
                                     Tab.SETTINGS -> Icons.Default.Settings
                                 }, null)
                             },
@@ -202,7 +204,7 @@ private fun Root() {
                     Tab.TODAY -> Box(Modifier.fillMaxSize().statusBarsPadding()) { TodayScreen(padding) }
                     Tab.TRENDS -> Box(Modifier.fillMaxSize().statusBarsPadding()) { TrendsScreen(padding) }
                     Tab.SPORT, Tab.ACTIVITIES -> Box(Modifier.fillMaxSize().statusBarsPadding()) { app.monivie.ui.SportScreen(padding) }
-                    Tab.EXPLORE, Tab.ROUTES -> Box(Modifier.fillMaxSize().statusBarsPadding()) { Flavor.TabContent(screen as Tab, padding) }
+                    Tab.EXPLORE, Tab.ROUTES, Tab.GUIDES -> Box(Modifier.fillMaxSize().statusBarsPadding()) { Flavor.TabContent(screen as Tab, padding) }
                     Tab.REPORT -> Box(Modifier.fillMaxSize().statusBarsPadding()) { ReportScreen(padding) }
                     Tab.SETTINGS -> Box(Modifier.fillMaxSize().statusBarsPadding()) { SettingsScreen(padding) }
                     else -> Unit

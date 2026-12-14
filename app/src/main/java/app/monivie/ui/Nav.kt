@@ -17,10 +17,10 @@ import java.time.LocalDate
 
 enum class Tab(val label: String) {
     TODAY("Aujourd'hui"), TRENDS("Tendances"), SPORT("Séances"), REPORT("Rapport"),
-    ACTIVITIES("Activités"), EXPLORE("Explorer"), ROUTES("Parcours"), SETTINGS("Réglages");
+    ACTIVITIES("Activités"), EXPLORE("Explorer"), ROUTES("Parcours"), GUIDES("Débuter"), SETTINGS("Réglages");
     companion object {
         /** Onglets de l'appli : santé pour Moni-vie, sorties pour Moni-sport. */
-        val shown: List<Tab> = if (app.monivie.Edition.sport) listOf(ACTIVITIES, EXPLORE, ROUTES, SETTINGS)
+        val shown: List<Tab> = if (app.monivie.Edition.sport) listOf(ACTIVITIES, EXPLORE, ROUTES, GUIDES, SETTINGS)
             else listOf(TODAY, TRENDS, SPORT, REPORT, SETTINGS)
     }
 }

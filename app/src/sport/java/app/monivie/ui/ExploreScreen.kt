@@ -98,6 +98,16 @@ import androidx.compose.material.icons.filled.Hiking
 import androidx.compose.material.icons.filled.PedalBike
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.ImageBitmap
@@ -130,6 +140,12 @@ private object ExploreMemory {
     @Volatile var view: Bounds? = null
     @Volatile var placeKinds: Set<PlaceKind> = emptySet()
     @Volatile var trailKinds: Set<TrailKind> = emptySet()
+    /** Recherche « autour de moi » en cours d'affichage : centre et rayon (km). Null : la zone affichée. */
+    val radius = kotlinx.coroutines.flow.MutableStateFlow<Triple<Double, Double, Double>?>(null)
+    /** Avancement d'une recherche par rayon (« zone 3 sur 12 »). */
+    val progress = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    /** Recherche par rayon en cours (indépendante de celle de la zone affichée). */
+    val aroundRunning = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** La zone affichée n'a pas encore été fouillée (pour ces catégories) depuis un mois. */
     val needSearch = kotlinx.coroutines.flow.MutableStateFlow(false)
     private var cache: ExploreCache? = null
@@ -139,8 +155,19 @@ private object ExploreMemory {
     /** Affiche ce qui est connu dans la zone, et dit s'il reste à chercher. Utilisable depuis n'importe quel fil. */
     fun show() {
         val c = cache ?: return
-        val v = view ?: return
         val pk = placeKinds; val tk = trailKinds
+        val r = radius.value
+        if (r != null) {
+            // Autour de moi : ce qui est dans le cercle, les plus proches d'abord
+            val (la, lo, km) = r
+            val area = Overpass.around(la, lo, km)
+            fun inside(lat: Double, lon: Double, slack: Double = 1.0) = Geo.distance(la, lo, lat, lon) <= km * 1000 * slack
+            places.value = c.places(pk, area, max = 3000).filter { inside(it.lat, it.lon) }
+            trails.value = c.trails(tk, area, max = 600).filter { inside(it.lat, it.lon, 1.15) }
+            needSearch.value = false
+            return
+        }
+        val v = view ?: return
         places.value = c.places(pk, v)
         trails.value = c.trails(tk, v)
         needSearch.value = !c.covered(pk.map(ExploreCache::placeKey) + tk.map(ExploreCache::trailKey), Overpass.clamp(v))
@@ -154,7 +181,12 @@ private object ExploreMemory {
     val error = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 }
 
+/** Ouvrir Explorer réglé pour une activité (depuis « Débuter ») : ces catégories, cherchées à [km] autour de soi. */
+data class ExplorePreset(val trails: Set<TrailKind>, val places: Set<PlaceKind>, val km: Int)
+val explorePreset = kotlinx.coroutines.flow.MutableStateFlow<ExplorePreset?>(null)
+
 /** Explorer : lieux de sport et itinéraires balisés autour de soi (OpenStreetMap). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
     val c = Palette.colors
@@ -169,8 +201,14 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
     val loadingPlaces by ExploreMemory.loadingPlaces.collectAsState()
     val loadingTrails by ExploreMemory.loadingTrails.collectAsState()
     val error by ExploreMemory.error.collectAsState()
-    val loading = loadingPlaces || loadingTrails
+    val aroundRunning by ExploreMemory.aroundRunning.collectAsState()
+    val loading = loadingPlaces || loadingTrails || aroundRunning
     val needSearch by ExploreMemory.needSearch.collectAsState()
+    val radius by ExploreMemory.radius.collectAsState()
+    val progress by ExploreMemory.progress.collectAsState()
+    var showKinds by remember { mutableStateOf(false) }
+    var showAround by remember { mutableStateOf(false) }
+    var aroundKm by rememberSaveable { mutableStateOf(20f) }
     val cache = remember { ExploreMemory.cache(context) }
     var cacheReady by remember { mutableStateOf(false) }
     var autoSearch by remember { mutableStateOf(false) }
@@ -183,6 +221,8 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
     val offline by OfflineMaps.progress.collectAsState()
     fun search(h: MapHandle) {
         val m = ExploreMemory
+        // Chercher dans la zone affichée : on quitte le mode « autour de moi »
+        m.radius.value = null; m.aroundRunning.value = false; m.progress.value = null
         if (h.zoom < 9.5) { m.error.value = "Zoomez sur une ville ou une région pour chercher."; return }
         // Zone réellement fouillée (Overpass limite la taille) : c'est elle qui est retenue comme « déjà vue »
         val area = Overpass.clamp(h.visible())
@@ -202,6 +242,73 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
         }
     }
 
+    /**
+     * Autour de moi, jusqu'à [km] : le cercle est découpé en cases (les serveurs refusent les très grandes zones),
+     * fouillées une à une, les plus proches d'abord ; une case déjà fouillée ce mois-ci n'est pas redemandée.
+     */
+    fun searchAround(lat: Double, lon: Double, km: Double) {
+        val m = ExploreMemory
+        val pk = PlaceKind.entries.filter { it.key in placeKinds }.toSet()
+        val tk = TrailKind.entries.filter { it.key in trailKinds }.toSet()
+        if (pk.isEmpty() && tk.isEmpty()) { m.error.value = "Choisissez au moins une catégorie."; return }
+        m.error.value = null
+        m.radius.value = Triple(lat, lon, km)
+        m.show()
+        val keys = pk.map(ExploreCache::placeKey) + tk.map(ExploreCache::trailKey)
+        val tiles = Overpass.tiles(lat, lon, km)
+        m.aroundRunning.value = true
+        app.scope.launch(Dispatchers.IO) {
+            var failed = 0
+            var lastError: String? = null
+            tiles.forEachIndexed { i, t ->
+                if (m.radius.value != Triple(lat, lon, km)) return@forEachIndexed   // autre recherche lancée entre-temps
+                if (cache.covered(keys, t)) return@forEachIndexed
+                m.progress.value = if (tiles.size > 1) "zone ${i + 1} sur ${tiles.size}" else null
+                runCatching { Overpass.search(pk, tk, t, Overpass.TILE_DEG) }
+                    .onSuccess { f -> cache.putPlaces(pk, t, f.places); cache.putTrails(tk, t, f.trails); m.show() }
+                    .onFailure { failed++; lastError = it.message }
+            }
+            m.progress.value = null
+            // Une nouvelle recherche par rayon a pris le relais : c'est elle qui dira quand elle a fini
+            if (m.radius.value.let { it == null || it == Triple(lat, lon, km) }) m.aroundRunning.value = false
+            m.show()
+            m.error.value = when {
+                failed == 0 -> if (m.places.value.isEmpty() && m.trails.value.isEmpty()) "Rien trouvé à moins de ${km.roundToInt()} km pour ces catégories." else null
+                failed == tiles.size -> lastError
+                else -> "$failed zone${if (failed > 1) "s" else ""} sur ${tiles.size} n'${if (failed > 1) "ont" else "a"} pas répondu : relancez pour compléter (le reste est gardé)."
+            }
+        }
+    }
+    // Position, puis recherche autour (la position est demandée si besoin)
+    fun aroundMe(km: Double) {
+        if (!Recorder.hasPermission(context)) { ExploreMemory.error.value = "Autorisez la position pour chercher autour de vous."; return }
+        var first = true
+        currentLocation(context) { la, lo ->
+            if (!first) return@currentLocation
+            first = false
+            map?.me(la, lo, null, c.accent)
+            searchAround(la, lo, km)
+        }
+    }
+
+    // Cercle de la recherche autour de moi
+    LaunchedEffect(map, radius) {
+        val h = map ?: return@LaunchedEffect
+        val r = radius
+        if (r == null) { h.remove("rayon"); return@LaunchedEffect }
+        val (la, lo, km) = r
+        val pts = (0..72).map { i ->
+            val a = Math.toRadians(i * 5.0)
+            val dLat = km / 111.2 * kotlin.math.cos(a)
+            val dLon = km / (111.2 * kotlin.math.cos(Math.toRadians(la))) * kotlin.math.sin(a)
+            GeoPoint(la + dLat, lo + dLon)
+        }
+        h.line("rayon", pts, c.accent, 2.5f, dashed = true, opacity = 0.8f)
+        // Tout le cercle à l'écran (après le premier placement de la carte, qui sinon l'emporte)
+        kotlinx.coroutines.delay(400)
+        h.fit(Overpass.around(la, lo, km), intArrayOf(24, 150, 24, 160), animate = true)
+    }
+
     // Ce qui a déjà été trouvé : lu une fois (fichier sur le téléphone), puis affiché tout de suite
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { cache.load() }
@@ -218,6 +325,7 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
         val h = map ?: return@LaunchedEffect
         if (!autoSearch || !cacheReady) return@LaunchedEffect
         autoSearch = false
+        if (ExploreMemory.radius.value != null) return@LaunchedEffect
         ExploreMemory.view = h.visible()
         ExploreMemory.show()
         if (ExploreMemory.needSearch.value) search(h)
@@ -232,6 +340,19 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
     LaunchedEffect(Unit) {
         if (lastLocation(context) == null && !Recorder.hasPermission(context) && ExploreMemory.center == null)
             askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
+    // Venu de « Débuter » : catégories de l'activité, puis recherche autour de soi
+    val preset by explorePreset.collectAsState()
+    LaunchedEffect(preset, map, cacheReady) {
+        val p = preset ?: return@LaunchedEffect
+        if (map == null || !cacheReady) return@LaunchedEffect
+        explorePreset.value = null
+        trailKinds = p.trails.map { it.key }.toSet(); placeKinds = p.places.map { it.key }.toSet()
+        ExploreMemory.trailKinds = p.trails; ExploreMemory.placeKinds = p.places
+        aroundKm = p.km.toFloat()
+        if (Recorder.hasPermission(context)) aroundMe(p.km.toDouble())
+        else askLocation.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
     }
 
     // Repères sur la carte
@@ -259,7 +380,7 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
                     var first = true
                     currentLocation(context) { la, lo ->
                         h.me(la, lo, null, c.accent)
-                        if (first) { first = false; h.center(la, lo, 13.0, animate = false); autoSearch = true }
+                        if (first && ExploreMemory.radius.value == null) { first = false; h.center(la, lo, 13.0, animate = false); autoSearch = true }
                     }
                 }
             },
@@ -293,27 +414,39 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
             dismissButton = { TextButton(onClick = { askReset = false }) { Text("Annuler", color = c.text) } },
         )
 
-        // Filtres
+        // Filtres : deux boutons (catégories cochées dans une feuille, recherche autour de moi)
         Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(TrailKind.entries) { k ->
-                    FilterPill(k.label, trailIcon(k), Color(k.color), k.key in trailKinds) { trailKinds = if (k.key in trailKinds) trailKinds - k.key else trailKinds + k.key }
-                }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val n = trailKinds.size + placeKinds.size
+                TopPill(Icons.Default.Tune, if (n == 0) "Catégories" else "Catégories · $n", on = false) { showKinds = true }
+                val r = radius
+                if (r != null) TopPill(Icons.Default.NearMe, "À ${r.third.roundToInt()} km", on = true, onClear = {
+                    ExploreMemory.radius.value = null; ExploreMemory.aroundRunning.value = false; ExploreMemory.progress.value = null
+                    ExploreMemory.error.value = null; ExploreMemory.show()
+                }) { showAround = true }
+                else TopPill(Icons.Default.NearMe, "Autour de moi", on = false) { showAround = true }
             }
-            Spacer(Modifier.height(6.dp))
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(PlaceKind.entries) { k ->
-                    FilterPill(k.label, placeIcon(k), Color(k.color), k.key in placeKinds) { placeKinds = if (k.key in placeKinds) placeKinds - k.key else placeKinds + k.key }
+            // Catégories choisies, en petit (la légende des repères)
+            val chosen = TrailKind.entries.filter { it.key in trailKinds }.map { it.label to Color(it.color) } +
+                PlaceKind.entries.filter { it.key in placeKinds }.map { it.label to Color(it.color) }
+            if (chosen.isNotEmpty()) LazyRow(Modifier.padding(top = 6.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(chosen) { (label, color) ->
+                    Row(Modifier.clip(CircleShape).background(c.card.copy(alpha = 0.92f)).clickable { showKinds = true }.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+                        Text(" $label", style = MaterialTheme.typography.labelSmall, color = c.text)
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
-                AnimatedVisibility((needSearch && cacheReady) || loading, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility((needSearch && cacheReady && radius == null) || loading, enter = fadeIn(), exit = fadeOut()) {
                     Row(Modifier.shadow(8.dp, CircleShape).clip(CircleShape).background(c.accent).clickable(enabled = !loading) { map?.let { search(it) } }
                         .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (loading) CircularProgressIndicator(Modifier.size(16.dp), color = c.onAccent, strokeWidth = 2.dp)
                         else Icon(Icons.Default.Search, null, tint = c.onAccent, modifier = Modifier.size(18.dp))
-                        Text(if (loading) "  Recherche dans OpenStreetMap…" else "  Chercher dans cette zone", style = MaterialTheme.typography.labelLarge, color = c.onAccent)
+                        Text(if (loading) "  Recherche dans OpenStreetMap…" + (progress?.let { " ($it)" } ?: "") else "  Chercher dans cette zone",
+                            style = MaterialTheme.typography.labelLarge, color = c.onAccent)
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -339,6 +472,11 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
                         text = { Text("Chercher à nouveau ici", color = c.text) },
                         leadingIcon = { Icon(Icons.Default.Search, null, tint = c.text) },
                         enabled = !loading,
+                        onClick = { menu = false; map?.let { search(it) } })
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Chercher dans cette zone", color = c.text) },
+                        leadingIcon = { Icon(Icons.Default.Search, null, tint = c.text) },
+                        enabled = !loading && radius != null,
                         onClick = { menu = false; map?.let { search(it) } })
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text("Réinitialiser Explorer", color = c.bad) },
@@ -377,22 +515,103 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
     }
 
     askOffline?.let { b -> OfflineDialog(b) { askOffline = null } }
+
+    if (showKinds) KindsSheet(trailKinds, placeKinds, onDismiss = {
+        showKinds = false
+        // Nouvelles catégories autour de moi : on complète la recherche (les cases déjà fouillées ne sont pas redemandées)
+        radius?.let { (la, lo, km) -> searchAround(la, lo, km) }
+    }) { t, p -> trailKinds = t; placeKinds = p }
+    if (showAround) AroundSheet(aroundKm, aroundRunning, onKm = { aroundKm = it }, onDismiss = { showAround = false }) {
+        showAround = false
+        aroundMe(aroundKm.toDouble())
+    }
+}
+
+/** Bouton du haut de la carte ; [onClear] : petite croix pour l'annuler. */
+@Composable
+private fun TopPill(icon: ImageVector, label: String, on: Boolean, onClear: (() -> Unit)? = null, onClick: () -> Unit) {
+    val c = Palette.colors
+    Row(Modifier.shadow(4.dp, CircleShape).clip(CircleShape).background(if (on) c.accent else c.card).clickable(onClick = onClick)
+        .padding(start = 12.dp, end = if (onClear != null) 4.dp else 14.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = if (on) c.onAccent else c.text, modifier = Modifier.size(18.dp))
+        Text("  $label", style = MaterialTheme.typography.labelLarge, color = if (on) c.onAccent else c.text)
+        if (onClear != null) Box(Modifier.padding(start = 4.dp).size(26.dp).clip(CircleShape).clickable(onClick = onClear), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Close, "Annuler", tint = if (on) c.onAccent else c.text, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+/** Ce qu'on veut voir sur la carte : itinéraires balisés et lieux de sport, à cocher. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KindsSheet(trails: Set<String>, places: Set<String>, onDismiss: () -> Unit, onChange: (Set<String>, Set<String>) -> Unit) {
+    val c = Palette.colors
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Que chercher ?", style = MaterialTheme.typography.titleLarge, color = c.text, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onChange(TrailKind.entries.map { it.key }.toSet(), PlaceKind.entries.map { it.key }.toSet()) }) { Text("Tout", color = c.accent) }
+                TextButton(onClick = { onChange(emptySet(), emptySet()) }) { Text("Rien", color = c.accent) }
+            }
+            Text("Itinéraires balisés", style = MaterialTheme.typography.labelLarge, color = c.textSecondary, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+            TrailKind.entries.forEach { k ->
+                KindRow(k.label, trailIcon(k), Color(k.color), k.key in trails) { onChange(if (k.key in trails) trails - k.key else trails + k.key, places) }
+            }
+            Text("Lieux de sport", style = MaterialTheme.typography.labelLarge, color = c.textSecondary, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+            PlaceKind.entries.forEach { k ->
+                KindRow(k.label, placeIcon(k), Color(k.color), k.key in places) { onChange(trails, if (k.key in places) places - k.key else places + k.key) }
+            }
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Voir sur la carte") }
+        }
+    }
 }
 
 @Composable
-private fun FilterPill(label: String, icon: ImageVector, color: Color, on: Boolean, onClick: () -> Unit) {
+private fun KindRow(label: String, icon: ImageVector, color: Color, on: Boolean, onClick: () -> Unit) {
     val c = Palette.colors
-    Row(
-        Modifier.shadow(if (on) 4.dp else 2.dp, CircleShape).clip(CircleShape)
-            .background(if (on) color else c.card).clickable(onClick = onClick).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Même pictogramme que les repères sur la carte : la légende, c'est le filtre
-        Box(Modifier.size(22.dp).clip(CircleShape).background(if (on) Color.White.copy(alpha = 0.25f) else color), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = Color.White, modifier = Modifier.size(14.dp))
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        // Même pictogramme et même couleur que les repères sur la carte
+        Box(Modifier.size(32.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.text)
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = c.text, modifier = Modifier.weight(1f).padding(start = 14.dp))
+        Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(if (on) c.accent else Color.Transparent)
+            .then(if (on) Modifier else Modifier.border(2.dp, c.textSecondary, RoundedCornerShape(6.dp))), contentAlignment = Alignment.Center) {
+            if (on) Icon(Icons.Default.Check, null, tint = c.onAccent, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** Distance de la recherche autour de moi, de 1 à 100 km. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AroundSheet(km: Float, busy: Boolean, onKm: (Float) -> Unit, onDismiss: () -> Unit, onSearch: () -> Unit) {
+    val c = Palette.colors
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Text("Autour de moi", style = MaterialTheme.typography.titleLarge, color = c.text)
+            Text("Jusqu'à ${km.roundToInt()} km", style = MaterialTheme.typography.displaySmall, color = c.accent, modifier = Modifier.padding(top = 8.dp))
+            Slider(value = km, onValueChange = { onKm(it.roundToInt().toFloat()) }, valueRange = 1f..100f,
+                colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(5, 10, 20, 50, 100).forEach { v ->
+                    val on = km.roundToInt() == v
+                    Text("$v km", style = MaterialTheme.typography.labelLarge, color = if (on) c.onAccent else c.text,
+                        modifier = Modifier.clip(CircleShape).background(if (on) c.accent else c.background).clickable { onKm(v.toFloat()) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp))
+                }
+            }
+            val tiles = remember(km) { Overpass.tiles(46.0, 2.0, km.toDouble()).size }
+            Text(if (tiles > 1) "Une grande zone se cherche par morceaux ($tiles) : comptez une à quelques minutes la première fois. Ce qui est trouvé est gardé un mois."
+                 else "Les catégories cochées, dans ce cercle. Ce qui est trouvé est gardé un mois.",
+                style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 12.dp))
+            Button(onClick = onSearch, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
+                Icon(Icons.Default.NearMe, null, modifier = Modifier.size(18.dp)); Text("  Chercher autour de moi")
+            }
+        }
     }
 }
 

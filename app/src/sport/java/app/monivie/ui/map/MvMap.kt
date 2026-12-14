@@ -135,7 +135,10 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
         })
         source(id, fc)
         add(SymbolLayer(id, id).withProperties(
-            P.iconImage(Expression.get("icon")), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
+            // De loin, les repères qui se chevauchent s'effacent (les premiers, les plus proches, restent) ; tous dès le zoom 12
+            P.iconImage(Expression.get("icon")),
+            P.iconAllowOverlap(Expression.step(Expression.zoom(), Expression.literal(false), Expression.stop(12, true))),
+            P.iconIgnorePlacement(Expression.step(Expression.zoom(), Expression.literal(false), Expression.stop(12, true))),
         ))
         add(SymbolLayer("$id-label", id).withProperties(
             P.textField(Expression.get("name")), P.textFont(arrayOf("Noto Sans Regular")), P.textSize(12f),

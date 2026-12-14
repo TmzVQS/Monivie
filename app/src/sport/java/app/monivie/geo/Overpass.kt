@@ -13,7 +13,7 @@ import java.io.IOException
 enum class PlaceKind(val key: String, val label: String, val color: Long, val query: List<String>) {
     GYM("gym", "Salles de sport", 0xFF3E63DD, listOf("""nwr["leisure"="fitness_centre"]""")),
     WORKOUT("workout", "Street workout", 0xFFF76B15, listOf("""nwr["leisure"="fitness_station"]""")),
-    SKATE("skate", "Skateparks", 0xFF8E4EC6, listOf("""nwr["leisure"="pitch"]["sport"~"skateboard|bmx|roller_skating|scooter"]""",
+    SKATE("skate", "Skateparks", 0xFF3A3F42, listOf("""nwr["leisure"="pitch"]["sport"~"skateboard|bmx|roller_skating|scooter"]""",
         """nwr["leisure"="sports_centre"]["sport"~"skateboard|bmx|roller_skating"]""", """nwr["leisure"="track"]["sport"~"bmx|roller_skating"]""")),
     POOL("pool", "Piscines", 0xFF0090FF, listOf("""nwr["leisure"="sports_centre"]["sport"~"swimming"]""",
         """nwr["leisure"="swimming_pool"]["sport"~"swimming"]["access"!~"private|no"]""", """nwr["leisure"="water_park"]""", """nwr["leisure"="swimming_area"]""")),
@@ -108,8 +108,8 @@ data class Trail(
 object Overpass {
     private val servers = listOf("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
         "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
-    /** Le serveur principal peut mettre plus de 30 s quand il est chargé. */
-    private val client by lazy { Http.client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build() }
+    /** Le serveur principal peut mettre plus de 30 s quand il est chargé, et une grande case (recherche par rayon) jusqu'à 2 min. */
+    private val client by lazy { Http.client.newBuilder().readTimeout(150, java.util.concurrent.TimeUnit.SECONDS).build() }
 
     /** Zone d'au plus ~30 km de côté autour du centre de [b] (au-delà, les serveurs refusent ou peinent). */
     fun clamp(b: Bounds, maxDeg: Double = 0.28): Bounds {
@@ -119,23 +119,71 @@ object Overpass {
 
     private fun bbox(b: Bounds) = "%.5f,%.5f,%.5f,%.5f".format(java.util.Locale.ROOT, b.south, b.west, b.north, b.east)
 
-    suspend fun places(kinds: Set<PlaceKind>, area: Bounds): List<Place> {
-        if (kinds.isEmpty()) return emptyList()
-        val b = bbox(clamp(area))
-        val parts = kinds.flatMap { k -> k.query.map { "$it($b);" } }.joinToString("")
-        val json = run("[out:json][timeout:40];($parts);out tags center 600;")
-        val els = json.optJSONArray("elements") ?: return emptyList()
-        val out = LinkedHashMap<String, Place>()
+    /** Lieux et itinéraires trouvés d'un coup. */
+    data class Found(val places: List<Place>, val trails: List<Trail>)
+
+    suspend fun places(kinds: Set<PlaceKind>, area: Bounds): List<Place> = search(kinds, emptySet(), area).places
+
+    /**
+     * Lieux [pk] et itinéraires [tk] d'une zone, en une seule requête. [maxDeg] : taille au plus de la zone
+     * (0,28° ≈ 30 km pour la zone affichée ; plus grand pour les cases d'une recherche « autour de moi »).
+     */
+    suspend fun search(pk: Set<PlaceKind>, tk: Set<TrailKind>, area: Bounds, maxDeg: Double = 0.28): Found {
+        if (pk.isEmpty() && tk.isEmpty()) return Found(emptyList(), emptyList())
+        val b = bbox(clamp(area, maxDeg))
+        val parts = pk.flatMap { k -> k.query.map { "$it($b);" } }.joinToString("") +
+            tk.flatMap { it.routeTags.split("|") }.distinct().joinToString("") { """relation["route"="$it"]($b);""" }
+        // Grande case : plus de temps et de résultats permis
+        val big = maxDeg > 0.3
+        val limit = (if (pk.isNotEmpty()) (if (big) 3000 else 600) else 0) + (if (tk.isNotEmpty()) (if (big) 800 else 300) else 0)
+        val json = run("[out:json][timeout:${if (big) 120 else 40}];($parts);out tags center $limit;")
+        val els = json.optJSONArray("elements") ?: return Found(emptyList(), emptyList())
+        val places = LinkedHashMap<String, Place>()
+        val trails = LinkedHashMap<Long, Trail>()
         for (i in 0 until els.length()) {
             val e = els.getJSONObject(i)
             val tags = e.optJSONObject("tags")?.let { t -> t.keys().asSequence().associateWith { t.getString(it) } } ?: emptyMap()
+            val route = tags["route"]
+            if (e.optString("type") == "relation" && route != null) {
+                val kind = tk.firstOrNull { k -> route in k.routeTags.split("|") } ?: continue
+                val c = e.optJSONObject("center") ?: continue
+                val name = tags["name:fr"] ?: tags["name"] ?: listOfNotNull(tags["ref"], tags["from"]?.let { f -> tags["to"]?.let { "$f → $it" } }).joinToString(" ").ifBlank { null } ?: continue
+                trails[e.getLong("id")] = Trail(e.getLong("id"), kind, name, c.getDouble("lat"), c.getDouble("lon"), tags)
+                continue
+            }
             val lat = if (e.has("lat")) e.getDouble("lat") else e.optJSONObject("center")?.getDouble("lat") ?: continue
             val lon = if (e.has("lon")) e.getDouble("lon") else e.optJSONObject("center")?.getDouble("lon") ?: continue
-            val kind = kinds.firstOrNull { matches(it, tags) } ?: continue
+            val kind = pk.firstOrNull { matches(it, tags) } ?: continue
             val id = e.getString("type") + ":" + e.getLong("id")
-            out[id] = Place(id, kind, lat, lon, tags["name"], tags)
+            places[id] = Place(id, kind, lat, lon, tags["name"], tags)
         }
-        return out.values.toList()
+        return Found(places.values.toList(), trails.values.toList())
+    }
+
+    /** Case d'une recherche « autour de moi » : ≈ 55 km de côté (plus, les serveurs peinent ; moins, trop de requêtes). */
+    const val TILE_DEG = 0.5
+
+    /** Zone carrée qui contient le cercle de [km] autour d'un point. */
+    fun around(lat: Double, lon: Double, km: Double): Bounds {
+        val dLat = km / 111.2
+        val dLon = km / (111.2 * kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.1))
+        return Bounds(lat - dLat, lon - dLon, lat + dLat, lon + dLon)
+    }
+
+    /** Cases (au plus [deg]° de haut, [deg]×1,4 de large) qui couvrent le cercle de [km] autour du point ; les plus proches d'abord. */
+    fun tiles(lat: Double, lon: Double, km: Double, deg: Double = TILE_DEG): List<Bounds> {
+        val b = around(lat, lon, km)
+        val rows = kotlin.math.ceil((b.north - b.south) / deg).toInt().coerceAtLeast(1)
+        val cols = kotlin.math.ceil((b.east - b.west) / (deg * 1.4)).toInt().coerceAtLeast(1)
+        val h = (b.north - b.south) / rows; val w = (b.east - b.west) / cols
+        val out = mutableListOf<Bounds>()
+        for (r in 0 until rows) for (c in 0 until cols) {
+            val t = Bounds(b.south + r * h, b.west + c * w, b.south + (r + 1) * h, b.west + (c + 1) * w)
+            // Case hors du cercle (coins) : inutile
+            val nLat = lat.coerceIn(t.south, t.north); val nLon = lon.coerceIn(t.west, t.east)
+            if (Geo.distance(lat, lon, nLat, nLon) <= km * 1000) out += t
+        }
+        return out.sortedBy { Geo.distance(lat, lon, it.centerLat, it.centerLon) }
     }
 
     /** Catégorie d'un lieu d'après ses étiquettes (même logique que les requêtes). */
@@ -155,25 +203,7 @@ object Overpass {
         }
     }
 
-    suspend fun trails(kinds: Set<TrailKind>, area: Bounds): List<Trail> {
-        if (kinds.isEmpty()) return emptyList()
-        val b = bbox(clamp(area))
-        val parts = kinds.flatMap { it.routeTags.split("|") }.joinToString("") { """relation["route"="$it"]($b);""" }
-        val json = run("[out:json][timeout:40];($parts);out tags center 300;")
-        val els = json.optJSONArray("elements") ?: return emptyList()
-        val out = mutableListOf<Trail>()
-        for (i in 0 until els.length()) {
-            val e = els.getJSONObject(i)
-            val t = e.optJSONObject("tags") ?: continue
-            val tags = t.keys().asSequence().associateWith { t.getString(it) }
-            val route = tags["route"] ?: continue
-            val kind = kinds.firstOrNull { k -> route in k.routeTags.split("|") } ?: continue
-            val c = e.optJSONObject("center") ?: continue
-            val name = tags["name:fr"] ?: tags["name"] ?: listOfNotNull(tags["ref"], tags["from"]?.let { f -> tags["to"]?.let { "$f → $it" } }).joinToString(" ").ifBlank { null } ?: continue
-            out += Trail(e.getLong("id"), kind, name, c.getDouble("lat"), c.getDouble("lon"), tags)
-        }
-        return out
-    }
+    suspend fun trails(kinds: Set<TrailKind>, area: Bounds): List<Trail> = search(emptySet(), kinds, area).trails
 
     /** Géométrie d'un itinéraire : ses chemins remis bout à bout (tronçons séparés s'ils ne se touchent pas). */
     suspend fun trailGeometry(relationId: Long): List<GeoPoint> {
