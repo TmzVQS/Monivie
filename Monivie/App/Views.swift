@@ -28,6 +28,10 @@ struct MonivieApp: App {
                 .task {
                     let args = ProcessInfo.processInfo.arguments
                     if let i = args.firstIndex(of: "-pair"), i + 1 < args.count { _ = app.pair(link: args[i + 1]); await app.sendIfDue() }
+                    // Demande d'accès à Santé seule (vérifie que tous les types sont acceptés par iOS)
+                    if args.contains("-sante") {
+                        do { try await app.health.authorize(); print("SANTE-OK") } catch { print("SANTE-ERREUR \(error)") }
+                    }
                     // Comme toucher le premier téléphone trouvé sur le Wi-Fi (Bonjour)
                     if let i = args.firstIndex(of: "-relier-wifi") {
                         let wanted = i + 1 < args.count ? args[i + 1] : nil
@@ -152,11 +156,14 @@ struct HomeView: View {
         Card {
             Text("Ce qui est envoyé").font(.headline)
             ForEach([
-                ("figure.walk", "Pas, distance, étages, minutes d'exercice, calories"),
-                ("bed.double.fill", "Sommeil et ses phases"),
-                ("heart.fill", "Pouls, pouls au repos, VFC, oxygène, respiration"),
-                ("scalemass.fill", "Poids, masse grasse, tension, glycémie, température"),
-                ("figure.run", "Entraînements : sport, durée, distance, calories, pouls, tracé GPS"),
+                ("figure.walk", "Pas, distance, étages, dénivelé, minutes d'exercice et debout, calories"),
+                ("bed.double.fill", "Sommeil et ses phases, troubles respiratoires"),
+                ("heart.fill", "Pouls, au repos et en marchant, récupération, VFC, oxygène, respiration, ECG, alertes cardiaques, fibrillation"),
+                ("scalemass.fill", "Poids, masse grasse, tour de taille, tension, glycémie, température"),
+                ("figure.walk.motion", "Marche : vitesse, longueur de pas, asymétrie, stabilité, escaliers"),
+                ("fork.knife", "Alimentation, eau, caféine, sodium, alcool"),
+                ("sun.max.fill", "Lumière du jour, bruit, pleine conscience, humeur"),
+                ("figure.run", "Entraînements : sport, durée, distance, calories, pouls, puissance, foulée, tracé GPS"),
                 ("fork.knife", "Nutrition et hydratation"),
             ], id: \.1) { icon, text in
                 Label(text, systemImage: icon).font(.subheadline)
@@ -174,6 +181,9 @@ struct HomeView: View {
             Divider()
             Toggle("Envoyer aussi la nuit, en charge", isOn: $app.nightSend)
             Text("Pour que les pas et le pouls arrivent même sans entraînement. Seulement quand l'iPhone est branché et sur le Wi-Fi (iOS choisit le moment, souvent la nuit) : aucun effet sur la batterie.").font(.caption).foregroundStyle(.secondary)
+            Divider()
+            Toggle("Suivi du cycle menstruel", isOn: $app.cycle)
+            Text("Règles, ovulation, température basale. Santé vous demandera l'accès au prochain envoi.").font(.caption).foregroundStyle(.secondary)
             Divider()
             Button("Relier à nouveau") { pairing = true }
             Button("Délier", role: .destructive) { confirmUnpair = true }

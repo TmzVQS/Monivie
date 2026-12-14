@@ -39,7 +39,7 @@ public struct ExportBuilder {
         return r
     }
 
-    static func num(_ v: Double) -> String {
+    public static func num(_ v: Double) -> String {
         if v == v.rounded() && abs(v) < 1e15 { return String(Int64(v)) }
         return String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), v)
     }
@@ -74,9 +74,11 @@ public struct ExportBuilder {
     }
 
     /// Un entraînement, ses statistiques (calories, distance, pouls) et, s'il y en a un, son tracé GPX.
-    public mutating func workout(activityType: String, start: Date, end: Date, source: String, stats: [Stat], routePath: String? = nil) {
+    public mutating func workout(activityType: String, start: Date, end: Date, source: String, stats: [Stat], routePath: String? = nil,
+                                 metadata: [(String, String)] = []) {
         let minutes = end.timeIntervalSince(start) / 60
         out += "<Workout workoutActivityType=\"\(activityType)\" duration=\"\(Self.num(minutes))\" durationUnit=\"min\" sourceName=\"\(Self.escape(source))\" startDate=\"\(date(start))\" endDate=\"\(date(end))\">\n"
+        for (k, v) in metadata { out += " <MetadataEntry key=\"\(Self.escape(k))\" value=\"\(Self.escape(v))\"/>\n" }
         for s in stats {
             var e = " <WorkoutStatistics type=\"\(s.type)\" startDate=\"\(date(start))\" endDate=\"\(date(end))\" unit=\"\(Self.escape(s.unit))\""
             if let v = s.sum { e += " sum=\"\(Self.num(v))\"" }

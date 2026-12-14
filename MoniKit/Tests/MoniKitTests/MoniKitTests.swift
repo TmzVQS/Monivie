@@ -5,6 +5,19 @@ import CryptoKit
 final class MoniKitTests: XCTestCase {
     let key = Data((0..<32).map { UInt8($0) })
 
+    func testWorkoutMetadataAndStats() {
+        var b = ExportBuilder()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        b.workout(activityType: "HKWorkoutActivityTypeRunning", start: start, end: start.addingTimeInterval(1800), source: "Watch",
+                  stats: [.init(type: "HKQuantityTypeIdentifierRunningPower", unit: "W", average: 245, maximum: 410)],
+                  metadata: [("HKElevationAscended", "4523 cm")])
+        let xml = String(decoding: b.finish(), as: UTF8.self)
+        XCTAssertTrue(xml.contains("<MetadataEntry key=\"HKElevationAscended\" value=\"4523 cm\"/>"))
+        XCTAssertTrue(xml.contains("type=\"HKQuantityTypeIdentifierRunningPower\""))
+        XCTAssertTrue(xml.contains("average=\"245\" maximum=\"410\""))
+        XCTAssertEqual(ExportBuilder.num(4523), "4523")
+    }
+
     func testPairingLink() {
         let k = key.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         let p = Pairing(link: "monivie://relier?k=\(k)&h=192.168.1.20&p=47821&n=Pixel%206a")

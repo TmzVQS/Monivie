@@ -27,20 +27,40 @@ final class Health {
         (.dietaryFatTotal, .gram(), "g"),
         (.dietaryFiber, .gram(), "g"),
         (.dietaryWater, .literUnit(with: .milli), "mL"),
+        (.dietaryFatSaturated, .gram(), "g"),
+        (.dietarySodium, .gramUnit(with: .milli), "mg"),
+        (.dietaryCaffeine, .gramUnit(with: .milli), "mg"),
+        (.numberOfAlcoholicBeverages, .count(), "count"),
+        (.appleStandTime, .minute(), "min"),
+        (.timeInDaylight, .minute(), "min"),
     ]
 
     /// Mesures fréquentes : moyenne (et mini/maxi pour le pouls) du jour.
-    static let averaged: [(HKQuantityTypeIdentifier, HKUnit, String)] = [
-        (.heartRate, .count().unitDivided(by: .minute()), "count/min"),
-        (.restingHeartRate, .count().unitDivided(by: .minute()), "count/min"),
-        (.heartRateVariabilitySDNN, .secondUnit(with: .milli), "ms"),
-        (.oxygenSaturation, .percent(), "%"),
-        (.respiratoryRate, .count().unitDivided(by: .minute()), "count/min"),
-        (.appleSleepingWristTemperature, .degreeCelsius(), "degC"),
-    ]
+    static var averaged: [(HKQuantityTypeIdentifier, HKUnit, String)] {
+        let bpm = HKUnit.count().unitDivided(by: .minute())
+        var a: [(HKQuantityTypeIdentifier, HKUnit, String)] = [
+            (.heartRate, bpm, "count/min"),
+            (.restingHeartRate, bpm, "count/min"),
+            (.heartRateVariabilitySDNN, .secondUnit(with: .milli), "ms"),
+            (.oxygenSaturation, .percent(), "%"),
+            (.respiratoryRate, bpm, "count/min"),
+            (.appleSleepingWristTemperature, .degreeCelsius(), "degC"),
+            (.walkingHeartRateAverage, bpm, "count/min"),
+            (.walkingSpeed, HKUnit.meterUnit(with: .kilo).unitDivided(by: .hour()), "km/hr"),
+            (.walkingStepLength, .meterUnit(with: .centi), "cm"),
+            (.walkingAsymmetryPercentage, .percent(), "%"),
+            (.walkingDoubleSupportPercentage, .percent(), "%"),
+            (.stairAscentSpeed, HKUnit.meter().unitDivided(by: .second()), "m/s"),
+            (.stairDescentSpeed, HKUnit.meter().unitDivided(by: .second()), "m/s"),
+            (.environmentalAudioExposure, .decibelAWeightedSoundPressureLevel(), "dBASPL"),
+            (.headphoneAudioExposure, .decibelAWeightedSoundPressureLevel(), "dBASPL"),
+        ]
+        if #available(iOS 18.0, *) { a.append((.appleSleepingBreathingDisturbances, .count(), "count")) }
+        return a
+    }
 
     /// Mesures ponctuelles, gardées une à une (pesées, tensions…).
-    static let points: [(HKQuantityTypeIdentifier, HKUnit, String)] = [
+    static var points: [(HKQuantityTypeIdentifier, HKUnit, String)] { [
         (.bodyMass, .gramUnit(with: .kilo), "kg"),
         (.bodyFatPercentage, .percent(), "%"),
         (.leanBodyMass, .gramUnit(with: .kilo), "kg"),
@@ -50,11 +70,40 @@ final class Health {
         (.bloodGlucose, HKUnit(from: "mg/dL"), "mg/dL"),
         (.vo2Max, HKUnit(from: "ml/kg*min"), "mL/min·kg"),
         (.height, .meterUnit(with: .centi), "cm"),
+        (.heartRateRecoveryOneMinute, HKUnit.count().unitDivided(by: .minute()), "count/min"),
+        (.atrialFibrillationBurden, .percent(), "%"),
+        (.appleWalkingSteadiness, .percent(), "%"),
+        (.sixMinuteWalkTestDistance, .meter(), "m"),
+        (.waistCircumference, .meterUnit(with: .centi), "cm"),
+    ] + (cycle ? [(.basalBodyTemperature, .degreeCelsius(), "degC")] : []) }
+
+    /// Événements et périodes : alertes cardiaques, heures debout, pleine conscience, cycle menstruel.
+    static var events: [HKCategoryTypeIdentifier] {
+        [.highHeartRateEvent, .lowHeartRateEvent, .irregularHeartRhythmEvent, .appleStandHour, .mindfulSession]
+            + (cycle ? [.menstrualFlow, .intermenstrualBleeding, .ovulationTestResult] : [])
+    }
+
+    /// Suivi du cycle menstruel : seulement si la personne l'a activé (rien n'est demandé à Santé sinon).
+    static var cycle: Bool { UserDefaults.standard.bool(forKey: "cycle") }
+
+    /// Mesures de séance (montre, capteurs) : moyenne et maximum.
+    static let workoutStats: [(HKQuantityTypeIdentifier, HKUnit, String)] = [
+        (.runningPower, .watt(), "W"),
+        (.cyclingPower, .watt(), "W"),
+        (.cyclingCadence, HKUnit.count().unitDivided(by: .minute()), "count/min"),
+        (.runningStrideLength, .meter(), "m"),
+        (.runningVerticalOscillation, .meterUnit(with: .centi), "cm"),
+        (.runningGroundContactTime, .secondUnit(with: .milli), "ms"),
+        (.runningSpeed, HKUnit.meterUnit(with: .kilo).unitDivided(by: .hour()), "km/hr"),
+        (.cyclingSpeed, HKUnit.meterUnit(with: .kilo).unitDivided(by: .hour()), "km/hr"),
     ]
 
     var readTypes: Set<HKObjectType> {
         var s = Set<HKObjectType>()
-        for (id, _, _) in Self.cumulative + Self.averaged + Self.points { s.insert(HKQuantityType(id)) }
+        for (id, _, _) in Self.cumulative + Self.averaged + Self.points + Self.workoutStats { s.insert(HKQuantityType(id)) }
+        for id in Self.events { s.insert(HKCategoryType(id)) }
+        s.insert(HKObjectType.electrocardiogramType())
+        if #available(iOS 18.0, *) { s.insert(HKObjectType.stateOfMindType()) }
         s.insert(HKCategoryType(.sleepAnalysis))
         s.insert(HKObjectType.workoutType())
         s.insert(HKSeriesType.workoutRoute())
@@ -101,16 +150,20 @@ final class Health {
     func buildMain(since: Date, progress: @escaping (String) -> Void) async throws -> (xml: Data, records: Int, workouts: [HKWorkout]) {
         var b = ExportBuilder()
         let now = Date()
+        let averaged = Self.averaged
         for (i, (id, unit, u)) in Self.cumulative.enumerated() {
-            progress("Mesures du jour… \(i + 1)/\(Self.cumulative.count + Self.averaged.count)")
+            progress("Mesures du jour… \(i + 1)/\(Self.cumulative.count + averaged.count)")
+            // Garde-fous : une statistique ou une unité qui ne va pas avec le type fait planter Santé
+            guard HKQuantityType(id).aggregationStyle == .cumulative, HKQuantityType(id).is(compatibleWith: unit) else { continue }
             for (day, s) in try await daily(id, options: .cumulativeSum, since: since, until: now) {
                 if let v = s.sumQuantity()?.doubleValue(for: unit), v > 0 {
                     b.dayStat(type: "HKQuantityTypeIdentifier" + Self.name(id), day: day, unit: u, sum: v)
                 }
             }
         }
-        for (i, (id, unit, u)) in Self.averaged.enumerated() {
-            progress("Mesures du jour… \(Self.cumulative.count + i + 1)/\(Self.cumulative.count + Self.averaged.count)")
+        for (i, (id, unit, u)) in averaged.enumerated() {
+            progress("Mesures du jour… \(Self.cumulative.count + i + 1)/\(Self.cumulative.count + averaged.count)")
+            guard HKQuantityType(id).aggregationStyle != .cumulative, HKQuantityType(id).is(compatibleWith: unit) else { continue }
             let opts: HKStatisticsOptions = id == .heartRate ? [.discreteAverage, .discreteMin, .discreteMax] : .discreteAverage
             for (day, s) in try await daily(id, options: opts, since: since, until: now) {
                 guard let avg = s.averageQuantity()?.doubleValue(for: unit) else { continue }
@@ -119,7 +172,7 @@ final class Health {
             }
         }
         progress("Pesées et mesures…")
-        for (id, unit, u) in Self.points {
+        for (id, unit, u) in Self.points where HKQuantityType(id).is(compatibleWith: unit) {
             for s in try await samples(HKQuantityType(id), since: since) {
                 guard let q = s as? HKQuantitySample else { continue }
                 b.record(type: "HKQuantityTypeIdentifier" + Self.name(id), unit: u, value: String(q.quantity.doubleValue(for: unit)),
@@ -131,11 +184,35 @@ final class Health {
             guard let c = s as? HKCategorySample, let v = Self.sleepValue(c.value) else { continue }
             b.record(type: "HKCategoryTypeIdentifierSleepAnalysis", value: v, start: c.startDate, end: c.endDate, source: c.sourceRevision.source.name)
         }
+        progress("Alertes, cycle, pleine conscience…")
+        for id in Self.events {
+            for s in try await samples(HKCategoryType(id), since: since) {
+                guard let c = s as? HKCategorySample, let v = Self.eventValue(id, c.value) else { continue }
+                b.record(type: id.rawValue, value: v, start: c.startDate, end: c.endDate, source: c.sourceRevision.source.name)
+            }
+        }
+        progress("Électrocardiogrammes…")
+        for s in try await samples(HKObjectType.electrocardiogramType(), since: since) {
+            guard let e = s as? HKElectrocardiogram else { continue }
+            let v = switch e.classification {
+            case .sinusRhythm: "sinusRhythm"
+            case .atrialFibrillation: "atrialFibrillation"
+            default: "inconclusive"
+            }
+            b.record(type: "HKDataTypeIdentifierElectrocardiogram", value: v, start: e.startDate, end: e.endDate, source: e.sourceRevision.source.name)
+        }
+        if #available(iOS 18.0, *) {
+            progress("Humeur…")
+            for s in try await samples(HKObjectType.stateOfMindType(), since: since) {
+                guard let m = s as? HKStateOfMind else { continue }
+                b.record(type: "HKDataTypeIdentifierStateOfMind", value: String(m.valence), start: m.startDate, end: m.endDate, source: m.sourceRevision.source.name)
+            }
+        }
         progress("Entraînements…")
         let workouts = try await samples(HKObjectType.workoutType(), since: since).compactMap { $0 as? HKWorkout }
         for w in workouts {
             b.workout(activityType: "HKWorkoutActivityType" + Self.activityName(w.workoutActivityType), start: w.startDate, end: w.endDate,
-                      source: w.sourceRevision.source.name, stats: Self.stats(w))
+                      source: w.sourceRevision.source.name, stats: Self.stats(w), metadata: Self.metadata(w))
         }
         return (b.finish(), b.count, workouts)
     }
@@ -156,7 +233,31 @@ final class Health {
             out.append(.init(type: "HKQuantityTypeIdentifierHeartRate", unit: "count/min",
                              average: hr.averageQuantity()?.doubleValue(for: bpm), maximum: hr.maximumQuantity()?.doubleValue(for: bpm)))
         }
+        for (id, unit, u) in workoutStats where HKQuantityType(id).is(compatibleWith: unit) {
+            guard let st = w.statistics(for: HKQuantityType(id)), let avg = st.averageQuantity()?.doubleValue(for: unit) else { continue }
+            out.append(.init(type: id.rawValue, unit: u, average: avg, maximum: st.maximumQuantity()?.doubleValue(for: unit)))
+        }
         return out
+    }
+
+    /// Dénivelé positif mesuré par le baromètre (« 4523 cm », comme l'export d'Apple Santé).
+    static func metadata(_ w: HKWorkout) -> [(String, String)] {
+        guard let q = w.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity, q.is(compatibleWith: .meter()) else { return [] }
+        return [("HKElevationAscended", ExportBuilder.num(q.doubleValue(for: .meterUnit(with: .centi))) + " cm")]
+    }
+
+    /// Valeur d'un événement, comme dans l'export d'Apple Santé ; nil = rien à envoyer (« pas de règles »).
+    static func eventValue(_ id: HKCategoryTypeIdentifier, _ v: Int) -> String? {
+        switch id {
+        case .appleStandHour: return v == 0 ? "HKCategoryValueAppleStandHourStood" : "HKCategoryValueAppleStandHourIdle"
+        case .menstrualFlow:
+            return [1: "HKCategoryValueMenstrualFlowUnspecified", 2: "HKCategoryValueMenstrualFlowLight",
+                    3: "HKCategoryValueMenstrualFlowMedium", 4: "HKCategoryValueMenstrualFlowHeavy"][v]
+        case .ovulationTestResult:
+            return [1: "HKCategoryValueOvulationTestResultNegative", 2: "HKCategoryValueOvulationTestResultLuteinizingHormoneSurge",
+                    3: "HKCategoryValueOvulationTestResultIndeterminate", 4: "HKCategoryValueOvulationTestResultEstrogenSurge"][v]
+        default: return "HKCategoryValueNotApplicable"
+        }
     }
 
     // MARK: Tracés
@@ -173,7 +274,7 @@ final class Health {
             let path = "workout-routes/route_\(id).gpx"
             files.append((path, GPX.make(name: Self.activityName(w.workoutActivityType), points: GPX.withHeartRate(GPX.thin(pts), hr: hr))))
             b.workout(activityType: "HKWorkoutActivityType" + Self.activityName(w.workoutActivityType), start: w.startDate, end: w.endDate,
-                      source: w.sourceRevision.source.name, stats: Self.stats(w), routePath: path)
+                      source: w.sourceRevision.source.name, stats: Self.stats(w), routePath: path, metadata: Self.metadata(w))
         }
         return (Zip.make([("apple_health_export/export.xml", b.finish())] + files), files.count)
     }

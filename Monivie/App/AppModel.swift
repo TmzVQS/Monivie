@@ -25,6 +25,9 @@ final class AppModel {
         didSet { UserDefaults.standard.set(autoSend, forKey: "auto") }
     }
     /** Option : envoi régulier quand l'iPhone est en charge et sur le Wi-Fi (désactivé par défaut). */
+    var cycle: Bool = UserDefaults.standard.bool(forKey: "cycle") {
+        didSet { UserDefaults.standard.set(cycle, forKey: "cycle") }
+    }
     var nightSend: Bool = UserDefaults.standard.bool(forKey: "nuit") {
         didSet { UserDefaults.standard.set(nightSend, forKey: "nuit"); NightSend.schedule(enabled: nightSend) }
     }
