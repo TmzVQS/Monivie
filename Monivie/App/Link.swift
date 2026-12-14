@@ -5,12 +5,16 @@ import MoniKit
 
 /// Liaison avec Moni-vie Android sur le Wi-Fi : retrouver le téléphone, puis envoyer (tout est chiffré).
 enum LinkError: LocalizedError {
-    case notFound, refused, server(String)
+    /// Nom de l'appli Android concernée (Moni-vie ou Moni-sport).
+    case notFound(String), refused(String), server(String)
+    /// Connexion impossible ou coupée (réseau local).
+    case unreachable
     var errorDescription: String? {
         switch self {
-        case .notFound: "Téléphone Android introuvable. Ouvrez Moni-vie dessus (ou activez « Toujours prêt »), sur le même Wi-Fi que l'iPhone."
-        case .refused: "Le téléphone Android a refusé l'envoi : reliez-les à nouveau (Moni-vie › Réglages › iPhone et Apple Watch › Relier un iPhone)."
+        case .notFound(let a): "\(a) introuvable sur le Wi-Fi. Ouvrez \(a) sur le téléphone Android (ou activez « Toujours prêt »), sur le même Wi-Fi que l'iPhone."
+        case .refused(let a): "\(a) a refusé l'envoi : reliez-les à nouveau (\(a) › Réglages › iPhone et Apple Watch › Relier un iPhone)."
         case .server(let m): m
+        case .unreachable: "Téléphone Android injoignable sur le Wi-Fi : vérifiez que les deux sont sur le même réseau."
         }
     }
 }
@@ -84,12 +88,12 @@ enum LocalHTTP {
                         self.connection.send(content: request, completion: .contentProcessed { e in
                             if let e { self.finish(.failure(e)) } else { self.receive() }
                         })
-                    case .waiting, .failed: self.finish(.failure(LinkError.notFound))
+                    case .waiting, .failed: self.finish(.failure(LinkError.unreachable))
                     default: break
                     }
                 }
                 self.connection.start(queue: self.queue)
-                self.queue.asyncAfter(deadline: .now() + timeout) { self.finish(.failure(LinkError.notFound)) }
+                self.queue.asyncAfter(deadline: .now() + timeout) { self.finish(.failure(LinkError.unreachable)) }
             }
         }
 
@@ -98,7 +102,7 @@ enum LocalHTTP {
                 guard let self else { return }
                 if let data { self.buffer.append(data) }
                 if let r = LocalHTTP.parse(self.buffer, ended: complete || error != nil) { self.finish(.success(r)); return }
-                if complete || error != nil { self.finish(.failure(LinkError.notFound)); return }
+                if complete || error != nil { self.finish(.failure(LinkError.unreachable)); return }
                 self.receive()
             }
         }
@@ -115,38 +119,49 @@ enum LocalHTTP {
     }
 }
 
+/// Les deux applis Android : la santé va à Moni-vie, les entraînements (avec leur tracé GPS) à Moni-sport.
+enum Target: String, CaseIterable, Identifiable {
+    case vie, sport
+    var id: String { rawValue }
+    var appName: String { self == .vie ? "Moni-vie" : "Moni-sport" }
+    var bonjour: String { self == .vie ? "_monivie._tcp" : "_monisport._tcp" }
+    var port: Int { self == .vie ? 47821 : 47822 }
+    var keychainAccount: String { self == .vie ? "jumelage-android" : "jumelage-sport" }
+}
+
 struct Link {
     var pairing: Pairing
+    let target: Target
     /// Là où le téléphone a répondu pendant cette session.
     private(set) var endpoint: NWEndpoint?
 
-    init(pairing: Pairing) { self.pairing = pairing }
+    init(pairing: Pairing, target: Target) { self.pairing = pairing; self.target = target }
 
     private static func ping(_ e: NWEndpoint) async -> Bool {
         (try? await LocalHTTP.send(e, method: "GET", path: "/v1/bonjour", timeout: 4))?.status == 200
     }
 
-    /// Retrouve le téléphone : à sa dernière adresse, sinon sur le Wi-Fi (Bonjour, « _monivie._tcp »).
+    /// Retrouve le téléphone : à sa dernière adresse, sinon sur le Wi-Fi (Bonjour, « _monivie._tcp » ou « _monisport._tcp »).
     mutating func locate() async throws {
         if let e = LocalHTTP.endpoint(host: pairing.host, port: pairing.port), await Self.ping(e) { endpoint = e; return }
-        if let f = await Finder.first(preferring: pairing.service), await Self.ping(f.endpoint) {
+        if let f = await Finder.first(preferring: pairing.service, target: target), await Self.ping(f.endpoint) {
             endpoint = f.endpoint
             pairing.service = f.name
             if let h = await Finder.resolve(f.endpoint) { pairing.host = h }
             return
         }
-        throw LinkError.notFound
+        throw LinkError.notFound(target.appName)
     }
 
     private func post(_ path: String, body: Data, headers: [String: String] = [:]) async throws -> Data {
-        guard let e = endpoint else { throw LinkError.notFound }
+        guard let e = endpoint else { throw LinkError.notFound(target.appName) }
         var h = headers
         h["Content-Type"] = "application/octet-stream"
         let r = try await LocalHTTP.send(e, method: "POST", path: path, headers: h,
                                          body: try Box.seal(body, key: pairing.key, path: path), timeout: 900)
-        if r.status == 401 { throw LinkError.refused }
-        guard r.status == 200 else { throw LinkError.server("Erreur du téléphone Android (\(r.status)).") }
-        guard let plain = try? Box.open(r.body, key: pairing.key, path: path) else { throw LinkError.refused }
+        if r.status == 401 { throw LinkError.refused(target.appName) }
+        guard r.status == 200 else { throw LinkError.server("Erreur de \(target.appName) (\(r.status)).") }
+        guard let plain = try? Box.open(r.body, key: pairing.key, path: path) else { throw LinkError.refused(target.appName) }
         return plain
     }
 
@@ -183,9 +198,12 @@ struct Found: Identifiable, Hashable {
 final class Finder {
     var found: [Found] = []
     private var browser: NWBrowser?
+    let target: Target
+
+    init(target: Target) { self.target = target }
 
     func start() {
-        let b = NWBrowser(for: .bonjour(type: "_monivie._tcp", domain: nil), using: .tcp)
+        let b = NWBrowser(for: .bonjour(type: target.bonjour, domain: nil), using: .tcp)
         b.browseResultsChangedHandler = { [weak self] results, _ in
             let list = Finder.list(results)
             Task { @MainActor in self?.found = list }
@@ -204,9 +222,9 @@ final class Finder {
     }
 
     /// Premier téléphone trouvé en 5 s au plus (celui qui porte [name] s'il est là).
-    nonisolated static func first(preferring name: String?) async -> Found? {
+    nonisolated static func first(preferring name: String?, target: Target) async -> Found? {
         await withCheckedContinuation { (cont: CheckedContinuation<Found?, Never>) in
-            let browser = NWBrowser(for: .bonjour(type: "_monivie._tcp", domain: nil), using: .tcp)
+            let browser = NWBrowser(for: .bonjour(type: target.bonjour, domain: nil), using: .tcp)
             let lock = NSLock()
             var done = false
             func finish(_ v: Found?) {
@@ -246,14 +264,15 @@ final class Finder {
 /// Jumelage : échange de clés avec le téléphone Android, puis attente de la confirmation du code.
 struct Pairer {
     let endpoint: NWEndpoint
-    let port = 47821
+    let target: Target
+    var port: Int { target.port }
     private let mine = P256.KeyAgreement.PrivateKey()
     private(set) var key = Data()
     private(set) var code = ""
     private(set) var id = ""
     private(set) var androidName = ""
 
-    init(endpoint: NWEndpoint) { self.endpoint = endpoint }
+    init(endpoint: NWEndpoint, target: Target) { self.endpoint = endpoint; self.target = target }
 
     /// Envoie notre clé publique, reçoit celle du téléphone : les deux affichent alors le même code.
     mutating func start(deviceName: String) async throws {
@@ -262,7 +281,7 @@ struct Pairer {
                                          headers: ["Content-Type": "application/json"], body: body, timeout: 10)
         let o = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any]
         guard r.status == 200, let pub = (o?["pub"] as? String).flatMap({ Data(base64Encoded: $0) }), let id = o?["id"] as? String else {
-            throw LinkError.server((o?["erreur"] as? String) ?? "Le téléphone n'accepte pas de jumelage. Sur Android : Moni-vie › Réglages › iPhone et Apple Watch › « Relier un iPhone ».")
+            throw LinkError.server((o?["erreur"] as? String) ?? "Le téléphone n'accepte pas de jumelage. Sur Android : \(target.appName) › Réglages › iPhone et Apple Watch › « Relier un iPhone ».")
         }
         key = try PairingCrypto.sharedKey(mine: mine, androidPub: pub)
         code = PairingCrypto.code(key)

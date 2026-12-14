@@ -9,8 +9,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "1.3.0"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "1.4.0"
+    CURRENT_PROJECT_VERSION: "8"
     SWIFT_VERSION: "5.0"
     # Équipe : ton compte Apple connecté dans Xcode (local.xcconfig, jamais versionné)
     CODE_SIGN_STYLE: Automatic
@@ -51,7 +51,7 @@ targets:
     info:
       path: Monivie/Info.plist
       properties:
-        NSBonjourServices: [_monivie._tcp]
+        NSBonjourServices: [_monivie._tcp, _monisport._tcp]
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers: [io.github.tmzvqs.monivie.nuit]
         NSAppTransportSecurity:

@@ -33,18 +33,20 @@ struct MonivieApp: App {
                         do { try await app.health.authorize(); print("SANTE-OK") } catch { print("SANTE-ERREUR \(error)") }
                     }
                     // Comme toucher le premier téléphone trouvé sur le Wi-Fi (Bonjour)
+                    // « -cible sport » : jumelage avec Moni-sport (sinon Moni-vie)
+                    let target: Target = args.firstIndex(of: "-cible").flatMap { $0 + 1 < args.count ? Target(rawValue: args[$0 + 1]) : nil } ?? .vie
                     if let i = args.firstIndex(of: "-relier-wifi") {
-                        let wanted = i + 1 < args.count ? args[i + 1] : nil
-                        guard let f = await Finder.first(preferring: wanted), wanted == nil || f.name == wanted else { print("JUMELAGE-ERREUR rien trouvé"); return }
+                        let wanted = i + 1 < args.count && !args[i + 1].hasPrefix("-") ? args[i + 1] : nil
+                        guard let f = await Finder.first(preferring: wanted, target: target), wanted == nil || f.name == wanted else { print("JUMELAGE-ERREUR rien trouvé"); return }
                         print("TROUVE \(f.name)")
-                        var p = Pairer(endpoint: f.endpoint)
+                        var p = Pairer(endpoint: f.endpoint, target: target)
                         do {
                             try await p.start(deviceName: "iPhone (test wifi)")
                             print("CODE-JUMELAGE \(p.code)")
                             if try await p.waitForAcceptance() {
                                 let host = await Finder.resolve(f.endpoint) ?? ""
                                 print("ADRESSE \(host)")
-                                app.paired(Pairing(key: p.key, host: host, port: p.port, name: p.androidName, service: f.name))
+                                app.paired(Pairing(key: p.key, host: host, port: p.port, name: p.androidName, service: f.name), target: target)
                                 await app.send()
                                 print("ENVOI \(app.error ?? "ok") \(app.lastSummary)")
                             } else { print("JUMELAGE-REFUSE") }
@@ -52,12 +54,12 @@ struct MonivieApp: App {
                     }
                     // Jumelage par code, comme le bouton « Relier », vers une adresse donnée
                     if let i = args.firstIndex(of: "-relier"), i + 1 < args.count {
-                        var p = Pairer(endpoint: LocalHTTP.endpoint(host: args[i + 1], port: 47821)!)
+                        var p = Pairer(endpoint: LocalHTTP.endpoint(host: args[i + 1], port: target.port)!, target: target)
                         do {
                             try await p.start(deviceName: "iPhone (test)")
                             print("CODE-JUMELAGE \(p.code)")
                             if try await p.waitForAcceptance() {
-                                app.paired(Pairing(key: p.key, host: args[i + 1], port: p.port, name: p.androidName, service: nil))
+                                app.paired(Pairing(key: p.key, host: args[i + 1], port: p.port, name: p.androidName, service: nil), target: target)
                                 await app.send()
                                 print("ENVOI \(app.error ?? "ok") \(app.lastSummary)")
                             } else { print("JUMELAGE-REFUSE") }
@@ -76,17 +78,19 @@ extension Color {
 
 struct HomeView: View {
     @Environment(AppModel.self) private var app
-    @State private var pairing = false
-    @State private var confirmUnpair = false
+    /// Écran de jumelage ouvert pour cette appli Android.
+    @State private var pairing: Target?
+    @State private var confirmUnpair: Target?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     hero
-                    if app.pairing == nil { pairCard } else { sendCard }
+                    ForEach(Target.allCases) { t in targetCard(t) }
+                    if app.anyPaired { sendCard }
                     whatCard
-                    if app.pairing != nil { settingsCard }
+                    if app.anyPaired { settingsCard }
                 }
                 .padding(16)
             }
@@ -94,20 +98,21 @@ struct HomeView: View {
             .navigationTitle("Moni-vie")
             // Premier envoi seulement une fois l'écran de jumelage refermé : sinon iOS ne peut pas afficher
             // la fenêtre d'autorisation de Santé (une fenêtre déjà en train de se fermer), et tout reste bloqué
-            .sheet(isPresented: $pairing, onDismiss: {
+            .sheet(item: $pairing, onDismiss: {
                 if app.pendingFirstSend { app.pendingFirstSend = false; Task { await app.send() } }
-            }) { PairSheet() }
-            .confirmationDialog("Délier ce téléphone Android ?", isPresented: $confirmUnpair, titleVisibility: .visible) {
-                Button("Délier", role: .destructive) { app.unpair() }
-            } message: { Text("L'iPhone n'enverra plus rien. Les données déjà reçues restent sur Android.") }
+            }) { t in PairSheet(target: t) }
+            .confirmationDialog("Délier \(confirmUnpair?.appName ?? "") ?", isPresented: Binding(get: { confirmUnpair != nil }, set: { if !$0 { confirmUnpair = nil } }),
+                                titleVisibility: .visible, presenting: confirmUnpair) { t in
+                Button("Délier", role: .destructive) { app.unpair(t) }
+            } message: { t in Text("L'iPhone n'enverra plus rien à \(t.appName). Les données déjà reçues restent sur Android.") }
         }
     }
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: "heart.text.square.fill").font(.system(size: 40)).foregroundStyle(.white)
-            Text("Santé vers Moni-vie").font(.title.bold()).foregroundStyle(.white)
-            Text("Vos pas, votre sommeil, votre cœur, votre poids et vos entraînements Apple Watch (avec leur tracé GPS), envoyés à votre téléphone Android par le Wi-Fi de la maison. Rien ne passe par Internet.")
+            Text("Santé vers Android").font(.title.bold()).foregroundStyle(.white)
+            Text("Votre santé (pas, sommeil, cœur, poids…) vers Moni-vie, vos entraînements Apple Watch et leur tracé GPS vers Moni-sport : chacun ne reçoit que ce qui le concerne, par le Wi-Fi de la maison. Rien ne passe par Internet.")
                 .font(.subheadline).foregroundStyle(.white.opacity(0.92))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -115,14 +120,33 @@ struct HomeView: View {
         .background(LinearGradient(colors: [.monivie, .monivieOrange], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 24))
     }
 
-    private var pairCard: some View {
+    /// Une appli Android : à relier, ou reliée (avec ce qu'elle reçoit).
+    private func targetCard(_ t: Target) -> some View {
         Card {
-            Text("Relier à Moni-vie Android").font(.headline)
-            Text("Sur le téléphone Android : Moni-vie › Réglages › iPhone et Apple Watch › « Relier un iPhone ». Puis touchez « Relier » ici : les deux écrans afficheront le même code.")
-                .font(.subheadline).foregroundStyle(.secondary)
-            Button { pairing = true } label: {
-                Label("Relier", systemImage: "link").frame(maxWidth: .infinity).padding(.vertical, 6)
-            }.buttonStyle(.borderedProminent)
+            HStack(spacing: 10) {
+                Image(systemName: t == .vie ? "heart.fill" : "figure.run")
+                    .foregroundStyle(t == .vie ? Color.monivie : Color.monivieOrange).font(.title3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.appName).font(.headline)
+                    Text(t == .vie ? "Santé : pas, sommeil, cœur, poids, mesures, séances (sans tracé GPS)"
+                                   : "Sport : entraînements, leur tracé GPS, et le poids pour les calories")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let p = app.pairings[t] {
+                Label("Relié à « \(p.name) »", systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(.green)
+                HStack {
+                    Button("Relier à nouveau") { pairing = t }.font(.subheadline)
+                    Spacer()
+                    Button("Délier", role: .destructive) { confirmUnpair = t }.font(.subheadline)
+                }
+            } else {
+                Text("Sur le téléphone Android : \(t.appName) › Réglages › iPhone et Apple Watch › « Relier un iPhone ». Puis touchez « Relier » ici : les deux écrans afficheront le même code.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Button { pairing = t } label: {
+                    Label("Relier \(t.appName)", systemImage: "link").frame(maxWidth: .infinity).padding(.vertical, 6)
+                }.buttonStyle(.borderedProminent).tint(t == .vie ? Color.monivie : Color.monivieOrange)
+            }
         }
     }
 
@@ -130,7 +154,7 @@ struct HomeView: View {
         Card {
             HStack {
                 Image(systemName: "iphone.and.arrow.forward").foregroundStyle(Color.monivie)
-                Text("Relié à « \(app.pairing?.name ?? "Android") »").font(.headline)
+                Text("Envoi").font(.headline)
             }
             if let d = app.lastSent {
                 Text("Dernier envoi \(d.formatted(.relative(presentation: .named)))" + (app.lastSummary.isEmpty ? "" : " : \(app.lastSummary)."))
@@ -163,8 +187,7 @@ struct HomeView: View {
                 ("figure.walk.motion", "Marche : vitesse, longueur de pas, asymétrie, stabilité, escaliers"),
                 ("fork.knife", "Alimentation, eau, caféine, sodium, alcool"),
                 ("sun.max.fill", "Lumière du jour, bruit, pleine conscience, humeur"),
-                ("figure.run", "Entraînements : sport, durée, distance, calories, pouls, puissance, foulée, tracé GPS"),
-                ("fork.knife", "Nutrition et hydratation"),
+                ("figure.run", "Entraînements : sport, durée, distance, calories, pouls, puissance, foulée ; le tracé GPS seulement à Moni-sport"),
             ], id: \.1) { icon, text in
                 Label(text, systemImage: icon).font(.subheadline)
             }
@@ -185,8 +208,6 @@ struct HomeView: View {
             Toggle("Suivi du cycle menstruel", isOn: $app.cycle)
             Text("Règles, ovulation, température basale. Santé vous demandera l'accès au prochain envoi.").font(.caption).foregroundStyle(.secondary)
             Divider()
-            Button("Relier à nouveau") { pairing = true }
-            Button("Délier", role: .destructive) { confirmUnpair = true }
         }
     }
 }
@@ -202,9 +223,15 @@ struct Card<Content: View>: View {
 }
 
 struct PairSheet: View {
+    let target: Target
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var finder = Finder()
+    @State private var finder: Finder
+
+    init(target: Target) {
+        self.target = target
+        _finder = State(initialValue: Finder(target: target))
+    }
     @State private var manual = ""
     @State private var pairer: Pairer?
     @State private var working = false
@@ -235,14 +262,14 @@ struct PairSheet: View {
                             }.disabled(working)
                         }
                     } header: { Text("Téléphones Android trouvés") } footer: {
-                        Text("Sur le téléphone Android : Moni-vie › Réglages › iPhone et Apple Watch › « Relier un iPhone ». Les deux sur le même Wi-Fi.")
+                        Text("Sur le téléphone Android : \(target.appName) › Réglages › iPhone et Apple Watch › « Relier un iPhone ». Les deux sur le même Wi-Fi.")
                     }
                     Section("Ou par son adresse") {
                         TextField("Adresse affichée sur Android (ex. 192.168.1.20)", text: $manual)
                             .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
                         Button("Relier") {
                             let h = manual.trimmingCharacters(in: .whitespaces)
-                            if let e = LocalHTTP.endpoint(host: h, port: 47821) { Task { await connect(endpoint: e, service: nil, typed: h) } }
+                            if let e = LocalHTTP.endpoint(host: h, port: target.port) { Task { await connect(endpoint: e, service: nil, typed: h) } }
                             else { error = "Adresse invalide." }
                         }
                             .disabled(manual.trimmingCharacters(in: .whitespaces).isEmpty || working)
@@ -250,7 +277,7 @@ struct PairSheet: View {
                 }
                 if let error { Section { Text(error).font(.footnote).foregroundStyle(.red) } }
             }
-            .navigationTitle("Relier")
+            .navigationTitle("Relier \(target.appName)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
             .onAppear { finder.start() }
@@ -261,7 +288,7 @@ struct PairSheet: View {
     private func connect(endpoint: NWEndpoint, service: String?, typed: String? = nil) async {
         working = true; error = nil
         defer { working = false }
-        var p = Pairer(endpoint: endpoint)
+        var p = Pairer(endpoint: endpoint, target: target)
         do {
             try await p.start(deviceName: UIDevice.current.name)
             pairer = p
@@ -269,7 +296,7 @@ struct PairSheet: View {
                 // Adresse gardée pour aller plus vite ensuite (sinon : recherche par le nom sur le Wi-Fi)
                 let resolved = await Finder.resolve(endpoint)
                 let host = resolved ?? typed ?? ""
-                app.paired(Pairing(key: p.key, host: host, port: p.port, name: p.androidName, service: service))
+                app.paired(Pairing(key: p.key, host: host, port: p.port, name: p.androidName, service: service), target: target)
                 app.pendingFirstSend = true
                 dismiss()
             } else {

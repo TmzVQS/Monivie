@@ -217,6 +217,26 @@ final class Health {
         return (b.finish(), b.count, workouts)
     }
 
+    /// Pour Moni-sport : seulement les entraînements, et le poids (pour estimer les calories). Rien d'autre de Santé.
+    func buildSport(since: Date, progress: @escaping (String) -> Void) async throws -> (xml: Data, records: Int, workouts: [HKWorkout]) {
+        var b = ExportBuilder()
+        progress("Poids…")
+        if let (id, unit, u) = Self.points.first(where: { $0.0 == .bodyMass }) {
+            for s in try await samples(HKQuantityType(id), since: since) {
+                guard let q = s as? HKQuantitySample else { continue }
+                b.record(type: "HKQuantityTypeIdentifier" + Self.name(id), unit: u, value: String(q.quantity.doubleValue(for: unit)),
+                         start: q.startDate, end: q.endDate, source: q.sourceRevision.source.name)
+            }
+        }
+        progress("Entraînements…")
+        let workouts = try await samples(HKObjectType.workoutType(), since: since).compactMap { $0 as? HKWorkout }
+        for w in workouts {
+            b.workout(activityType: "HKWorkoutActivityType" + Self.activityName(w.workoutActivityType), start: w.startDate, end: w.endDate,
+                      source: w.sourceRevision.source.name, stats: Self.stats(w), metadata: Self.metadata(w))
+        }
+        return (b.finish(), b.count, workouts)
+    }
+
     static func stats(_ w: HKWorkout) -> [ExportBuilder.Stat] {
         var out: [ExportBuilder.Stat] = []
         let kcal = HKUnit.kilocalorie()
