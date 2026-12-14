@@ -16,7 +16,7 @@ import app.monivie.MainActivity
 import app.monivie.R
 
 /**
- * « Toujours prêt » (facultatif) : Moni-vie peut recevoir les envois de l'iPhone même fermé.
+ * « Toujours prêt » (facultatif) : Moni-vie (ou Moni-sport) peut recevoir les envois de l'iPhone même fermé.
  * Une notification discrète le signale ; le serveur ne fait qu'attendre (pas de réveil, pas de GPS).
  */
 class IphoneService : Service() {
@@ -30,7 +30,8 @@ class IphoneService : Service() {
         val n: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_record)
             .setContentTitle("Prêt à recevoir de l'iPhone")
-            .setContentText("Sur le Wi-Fi de la maison, l'iPhone peut envoyer ses données de Santé.")
+            .setContentText(if (app.monivie.Edition.sport) "Sur le Wi-Fi de la maison, l'iPhone peut envoyer ses séances et tracés GPS."
+                else "Sur le Wi-Fi de la maison, l'iPhone peut envoyer ses données de Santé.")
             .setOngoing(true).setSilent(true).setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
