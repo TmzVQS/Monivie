@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import app.monivie.data.WorkoutExtra
 import app.monivie.data.Fmt
 import app.monivie.data.Energy
 import app.monivie.data.Sources
@@ -148,6 +149,22 @@ fun ActivityScreen(trackId: String) {
             }
             val cads = pts.mapNotNull { it.cad?.takeIf { c -> c > 0 } }
             val pows = pts.mapNotNull { it.power }
+            // Mesures de la montre (puissance, foulée…), sauf celles déjà calculées depuis la trace
+            val extras = WorkoutExtra.entries.mapNotNull { x -> w.extras[x.key]?.let { x to it } }.filter { (x, _) ->
+                !(pows.isNotEmpty() && (x == WorkoutExtra.POWER || x == WorkoutExtra.MAX_POWER)) && !(cads.isNotEmpty() && x == WorkoutExtra.CADENCE)
+            }
+            if (extras.isNotEmpty()) item {
+                MvCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
+                    Text("Mesures de la montre", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(bottom = 10.dp))
+                    extras.chunked(2).forEachIndexed { i, row ->
+                        if (i > 0) Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth()) {
+                            row.forEach { (x, v) -> BigStat(Fmt.num(v, x.decimals), x.unit, x.label, Modifier.weight(1f), align = Alignment.Start) }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
             if (cads.isNotEmpty() || pows.isNotEmpty()) item {
                 MvCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
                     Text("Capteurs", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(bottom = 10.dp))

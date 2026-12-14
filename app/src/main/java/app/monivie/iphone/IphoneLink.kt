@@ -330,7 +330,10 @@ object IphoneLink {
             val bytes = files[path.trimStart('/')] ?: return@mapNotNull null
             val pts = runCatching { GeoFiles.parse(bytes, path).flatMap { it.points } }.getOrNull()?.takeIf { it.size >= 2 } ?: return@mapNotNull null
             app.db.putTrack(id, pts); n++
-            w.copy(trackId = id, ascentM = Geo.climb(pts).first, distanceM = w.distanceM ?: Geo.length(pts))
+            // Dénivelé du baromètre de la montre s'il est connu, sinon celui de la trace ; mesures de la montre gardées
+            val sent = parsed.workouts.firstOrNull { it.id == id }
+            w.copy(trackId = id, ascentM = sent?.ascentM ?: Geo.climb(pts).first, distanceM = w.distanceM ?: Geo.length(pts),
+                extras = w.extras + (sent?.extras ?: emptyMap()))
         }
         app.db.putWorkouts(updated)
         app.repo.changed()

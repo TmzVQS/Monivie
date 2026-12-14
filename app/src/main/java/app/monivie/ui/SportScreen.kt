@@ -83,6 +83,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.monivie.data.WorkoutExtra
 import app.monivie.data.Category
 import app.monivie.data.Fmt
 import app.monivie.data.Period
@@ -384,6 +385,11 @@ private fun WorkoutSheet(r: WorkoutRow, onDismiss: () -> Unit) {
             w.avgHr?.let { h -> tiles += { mod -> MetricTile("FC moyenne", Fmt.num(h, 0) + " bpm", mod, note = w.maxHr?.let { "max. " + Fmt.num(it, 0) }) } }
             tiles += { mod -> MetricTile("Calories actives", Fmt.num(r.energy.activeKcal, 0) + " kcal", mod) }
             tiles += { mod -> MetricTile("Calories totales", Fmt.num(r.energy.totalKcal, 0) + " kcal", mod, note = "avec le repos") }
+            w.ascentM?.takeIf { it > 0 }?.let { a -> tiles += { mod -> MetricTile("Dénivelé +", Fmt.num(a, 0) + " m", mod) } }
+            // Mesures de la montre ou des capteurs : puissance, cadence, foulée…
+            for (x in WorkoutExtra.entries) w.extras[x.key]?.let { v ->
+                tiles += { mod -> MetricTile(x.label, Fmt.num(v, x.decimals) + " " + x.unit, mod) }
+            }
             TileGrid(tiles)
             Spacer(Modifier.height(10.dp))
             Text(r.energy.method.text, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)

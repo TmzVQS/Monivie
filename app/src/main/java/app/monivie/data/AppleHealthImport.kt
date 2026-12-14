@@ -70,7 +70,7 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
             db.putDaily(result.daily)
             db.putWorkouts(attachRoutes(uri, result).map { w ->
                 val p = previous[w.id]
-                if (w.trackId == null && p != null) w.copy(trackId = p.trackId, ascentM = p.ascentM, distanceM = w.distanceM ?: p.distanceM) else w
+                if (w.trackId == null && p != null) w.copy(trackId = p.trackId, ascentM = w.ascentM ?: p.ascentM, distanceM = w.distanceM ?: p.distanceM) else w
             })
             onImported()
             result.heightCm?.let { if (!prefs.heightManual && prefs.heightCm <= 0) prefs.heightCm = it }
@@ -105,7 +105,8 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
         return p.workouts.map { w ->
             val pts = tracks[w.id] ?: return@map w
             db.putTrack(w.id, pts)
-            w.copy(trackId = w.id, ascentM = app.monivie.geo.Geo.climb(pts).first,
+            // Dénivelé du baromètre de la montre s'il est connu, sinon celui de la trace GPS
+            w.copy(trackId = w.id, ascentM = w.ascentM ?: app.monivie.geo.Geo.climb(pts).first,
                 distanceM = w.distanceM ?: app.monivie.geo.Geo.length(pts))
         }
     }
@@ -148,6 +149,12 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
             "HKQuantityTypeIdentifierBodyTemperature" to Metric.BODY_TEMP,
             "HKQuantityTypeIdentifierBloodGlucose" to Metric.GLUCOSE,
             "HKQuantityTypeIdentifierVO2Max" to Metric.VO2MAX,
+            "HKQuantityTypeIdentifierHeartRateRecoveryOneMinute" to Metric.HR_RECOVERY,
+            "HKQuantityTypeIdentifierAtrialFibrillationBurden" to Metric.AFIB_BURDEN,
+            "HKQuantityTypeIdentifierAppleWalkingSteadiness" to Metric.WALK_STEADINESS,
+            "HKQuantityTypeIdentifierSixMinuteWalkTestDistance" to Metric.SIX_MIN_WALK,
+            "HKQuantityTypeIdentifierWaistCircumference" to Metric.WAIST,
+            "HKQuantityTypeIdentifierBasalBodyTemperature" to Metric.BASAL_TEMP,
         )
 
         /** Mesures fréquentes : moyenne du jour seulement. */
@@ -157,6 +164,18 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
             "HKQuantityTypeIdentifierOxygenSaturation" to Metric.SPO2,
             "HKQuantityTypeIdentifierRespiratoryRate" to Metric.RESP_RATE,
             "HKQuantityTypeIdentifierAppleSleepingWristTemperature" to Metric.SKIN_TEMP,
+            "HKQuantityTypeIdentifierWalkingHeartRateAverage" to Metric.HR_WALKING,
+            "HKQuantityTypeIdentifierWalkingSpeed" to Metric.WALK_SPEED,
+            "HKQuantityTypeIdentifierWalkingStepLength" to Metric.STEP_LENGTH,
+            "HKQuantityTypeIdentifierWalkingAsymmetryPercentage" to Metric.WALK_ASYMMETRY,
+            "HKQuantityTypeIdentifierWalkingDoubleSupportPercentage" to Metric.DOUBLE_SUPPORT,
+            "HKQuantityTypeIdentifierStairAscentSpeed" to Metric.STAIR_UP,
+            "HKQuantityTypeIdentifierStairDescentSpeed" to Metric.STAIR_DOWN,
+            "HKQuantityTypeIdentifierEnvironmentalAudioExposure" to Metric.ENV_NOISE,
+            "HKQuantityTypeIdentifierHeadphoneAudioExposure" to Metric.HEADPHONE_NOISE,
+            "HKQuantityTypeIdentifierAppleSleepingBreathingDisturbances" to Metric.SLEEP_BREATHING,
+            // Humeur notée dans Santé (iOS 18) : -1…1, rangée de -100 à +100
+            STATE_OF_MIND to Metric.MOOD,
         )
 
         /** Cumuls : somme du jour par appareil, puis l'appareil le plus complet (iPhone et montre se recoupent). */
@@ -173,7 +192,58 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
             "HKQuantityTypeIdentifierDietaryFatTotal" to Metric.FAT,
             "HKQuantityTypeIdentifierDietaryFiber" to Metric.FIBER,
             "HKQuantityTypeIdentifierDietaryWater" to Metric.HYDRATION,
+            "HKQuantityTypeIdentifierDietaryFatSaturated" to Metric.SATURATED_FAT,
+            "HKQuantityTypeIdentifierDietarySodium" to Metric.SODIUM,
+            "HKQuantityTypeIdentifierDietaryCaffeine" to Metric.CAFFEINE,
+            "HKQuantityTypeIdentifierNumberOfAlcoholicBeverages" to Metric.ALCOHOL,
+            "HKQuantityTypeIdentifierAppleStandTime" to Metric.STAND_MIN,
+            "HKQuantityTypeIdentifierTimeInDaylight" to Metric.DAYLIGHT,
         )
+
+        /** Événements comptés chaque jour (une ligne = un événement). */
+        private val EVENTS = mapOf(
+            "HKCategoryTypeIdentifierHighHeartRateEvent" to Metric.ALERT_HIGH_HR,
+            "HKCategoryTypeIdentifierLowHeartRateEvent" to Metric.ALERT_LOW_HR,
+            "HKCategoryTypeIdentifierIrregularHeartRhythmEvent" to Metric.ALERT_IRREGULAR,
+            "HKCategoryTypeIdentifierIntermenstrualBleeding" to Metric.SPOTTING,
+        )
+        private const val STAND_HOUR = "HKCategoryTypeIdentifierAppleStandHour"
+        private const val MINDFUL = "HKCategoryTypeIdentifierMindfulSession"
+        private const val MENSTRUAL_FLOW = "HKCategoryTypeIdentifierMenstrualFlow"
+        private const val OVULATION = "HKCategoryTypeIdentifierOvulationTestResult"
+        /** ECG (envoyés par Moni-vie pour iPhone) : value = sinusRhythm, atrialFibrillation ou inconclusive. */
+        private const val ECG = "HKDataTypeIdentifierElectrocardiogram"
+        private const val STATE_OF_MIND = "HKDataTypeIdentifierStateOfMind"
+
+        /** Statistiques de séance → mesure en plus (moyenne, ou maximum pour les vitesses). */
+        private val WORKOUT_AVG = mapOf(
+            "HKQuantityTypeIdentifierRunningPower" to WorkoutExtra.POWER,
+            "HKQuantityTypeIdentifierCyclingPower" to WorkoutExtra.POWER,
+            "HKQuantityTypeIdentifierCyclingCadence" to WorkoutExtra.CADENCE,
+            "HKQuantityTypeIdentifierRunningStrideLength" to WorkoutExtra.STRIDE,
+            "HKQuantityTypeIdentifierRunningVerticalOscillation" to WorkoutExtra.VERTICAL_OSCILLATION,
+            "HKQuantityTypeIdentifierRunningGroundContactTime" to WorkoutExtra.GROUND_CONTACT,
+            "HKQuantityTypeIdentifierWorkoutEffortScore" to WorkoutExtra.EFFORT,
+        )
+        private val WORKOUT_MAX_SPEED = setOf("HKQuantityTypeIdentifierRunningSpeed", "HKQuantityTypeIdentifierCyclingSpeed")
+
+        /** « 4523 cm », « 45.2 m », « 148 ft » → mètres. */
+        fun meters(s: String?): Double? {
+            val parts = s?.trim()?.split(Regex("\\s+")) ?: return null
+            val v = parts.firstOrNull()?.toDoubleOrNull() ?: return null
+            return when (parts.getOrNull(1)) { "cm" -> v / 100; "km" -> v * 1000; "ft" -> v * 0.3048; "m", null -> v; else -> null }
+        }
+
+        /** Flux des règles : 1 léger, 2 moyen, 3 abondant ; « non précisé » compte comme léger ; aucun → null. */
+        fun flow(value: String?): Double? = when {
+            value == null -> null
+            value.endsWith("None") -> null
+            value.endsWith("Light") -> 1.0
+            value.endsWith("Medium") -> 2.0
+            value.endsWith("Heavy") -> 3.0
+            value.endsWith("Unspecified") -> 1.0
+            else -> null
+        }
         private const val BASAL = "HKQuantityTypeIdentifierBasalEnergyBurned"
         private const val HEART_RATE = "HKQuantityTypeIdentifierHeartRate"
         private const val HEIGHT = "HKQuantityTypeIdentifierHeight"
@@ -183,7 +253,9 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
         fun convert(metric: Metric?, unit: String, v: Double): Double? = when (unit) {
             "kg", "count", "count/min", "ms", "mmHg", "degC", "min", "kcal", "Cal", "g", "mL/min·kg", "ml/(kg*min)", "mL/(kg·min)" -> v
             "lb" -> v * 0.45359237
-            "%" -> if (metric == Metric.SPO2 || metric == Metric.FAT_RATIO) v * 100 else v
+            // Santé range les pourcentages de 0 à 1
+            "%" -> if (metric?.unit == "%") v * 100 else v
+            "km/hr", "km/h", "m/s", "dBASPL", "dB", "mg", "W", "ms" -> v
             "degF" -> (v - 32) / 1.8
             "km" -> v * 1000
             "m" -> v
@@ -214,6 +286,8 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
             // (mesure, jour, appareil) → somme
             val cumul = HashMap<Triple<Metric, LocalDate, String>, Double>()
             val basal = HashMap<Pair<LocalDate, String>, Double>()
+            // Règles : flux le plus fort du jour
+            val flows = HashMap<LocalDate, Double>()
             // Sommeil : (jour du réveil, appareil) → minutes par phase
             val sleep = HashMap<Pair<LocalDate, String>, DoubleArray>() // profond, paradoxal, léger, indéterminé, éveil, au lit
             val workoutList = mutableListOf<Workout>()
@@ -253,6 +327,19 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
                                 "HKCategoryValueSleepAnalysisInBed" -> a[5] += min
                             }
                             continue
+                        }
+                        fun event(m: Metric, n: Double = 1.0) { val k = Triple(m, day, source); cumul[k] = (cumul[k] ?: 0.0) + n }
+                        when (type) {
+                            in EVENTS -> { event(EVENTS.getValue(type)); continue }
+                            STAND_HOUR -> { if (raw?.endsWith("Stood") == true) event(Metric.STAND_HOURS); continue }
+                            OVULATION -> { if (raw?.endsWith("Positive") == true || raw?.endsWith("LuteinizingHormoneSurge") == true) event(Metric.OVULATION_POSITIVE); continue }
+                            MENSTRUAL_FLOW -> { flow(raw)?.let { f -> flows[day] = maxOf(flows[day] ?: 0.0, f) }; continue }
+                            MINDFUL -> {
+                                val end = time(parser.getAttributeValue(null, "endDate")) ?: continue
+                                event(Metric.MINDFUL_MIN, java.time.Duration.between(start, end).seconds / 60.0); continue
+                            }
+                            ECG -> { event(Metric.ECG_COUNT); if (raw == "atrialFibrillation") event(Metric.ECG_AFIB); continue }
+                            STATE_OF_MIND -> { raw?.toDoubleOrNull()?.let { dense.getOrPut(Metric.MOOD to day) { Acc() }.add(it * 100) }; continue }
                         }
                         val v = raw?.toDoubleOrNull() ?: continue
                         when {
@@ -309,6 +396,12 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
                         val w = cur ?: continue
                         parser.getAttributeValue(null, "path")?.takeIf { it.endsWith(".gpx") }?.let { routes[w.id] = it.trimStart('/') }
                     }
+                    // <MetadataEntry key="HKElevationAscended" value="4523 cm"/> : dénivelé mesuré par le baromètre
+                    "MetadataEntry" -> {
+                        val w = cur ?: continue
+                        if (parser.getAttributeValue(null, "key") == "HKElevationAscended")
+                            meters(parser.getAttributeValue(null, "value"))?.takeIf { it > 0 }?.let { cur = w.copy(ascentM = it) }
+                    }
                     "WorkoutStatistics" -> {
                         val w = cur ?: continue
                         val type = parser.getAttributeValue(null, "type") ?: continue
@@ -320,6 +413,17 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
                             "HKQuantityTypeIdentifierDistanceSwimming", "HKQuantityTypeIdentifierDistanceDownhillSnowSports" ->
                                 attr("sum")?.let { w.copy(distanceM = distanceM(it, unit)) } ?: w
                             "HKQuantityTypeIdentifierHeartRate" -> w.copy(avgHr = attr("average") ?: w.avgHr, maxHr = attr("maximum") ?: w.maxHr)
+                            in WORKOUT_AVG -> {
+                                val x = WORKOUT_AVG.getValue(type)
+                                var e = w.extras
+                                attr("average")?.let { e = e + (x.key to it) }
+                                if (x == WorkoutExtra.POWER) attr("maximum")?.let { e = e + (WorkoutExtra.MAX_POWER.key to it) }
+                                w.copy(extras = e)
+                            }
+                            in WORKOUT_MAX_SPEED -> attr("maximum")?.let { v ->
+                                val kmh = when (unit) { "m/s" -> v * 3.6; "mi/hr" -> v * 1.609344; else -> v }
+                                w.copy(extras = w.extras + (WorkoutExtra.MAX_SPEED.key to kmh))
+                            } ?: w
                             else -> w
                         }
                     }
@@ -332,6 +436,7 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
             daily += Db.dailyFromSamples(samples, zone)
             dense.forEach { (k, a) -> put(k.first, k.second, a.sum / a.n) }
             heart.forEach { (d, a) -> put(Metric.HR_AVG, d, a.sum / a.n); put(Metric.HR_MIN, d, a.min); put(Metric.HR_MAX, d, a.max) }
+            flows.forEach { (d, f) -> put(Metric.MENSTRUATION, d, f) }
             // Cumuls : l'appareil qui a la plus grande valeur du jour
             val bestCumul = cumul.entries.groupBy { it.key.first to it.key.second }.mapValues { (_, l) -> l.maxBy { it.value } }
             bestCumul.forEach { (k, e) -> if (e.value > 0) put(k.first, k.second, e.value) }

@@ -41,6 +41,9 @@ data class MvColors(
         Category.VITALS -> if (isDark) Color(0xFFF4B04F) else Color(0xFFB86E00)
         Category.ACTIVITY -> if (isDark) Color(0xFF5DD07A) else Color(0xFF248A3D)
         Category.NUTRITION -> if (isDark) Color(0xFF5AA8F5) else Color(0xFF1F6FC0)
+        Category.MOBILITY -> if (isDark) Color(0xFF7FC7F0) else Color(0xFF0F7BA8)
+        Category.WELLBEING -> if (isDark) Color(0xFFE8A0E0) else Color(0xFFA2449A)
+        Category.CYCLE -> if (isDark) Color(0xFFFF8FB1) else Color(0xFFC2185B)
     }
 }
 

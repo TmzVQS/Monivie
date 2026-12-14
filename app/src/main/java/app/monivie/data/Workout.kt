@@ -61,6 +61,8 @@ data class Workout(
     val ascentM: Double? = null,
     /** Identifiant de la trace GPS (table track_points), si la séance en a une. */
     val trackId: String? = null,
+    /** Mesures en plus, selon l'appareil : puissance, cadence, foulée… (clés de [WorkoutExtra]). */
+    val extras: Map<String, Double> = emptyMap(),
 ) {
     val minutes: Double get() = Duration.between(start, end).seconds / 60.0
     /** Vitesse moyenne (km/h), si la distance est connue. */
@@ -152,5 +154,30 @@ object WorkoutMerge {
             )
         }
         return kept.sortedByDescending { it.start }
+    }
+}
+
+/** Mesures en plus d'une séance (montre, capteurs, compteur de vélo), avec leur libellé et leur unité. */
+enum class WorkoutExtra(val key: String, val label: String, val unit: String, val decimals: Int = 0) {
+    POWER("power", "Puissance moyenne", "W"),
+    MAX_POWER("max_power", "Puissance max", "W"),
+    CADENCE("cadence", "Cadence moyenne", "/min"),
+    MAX_SPEED("max_speed", "Vitesse max", "km/h", 1),
+    STRIDE("stride", "Longueur de foulée", "m", 2),
+    VERTICAL_OSCILLATION("vosc", "Oscillation verticale", "cm", 1),
+    GROUND_CONTACT("gct", "Temps de contact au sol", "ms"),
+    EFFORT("effort", "Effort ressenti", "/10", 1),
+    ;
+
+    companion object {
+        fun of(key: String) = entries.firstOrNull { it.key == key }
+
+        /** Stockage en base : « clé=valeur;clé=valeur » (valeurs finies seulement). */
+        fun encode(m: Map<String, Double>): String? =
+            m.filterValues { it.isFinite() }.takeIf { it.isNotEmpty() }?.entries?.joinToString(";") { "${it.key}=${it.value}" }
+
+        fun decode(s: String?): Map<String, Double> =
+            s?.split(";")?.mapNotNull { p -> p.split("=", limit = 2).takeIf { it.size == 2 }?.let { (k, v) -> v.toDoubleOrNull()?.let { k to it } } }?.toMap()
+                ?: emptyMap()
     }
 }

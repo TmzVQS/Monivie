@@ -59,6 +59,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.WaterDrop
 import app.monivie.data.Bucket
 import app.monivie.data.Category
 import app.monivie.data.Fmt
@@ -75,6 +78,9 @@ fun Category.icon(): ImageVector = when (this) {
     Category.VITALS -> Icons.Default.Air
     Category.ACTIVITY -> Icons.AutoMirrored.Filled.DirectionsWalk
     Category.NUTRITION -> Icons.Default.Restaurant
+    Category.MOBILITY -> Icons.Default.Accessibility
+    Category.WELLBEING -> Icons.Default.SelfImprovement
+    Category.CYCLE -> Icons.Default.WaterDrop
 }
 
 @Composable

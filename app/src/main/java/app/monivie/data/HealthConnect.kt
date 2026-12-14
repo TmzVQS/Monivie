@@ -15,6 +15,16 @@ import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
+import androidx.health.connect.client.records.PowerRecord
+import androidx.health.connect.client.records.SpeedRecord
+import androidx.health.connect.client.records.CyclingPedalingCadenceRecord
+import androidx.health.connect.client.records.StepsCadenceRecord
+import androidx.health.connect.client.records.BasalBodyTemperatureRecord
+import androidx.health.connect.client.records.MenstruationFlowRecord
+import androidx.health.connect.client.records.MenstruationPeriodRecord
+import androidx.health.connect.client.records.IntermenstrualBleedingRecord
+import androidx.health.connect.client.records.OvulationTestRecord
 import androidx.health.connect.client.records.BasalMetabolicRateRecord
 import androidx.health.connect.client.records.BloodGlucoseRecord
 import androidx.health.connect.client.records.BloodPressureRecord
@@ -55,7 +65,9 @@ import kotlin.reflect.KClass
  * Lecture de Health Connect (intégré à Android 14+, donc présent sur GrapheneOS sans Google).
  * Moni-vie ne fait que lire : rien n'est jamais écrit ni supprimé dans Health Connect.
  */
-class HealthConnect(private val context: Context) {
+class HealthConnect(private val context: Context,
+                    /** Demander aussi le cycle menstruel ? (pas si le profil est celui d'un homme) */
+                    private val askCycle: () -> Boolean = { true }) {
 
     enum class Status { AVAILABLE, UPDATE_REQUIRED, UNAVAILABLE }
 
@@ -97,7 +109,21 @@ class HealthConnect(private val context: Context) {
         ExerciseSessionRecord::class to "Séances de sport",
         HydrationRecord::class to "Hydratation",
         NutritionRecord::class to "Nutrition (repas, calories)",
+        ElevationGainedRecord::class to "Dénivelé",
+        PowerRecord::class to "Puissance (séances)",
+        SpeedRecord::class to "Vitesse (séances)",
+        CyclingPedalingCadenceRecord::class to "Cadence de pédalage",
+        StepsCadenceRecord::class to "Cadence de course",
+        BasalBodyTemperatureRecord::class to "Température basale",
+        MenstruationFlowRecord::class to "Règles",
+        MenstruationPeriodRecord::class to "Périodes de règles",
+        IntermenstrualBleedingRecord::class to "Saignements hors règles",
+        OvulationTestRecord::class to "Tests d'ovulation",
     )
+
+    /** Types du cycle menstruel, demandés seulement si [askCycle]. */
+    private val cycleTypes: Set<KClass<out Record>> = setOf(BasalBodyTemperatureRecord::class, MenstruationFlowRecord::class,
+        MenstruationPeriodRecord::class, IntermenstrualBleedingRecord::class, OvulationTestRecord::class)
 
     private fun permissionOf(type: KClass<out Record>) = HealthPermission.getReadPermission(type)
 
@@ -182,6 +208,7 @@ class HealthConnect(private val context: Context) {
         val out = mutableSetOf<String>()
         types.forEach { (type, _) ->
             if (type == SkinTemperatureRecord::class && !featureAvailable(c, HealthConnectFeatures.FEATURE_SKIN_TEMPERATURE)) return@forEach
+            if (type in cycleTypes && !askCycle()) return@forEach
             out += permissionOf(type)
         }
         if (featureAvailable(c, HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY)) {
@@ -270,6 +297,28 @@ class HealthConnect(private val context: Context) {
         each(RespiratoryRateRecord::class) { samples += Sample(Metric.RESP_RATE, ms(it.time), it.rate, src(it)) }
         each(Vo2MaxRecord::class) { samples += Sample(Metric.VO2MAX, ms(it.time), it.vo2MillilitersPerMinuteKilogram, src(it)) }
         each(BloodGlucoseRecord::class) { samples += Sample(Metric.GLUCOSE, ms(it.time), it.level.inMillimolesPerLiter, src(it)) }
+        each(BasalBodyTemperatureRecord::class) { samples += Sample(Metric.BASAL_TEMP, ms(it.time), it.temperature.inCelsius, src(it)) }
+        each(IntermenstrualBleedingRecord::class) { samples += Sample(Metric.SPOTTING, ms(it.time), 1.0, src(it)) }
+        each(OvulationTestRecord::class) {
+            if (it.result == OvulationTestRecord.RESULT_POSITIVE || it.result == OvulationTestRecord.RESULT_HIGH)
+                samples += Sample(Metric.OVULATION_POSITIVE, ms(it.time), 1.0, src(it))
+        }
+        // Règles : flux le plus fort de chaque jour ; jours d'une période sans flux noté = léger
+        val flows = mutableMapOf<Pair<LocalDate, String>, Double>()
+        each(MenstruationFlowRecord::class) {
+            val f = when (it.flow) { MenstruationFlowRecord.FLOW_HEAVY -> 3.0; MenstruationFlowRecord.FLOW_MEDIUM -> 2.0; else -> 1.0 }
+            val k = it.time.atZone(zone).toLocalDate() to src(it)
+            flows[k] = maxOf(flows[k] ?: 0.0, f)
+        }
+        each(MenstruationPeriodRecord::class) { r ->
+            var d = r.startTime.atZone(zone).toLocalDate()
+            val last = r.endTime.minusMillis(1).atZone(zone).toLocalDate()
+            while (!d.isAfter(last) && !d.isAfter(to)) {
+                if (!d.isBefore(from)) { val k = d to src(r); if (k !in flows) flows[k] = 1.0 }
+                d = d.plusDays(1)
+            }
+        }
+        flows.forEach { (k, f) -> daily += Db.Daily(Metric.MENSTRUATION, k.first, k.second, f) }
         each(SkinTemperatureRecord::class) { r ->
             if (r.deltas.isNotEmpty()) {
                 samples += Sample(Metric.SKIN_TEMP_DELTA, ms(r.startTime), r.deltas.map { it.delta.inCelsius }.average(), src(r))
@@ -315,6 +364,10 @@ class HealthConnect(private val context: Context) {
             Agg(NutritionRecord::class, NutritionRecord.SUGAR_TOTAL, Metric.SUGAR) { (it as androidx.health.connect.client.units.Mass).inGrams },
             Agg(NutritionRecord::class, NutritionRecord.TOTAL_FAT_TOTAL, Metric.FAT) { (it as androidx.health.connect.client.units.Mass).inGrams },
             Agg(NutritionRecord::class, NutritionRecord.DIETARY_FIBER_TOTAL, Metric.FIBER) { (it as androidx.health.connect.client.units.Mass).inGrams },
+            Agg(NutritionRecord::class, NutritionRecord.SATURATED_FAT_TOTAL, Metric.SATURATED_FAT) { (it as androidx.health.connect.client.units.Mass).inGrams },
+            Agg(NutritionRecord::class, NutritionRecord.SODIUM_TOTAL, Metric.SODIUM) { (it as androidx.health.connect.client.units.Mass).inMilligrams },
+            Agg(NutritionRecord::class, NutritionRecord.CAFFEINE_TOTAL, Metric.CAFFEINE) { (it as androidx.health.connect.client.units.Mass).inMilligrams },
+            Agg(ElevationGainedRecord::class, ElevationGainedRecord.ELEVATION_GAINED_TOTAL, Metric.ELEVATION) { (it as androidx.health.connect.client.units.Length).inMeters },
         ).filter { permissionOf(it.type) in granted }
         if (aggs.isEmpty()) return
         val found = mutableMapOf<Metric, Int>()
@@ -408,11 +461,23 @@ class HealthConnect(private val context: Context) {
             val dist = inSession(DistanceRecord::class, true).sumOf { it.distance.inMeters }.takeIf { it > 0 }
             val kcal = inSession(ActiveCaloriesBurnedRecord::class, true).sumOf { it.energy.inKilocalories }.takeIf { it > 0 }
             val bpm = inSession(HeartRateRecord::class, false).flatMap { r -> r.samples.filter { it.time >= s.startTime && it.time <= s.endTime } }.map { it.beatsPerMinute.toDouble() }
+            fun inside(t: Instant) = t >= s.startTime && t <= s.endTime
+            // Mesures en plus, de la même appli (compteur de vélo, montre…)
+            val extras = mutableMapOf<String, Double>()
+            inSession(PowerRecord::class, true).flatMap { r -> r.samples.filter { inside(it.time) } }.map { it.power.inWatts }.takeIf { it.isNotEmpty() }?.let {
+                extras[WorkoutExtra.POWER.key] = it.average(); extras[WorkoutExtra.MAX_POWER.key] = it.max()
+            }
+            inSession(SpeedRecord::class, true).flatMap { r -> r.samples.filter { inside(it.time) } }.maxOfOrNull { it.speed.inKilometersPerHour }
+                ?.takeIf { it > 0 }?.let { extras[WorkoutExtra.MAX_SPEED.key] = it }
+            (inSession(CyclingPedalingCadenceRecord::class, true).flatMap { r -> r.samples.filter { inside(it.time) } }.map { it.revolutionsPerMinute }
+                .ifEmpty { inSession(StepsCadenceRecord::class, true).flatMap { r -> r.samples.filter { inside(it.time) } }.map { it.rate } })
+                .filter { it > 0 }.takeIf { it.isNotEmpty() }?.let { extras[WorkoutExtra.CADENCE.key] = it.average() }
+            val ascent = inSession(ElevationGainedRecord::class, true).sumOf { it.elevation.inMeters }.takeIf { it > 0 }
             Workout(
                 id = "hc:" + s.metadata.id, source = Sources.HEALTH_CONNECT + ":" + s.metadata.dataOrigin.packageName,
                 sport = sportOf(s.exerciseType), start = s.startTime, end = s.endTime,
                 distanceM = dist, activeKcal = kcal, avgHr = bpm.takeIf { it.isNotEmpty() }?.average(), maxHr = bpm.maxOrNull(),
-                title = s.title?.takeIf { it.isNotBlank() },
+                title = s.title?.takeIf { it.isNotBlank() }, ascentM = ascent, extras = extras,
             )
         }
     }

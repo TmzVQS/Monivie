@@ -7,7 +7,10 @@ enum class Category(val label: String) {
     BODY("Composition corporelle"),
     VITALS("Respiration et température"),
     ACTIVITY("Activité"),
+    MOBILITY("Mobilité"),
     NUTRITION("Nutrition et glycémie"),
+    WELLBEING("Bien-être et environnement"),
+    CYCLE("Cycle menstruel"),
 }
 
 /**
@@ -61,6 +64,8 @@ enum class Metric(
         info = "Intensité des perturbations respiratoires mesurées par Withings pendant la nuit."),
     SNORING("snoring", "Ronflements", "Ronflements", "min", Category.SLEEP, better = -1),
     CORE_TEMP("core_temp", "Température corporelle (nuit)", "Temp. nuit", "°C", Category.SLEEP, decimals = 2),
+    SLEEP_BREATHING("sleep_breathing", "Perturbations respiratoires (Apple Watch)", "Perturb. resp.", "/h", Category.SLEEP, decimals = 1, better = -1,
+        info = "Nombre moyen de perturbations de la respiration par heure de sommeil, mesuré par l'Apple Watch. Une hausse durable peut évoquer une apnée du sommeil : seul un médecin peut poser ce diagnostic."),
 
     // --- Cœur et circulation ---
     HR_RESTING("hr_resting", "Fréquence cardiaque au repos", "FC repos", "bpm", Category.HEART, better = -1, manual = true,
@@ -85,6 +90,21 @@ enum class Metric(
     VASCULAR_AGE("vascular_age", "Âge vasculaire", "Âge vasc.", "ans", Category.HEART, better = -1),
     VO2MAX("vo2max", "VO₂ max", "VO₂ max", "ml/kg/min", Category.HEART, decimals = 1, better = 1,
         info = "Capacité cardio-respiratoire maximale estimée."),
+    HR_WALKING("hr_walking", "Fréquence cardiaque moyenne à la marche", "FC marche", "bpm", Category.HEART, better = -1,
+        info = "Pouls moyen pendant la marche. Comme la FC au repos, une baisse durable traduit en général une meilleure forme."),
+    HR_RECOVERY("hr_recovery", "Récupération cardiaque (1 min)", "Récupération", "bpm", Category.HEART, better = 1,
+        info = "Baisse du pouls dans la minute qui suit l'effort. Plus elle est grande, mieux le cœur récupère ; moins de 12 bpm est considéré comme faible."),
+    AFIB_BURDEN("afib_burden", "Charge de fibrillation atriale", "Charge FA", "%", Category.HEART, decimals = 1, better = -1,
+        info = "Part du temps passé en fibrillation atriale (historique de FA de l'Apple Watch, pour les personnes diagnostiquées). À suivre avec votre cardiologue."),
+    ECG_COUNT("ecg_count", "Électrocardiogrammes", "ECG", "", Category.HEART, Kind.TOTAL,
+        info = "Nombre d'ECG enregistrés (Apple Watch, Withings…)."),
+    ECG_AFIB("ecg_afib", "ECG avec signes de fibrillation atriale", "ECG FA", "", Category.HEART, Kind.TOTAL, better = -1,
+        info = "ECG classés « fibrillation atriale » par l'appareil. Un tel résultat doit être montré à un médecin."),
+    ALERT_HIGH_HR("alert_high_hr", "Alertes de pouls élevé", "Alertes FC haute", "", Category.HEART, Kind.TOTAL, better = -1,
+        info = "Pouls resté au-dessus du seuil choisi alors que vous sembliez inactif."),
+    ALERT_LOW_HR("alert_low_hr", "Alertes de pouls bas", "Alertes FC basse", "", Category.HEART, Kind.TOTAL, better = -1),
+    ALERT_IRREGULAR("alert_irregular", "Alertes de rythme irrégulier", "Rythme irrégulier", "", Category.HEART, Kind.TOTAL, better = -1,
+        info = "Rythme cardiaque irrégulier évoquant une fibrillation atriale, détecté à plusieurs reprises. À signaler à un médecin."),
 
     // --- Composition corporelle ---
     WEIGHT("weight", "Poids", "Poids", "kg", Category.BODY, decimals = 1, manual = true),
@@ -100,6 +120,10 @@ enum class Metric(
         info = "Indice de la graisse autour des organes. Un indice élevé est associé à un risque cardio-métabolique plus grand."),
     BMR("bmr", "Métabolisme de base", "Métabolisme", "kcal", Category.BODY),
     METABOLIC_AGE("metabolic_age", "Âge métabolique", "Âge métab.", "ans", Category.BODY, better = -1),
+    WAIST("waist", "Tour de taille", "Taille (tour)", "cm", Category.BODY, decimals = 1, better = -1, manual = true,
+        info = "Un tour de taille élevé (plus de 94 cm chez l'homme, 80 cm chez la femme) est associé à un risque cardio-métabolique plus grand."),
+    EXTRACELLULAR_WATER("ecw", "Eau extracellulaire", "Eau extra.", "kg", Category.BODY, decimals = 1),
+    INTRACELLULAR_WATER("icw", "Eau intracellulaire", "Eau intra.", "kg", Category.BODY, decimals = 1),
 
     // --- Respiration et température ---
     RESP_RATE("resp_rate", "Fréquence respiratoire", "Respiration", "/min", Category.VITALS, decimals = 1),
@@ -118,6 +142,25 @@ enum class Metric(
     ACTIVE_MIN("active_min", "Temps actif", "Temps actif", "min", Category.ACTIVITY, Kind.TOTAL, better = 1,
         info = "Activité modérée à intense. L'OMS recommande au moins 150 min par semaine."),
     EXERCISE_MIN("exercise_min", "Séances de sport", "Sport", "min", Category.ACTIVITY, Kind.TOTAL, better = 1),
+    ELEVATION("elevation", "Dénivelé positif", "Dénivelé", "m", Category.ACTIVITY, Kind.TOTAL, better = 1),
+    STAND_MIN("stand_min", "Temps debout", "Debout", "min", Category.ACTIVITY, Kind.TOTAL, better = 1),
+    STAND_HOURS("stand_hours", "Heures avec un moment debout", "Heures debout", "", Category.ACTIVITY, Kind.TOTAL, better = 1,
+        info = "Heures de la journée où vous vous êtes levé et avez bougé au moins une minute (objectif Apple : 12)."),
+
+    // --- Mobilité (marche, mesurée par l'iPhone ou la montre) ---
+    WALK_SPEED("walk_speed", "Vitesse de marche", "Vitesse marche", "km/h", Category.MOBILITY, decimals = 1, better = 1,
+        info = "Vitesse habituelle de marche sur terrain plat. C'est un bon indicateur de la forme générale."),
+    STEP_LENGTH("step_length", "Longueur du pas", "Pas (longueur)", "cm", Category.MOBILITY, better = 1),
+    WALK_ASYMMETRY("walk_asymmetry", "Asymétrie de la marche", "Asymétrie", "%", Category.MOBILITY, decimals = 1, better = -1,
+        info = "Écart entre les pas gauche et droit. Une hausse peut traduire une douleur ou une blessure."),
+    DOUBLE_SUPPORT("double_support", "Temps en double appui", "Double appui", "%", Category.MOBILITY, decimals = 1, better = -1,
+        info = "Part du temps de marche passée avec les deux pieds au sol. Une valeur élevée traduit une marche plus prudente."),
+    WALK_STEADINESS("walk_steadiness", "Stabilité de la marche", "Stabilité", "%", Category.MOBILITY, better = 1,
+        info = "Estimation d'Apple du risque de chute dans les 12 mois : au-dessus de 50 %, la stabilité est jugée correcte."),
+    STAIR_UP("stair_up", "Vitesse à la montée des escaliers", "Escaliers ↑", "m/s", Category.MOBILITY, decimals = 2, better = 1),
+    STAIR_DOWN("stair_down", "Vitesse à la descente des escaliers", "Escaliers ↓", "m/s", Category.MOBILITY, decimals = 2, better = 1),
+    SIX_MIN_WALK("six_min_walk", "Distance de marche en 6 minutes", "Marche 6 min", "m", Category.MOBILITY, better = 1,
+        info = "Distance estimée en 6 minutes de marche, test utilisé par les médecins pour la capacité à l'effort."),
 
     // --- Nutrition et glycémie ---
     GLUCOSE("glucose", "Glycémie", "Glycémie", "mmol/L", Category.NUTRITION, decimals = 1, manual = true,
@@ -131,6 +174,32 @@ enum class Metric(
     FAT("fat", "Lipides", "Lipides", "g", Category.NUTRITION, Kind.TOTAL),
     FIBER("fiber", "Fibres", "Fibres", "g", Category.NUTRITION, Kind.TOTAL, better = 1,
         info = "Recommandation : au moins 25 à 30 g par jour."),
+    SATURATED_FAT("saturated_fat", "Acides gras saturés", "Graisses sat.", "g", Category.NUTRITION, Kind.TOTAL, better = -1),
+    SODIUM("sodium", "Sodium", "Sodium", "mg", Category.NUTRITION, Kind.TOTAL, better = -1,
+        info = "Recommandation : moins de 2 000 mg de sodium par jour (5 g de sel)."),
+    CAFFEINE("caffeine", "Caféine", "Caféine", "mg", Category.NUTRITION, Kind.TOTAL,
+        info = "Jusqu'à 400 mg par jour chez l'adulte (environ 4 tasses de café)."),
+    ALCOHOL("alcohol", "Boissons alcoolisées", "Alcool", "verres", Category.NUTRITION, Kind.TOTAL, better = -1,
+        info = "Repères en France : pas plus de 2 verres par jour, et pas tous les jours."),
+
+    // --- Bien-être et environnement ---
+    MINDFUL_MIN("mindful_min", "Pleine conscience", "Méditation", "min", Category.WELLBEING, Kind.TOTAL, better = 1),
+    MOOD("mood", "Humeur", "Humeur", "", Category.WELLBEING, better = 1,
+        info = "Humeur notée dans Santé, de −100 (très désagréable) à +100 (très agréable)."),
+    DAYLIGHT("daylight", "Temps à la lumière du jour", "Lumière du jour", "min", Category.WELLBEING, Kind.TOTAL, better = 1,
+        info = "Mesuré par l'Apple Watch. Passer du temps dehors à la lumière du jour aide le sommeil et l'humeur."),
+    ENV_NOISE("env_noise", "Bruit ambiant", "Bruit", "dB", Category.WELLBEING, better = -1,
+        info = "Niveau sonore moyen autour de vous. Une exposition prolongée au-dessus de 80 dB peut abîmer l'audition."),
+    HEADPHONE_NOISE("headphone_noise", "Volume au casque", "Casque", "dB", Category.WELLBEING, better = -1,
+        info = "Niveau sonore moyen dans les écouteurs. Au-dessus de 80 dB plusieurs heures par semaine, l'audition peut en souffrir."),
+
+    // --- Cycle menstruel ---
+    MENSTRUATION("menstruation", "Règles", "Règles", "", Category.CYCLE,
+        info = "Flux noté : 1 léger, 2 moyen, 3 abondant. Un jour sans valeur est un jour sans règles notées."),
+    SPOTTING("spotting", "Saignements hors règles", "Saignements", "", Category.CYCLE, Kind.TOTAL),
+    OVULATION_POSITIVE("ovulation_positive", "Test d'ovulation positif", "Ovulation", "", Category.CYCLE, Kind.TOTAL),
+    BASAL_TEMP("basal_temp", "Température basale", "Temp. basale", "°C", Category.CYCLE, decimals = 2,
+        info = "Température au réveil. Elle monte d'environ 0,2 à 0,5 °C après l'ovulation."),
     ;
 
     /** Valeur stockée → valeur affichée (minutes → heures, mètres → km). */

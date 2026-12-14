@@ -273,6 +273,8 @@ class Withings(
             91 to Metric.PWV,
             123 to Metric.VO2MAX,
             155 to Metric.VASCULAR_AGE,
+            168 to Metric.EXTRACELLULAR_WATER,
+            169 to Metric.INTRACELLULAR_WATER,
             170 to Metric.VISCERAL_FAT,
             226 to Metric.BMR,
             227 to Metric.METABOLIC_AGE,

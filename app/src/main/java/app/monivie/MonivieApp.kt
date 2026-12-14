@@ -33,7 +33,7 @@ class MonivieApp : Application() {
         super.onCreate()
         prefs = Prefs(this)
         db = Db(this)
-        hc = HealthConnect(this)
+        hc = HealthConnect(this) { prefs.sex != "H" }
         withings = Withings(prefs, db, Http.client)
         repo = Repo(prefs, db, hc, withings, scope)
         report = Report(this, repo, prefs)

@@ -31,6 +31,8 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
             db.execSQL("ALTER TABLE track_points ADD COLUMN cad REAL")
             db.execSQL("ALTER TABLE track_points ADD COLUMN pow REAL")
         }
+        // Avant la version 2, la table des séances vient d'être créée avec toutes ses colonnes
+        if (oldVersion in 2..4) db.execSQL("ALTER TABLE workouts ADD COLUMN extra TEXT")
     }
 
     // ------------------------------------------------------------------ Sauvegarde
@@ -97,7 +99,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     }
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
 
         /** Moyenne par jour de mesures ponctuelles (une valeur par mesure, jour et source). */
         fun dailyFromSamples(samples: Collection<Sample>, zone: ZoneId = ZoneId.systemDefault()): List<Daily> =
@@ -140,7 +142,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS workouts (id TEXT PRIMARY KEY, source TEXT NOT NULL, sport TEXT NOT NULL, " +
                     "start INTEGER NOT NULL, end_time INTEGER NOT NULL, distance REAL, kcal REAL, avg_hr REAL, max_hr REAL, title TEXT, " +
-                    "ascent REAL, track TEXT)"
+                    "ascent REAL, track TEXT, extra TEXT)"
             )
             db.execSQL("CREATE INDEX IF NOT EXISTS workouts_start ON workouts (start)")
         }
@@ -155,7 +157,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
                 put("id", w.id); put("source", w.source); put("sport", w.sport.key)
                 put("start", w.start.toEpochMilli()); put("end_time", w.end.toEpochMilli())
                 put("distance", w.distanceM); put("kcal", w.activeKcal); put("avg_hr", w.avgHr); put("max_hr", w.maxHr); put("title", w.title)
-                put("ascent", w.ascentM); put("track", w.trackId)
+                put("ascent", w.ascentM); put("track", w.trackId); put("extra", WorkoutExtra.encode(w.extras))
             }, SQLiteDatabase.CONFLICT_REPLACE)
         }
     }
@@ -164,7 +166,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     fun workouts(fromMs: Long, toMs: Long): List<Workout> {
         val out = mutableListOf<Workout>()
         readableDatabase.rawQuery(
-            "SELECT id, source, sport, start, end_time, distance, kcal, avg_hr, max_hr, title, ascent, track FROM workouts WHERE start >= ? AND start < ? ORDER BY start DESC",
+            "SELECT id, source, sport, start, end_time, distance, kcal, avg_hr, max_hr, title, ascent, track, extra FROM workouts WHERE start >= ? AND start < ? ORDER BY start DESC",
             arrayOf(fromMs.toString(), toMs.toString())
         ).use { c ->
             fun d(i: Int) = if (c.isNull(i)) null else c.getDouble(i)
@@ -172,6 +174,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
                 c.getString(0), c.getString(1), Sport.of(c.getString(2)), Instant.ofEpochMilli(c.getLong(3)), Instant.ofEpochMilli(c.getLong(4)),
                 d(5), d(6), d(7), d(8), if (c.isNull(9)) null else c.getString(9),
                 ascentM = d(10), trackId = if (c.isNull(11)) null else c.getString(11),
+                extras = WorkoutExtra.decode(if (c.isNull(12)) null else c.getString(12)),
             )
         }
         return out
