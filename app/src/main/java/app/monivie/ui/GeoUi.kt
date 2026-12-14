@@ -206,28 +206,3 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** Durée et calories prévues, avec d'où elles viennent. */
-@Composable
-fun EffortSummary(e: app.monivie.geo.Estimate.Effort, kind: RouteKind, modifier: Modifier = Modifier) {
-    val c = Palette.colors
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth()) {
-            BigStat(Fmt.duration(e.seconds / 60), null, if (kind in setOf(RouteKind.HIKING, RouteKind.WALKING, RouteKind.OTHER)) "Marche estimée" else "Durée estimée",
-                Modifier.weight(1f), align = Alignment.Start)
-            BigStat("≈ " + Fmt.num(e.kcal, 0), "kcal", "Calories actives", Modifier.weight(1f), align = Alignment.Start)
-        }
-        e.stages?.let { n ->
-            Text("Long itinéraire : environ $n étapes de 6 h de marche.", style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.padding(top = 8.dp))
-        }
-        val how = buildList {
-            add(if (e.factor != null) "durée adaptée à votre rythme (" + (if (e.factor >= 1) "+" else "−") + Fmt.num(kotlin.math.abs(e.factor - 1) * 100, 0) + " % par rapport à la référence, d'après vos sorties)"
-                else when (kind) {
-                    RouteKind.HIKING, RouteKind.WALKING, RouteKind.OTHER -> "durée selon la norme des panneaux de rando (4 km/h, 300 m de montée à l'heure), hors pauses"
-                    RouteKind.RUNNING -> "durée à 10 km/h, montées comprises"
-                    else -> "durée à allure moyenne, montées comprises"
-                })
-            add(if (e.weightKnown) "calories pour ${Fmt.num(e.weightKg, 1)} kg (votre dernière pesée)" else "calories pour 70 kg : ajoutez une pesée pour un calcul juste")
-        }
-        Text(how.joinToString(" ; ").replaceFirstChar { it.uppercase() } + ".", style = MaterialTheme.typography.labelSmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
-    }
-}

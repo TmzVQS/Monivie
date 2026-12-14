@@ -1,5 +1,6 @@
 package app.monivie.data
 
+import app.monivie.Edition
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -70,7 +71,7 @@ object BackupCrypto {
     fun isBackup(data: ByteArray) = data.size > MAGIC.size + 32 && data.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)
 
     fun decrypt(data: ByteArray, password: CharArray): ByteArray {
-        if (!isBackup(data)) throw BackupException("Ce fichier n'est pas une sauvegarde Moni-vie.")
+        if (!isBackup(data)) throw BackupException("Ce fichier n'est pas une sauvegarde ${Edition.name}.")
         val b = ByteBuffer.wrap(data, MAGIC.size, data.size - MAGIC.size)
         val iterations = b.int
         if (iterations !in 1_000..10_000_000) throw BackupException("Sauvegarde abîmée ou d'un format inconnu.")
@@ -101,7 +102,7 @@ object BackupArchive {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { z ->
             fun put(name: String, bytes: ByteArray) { z.putNextEntry(ZipEntry(name)); z.write(bytes); z.closeEntry() }
-            put("info.json", JSONObject().put("format", FORMAT).put("created", created).put("app", appVersion).toString().toByteArray())
+            put("info.json", JSONObject().put("format", FORMAT).put("created", created).put("app", appVersion).put("edition", BuildConfig.FLAVOR).toString().toByteArray())
             put("prefs.json", prefsJson.toByteArray())
             put("monivie.db", db)
         }
@@ -116,15 +117,18 @@ object BackupArchive {
             while (true) { val e = z.nextEntry ?: break; files[e.name] = z.readBytes() }
         }
         val info = files["info.json"]?.let { JSONObject(String(it)) } ?: throw BackupException("Sauvegarde incomplète.")
-        if (info.optInt("format") > FORMAT) throw BackupException("Sauvegarde faite par une version plus récente de Moni-vie : mettez l'appli à jour.")
+        if (info.optInt("format") > FORMAT) throw BackupException("Sauvegarde faite par une version plus récente de ${Edition.name} : mettez l'appli à jour.")
+        // Une sauvegarde de Moni-vie ne se restaure pas dans Moni-sport, ni l'inverse (anciennes : Moni-vie)
+        if (info.optString("edition", "vie") != BuildConfig.FLAVOR)
+            throw BackupException(if (BuildConfig.FLAVOR == "sport") "C'est une sauvegarde de Moni-vie : restaurez-la dans Moni-vie." else "C'est une sauvegarde de Moni-sport : restaurez-la dans Moni-sport.")
         val db = files["monivie.db"] ?: throw BackupException("Sauvegarde incomplète.")
         return Content(db, files["prefs.json"]?.let { String(it) }, info.optLong("created"), info.optString("app"))
     }
 
     /** Nom de fichier d'une sauvegarde : trié par date dans n'importe quel explorateur. */
-    fun fileName(time: LocalDateTime): String = "Moni-vie-" + time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH'h'mm")) + ".monivie"
+    fun fileName(time: LocalDateTime): String = "${Edition.name}-" + time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH'h'mm")) + ".monivie"
 
-    fun isBackupName(name: String) = name.startsWith("Moni-vie-") && name.endsWith(".monivie")
+    fun isBackupName(name: String) = name.startsWith("${Edition.name}-") && name.endsWith(".monivie")
 
     /** Sauvegardes à effacer pour n'en garder que [keep] (les plus récentes, d'après le nom). */
     fun toPrune(names: Collection<String>, keep: Int): List<String> =
@@ -169,7 +173,7 @@ class WebDav(private val client: OkHttpClient, url: String, private val user: St
     }
 
     private fun req(name: String = "") = Request.Builder().url(base + name)
-        .header("User-Agent", "Moni-vie/${BuildConfig.VERSION_NAME}")
+        .header("User-Agent", "${Edition.name}/${BuildConfig.VERSION_NAME}")
         .apply { if (user.isNotEmpty()) header("Authorization", Credentials.basic(user, pass)) }
 
     private fun call(r: Request): Pair<Int, String> = try {

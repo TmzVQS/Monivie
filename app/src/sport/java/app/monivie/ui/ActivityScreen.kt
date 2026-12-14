@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import app.monivie.geo.geoStore
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -89,7 +90,7 @@ fun ActivityScreen(trackId: String) {
         val pts = m.points
         val splits = remember(pts) { Geo.splits(pts) }
         val moving = remember(pts) { Geo.movingSeconds(pts).takeIf { it > 0 } ?: (w.minutes * 60) }
-        val bests by load(trackId, "records") { geo.bestEfforts(w, pts) }
+        val bests by load(trackId, "records") { geoStore.bestEfforts(w, pts) }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
                 Box(Modifier.fillMaxWidth().height(380.dp)) {
@@ -220,7 +221,7 @@ fun ActivityScreen(trackId: String) {
                             scope.launch { share(context, writeGpx(context, w.title ?: w.sport.label, pts, w.sport), "application/gpx+xml") }
                         }
                         ActionButton(Icons.Default.BookmarkAdd, savedRoute ?: "Garder le parcours", Modifier.weight(1f)) {
-                            scope.launch { app.geo.routeFromActivity(w)?.let { savedRoute = "Parcours gardé" } }
+                            scope.launch { app.geoStore.routeFromActivity(w)?.let { savedRoute = "Parcours gardé" } }
                         }
                     }
                     ActionButton(Icons.Default.Map, "Ouvrir dans une appli de cartes (Organic Maps…)", Modifier.fillMaxWidth()) {

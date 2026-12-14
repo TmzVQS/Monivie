@@ -1,6 +1,6 @@
 # Moni-vie
 
-**Un centre de santé et de sport pour Android, sans Google et sans compte.** Moni-vie rassemble toutes vos mesures de santé — sommeil, cœur, tension, poids, activité, nutrition — les compare dans le temps et en fait un rapport PDF à montrer à votre médecin. Il enregistre aussi vos sorties au GPS (course, rando, vélo, VTT…), montre les itinéraires et les lieux de sport autour de vous, et lit les parcours des sites de randonnée : vos traces restent chez vous. Pensé pour GrapheneOS, il fonctionne sur tout Android avec Health Connect.
+**Un centre de santé pour Android, sans Google et sans compte.** Moni-vie rassemble toutes vos mesures de santé — sommeil, cœur, tension, poids, activité, nutrition — les compare dans le temps et en fait un rapport PDF à montrer à votre médecin. Il ne demande ni le GPS ni le Bluetooth : le sport au GPS (enregistrement, cartes, parcours, classement) est dans une appli à part, **[Moni-sport](#moni-sport)**, pour que ce qui surveille votre santé ne partage jamais rien. Pensé pour GrapheneOS, il fonctionne sur tout Android avec Health Connect.
 
 [![Dernière version](https://img.shields.io/github/v/release/TmzVQS/Monivie?label=version&color=e5484d)](../../releases/latest)
 ![Android 9+](https://img.shields.io/badge/Android-9%2B-3ddc84?logo=android&logoColor=white)
@@ -19,13 +19,7 @@
 - **Plus de 60 mesures** : sommeil, fréquence cardiaque, VFC, tension, SpO₂, température, respiration, poids, masse grasse/musculaire/osseuse, hydratation, VO₂ max, pas, distance, calories, étages, exercice, apport calorique et macronutriments, glycémie…
 - **Tendances et comparaisons** : jour, semaine, mois, année ; période précédente, même période l'an dernier, 30 derniers jours, 12 derniers mois. **Sur le long terme** : tout l'historique mois par mois, comparaison avec il y a 1, 2, 3 ans et plus, avec vos débuts et la moyenne depuis le début, records haut et bas datés.
 - **Rapport pour le médecin** (PDF) : synthèse par catégorie avec évolution, tension classée selon les seuils de la Société européenne d'hypertension (mesure à domicile 135/85), tableau des mesures, sommeil et index d'apnées, courbes, vos notes. **Envoi chiffré** au soignant : le PDF part chiffré d'un côté, la clé de l'autre (lien ou QR code), ouvert dans le navigateur avec [Pli](https://tmzvqs.github.io/Pli/). Ou **envoi à [Carnet](https://github.com/TmzVQS/Carnet)** : le téléphone relié une fois (un QR code), « Envoyer à … » range le rapport et les courbes dans votre dossier sur l'ordinateur du soignant ou de la famille. **Export CSV** de toutes les données.
-- **Enregistrer une activité au GPS**, comme Strava mais sans compte : course, trail, marche, rando, vélo, VTT, roller, skate, ski, kayak… Carte en direct, gros chrono, distance, allure ou vitesse, dénivelé (baromètre du téléphone s'il en a un), pause automatique quand vous vous arrêtez, et l'enregistrement continue écran éteint. Ensuite : la carte de la sortie, le profil d'altitude, chaque kilomètre (allure, D+, pouls), vos **meilleurs efforts** (1 km, 5 km, 10 km, semi…) et vos **records**.
-- **Explorer autour de soi** : sur la carte, les **itinéraires balisés** (GR, PR, circuits VTT, véloroutes, parcours santé) et les **lieux de sport** : salles, street workout, **skateparks**, piscines, escalade, terrains, pistes d'athlétisme, parcs, points d'eau, avec adresse, horaires, revêtement, éclairage… (données OpenStreetMap). Un itinéraire se garde en un geste, avec son dénivelé.
-- **Parcours** : gardez ceux d'OpenStreetMap, de vos sorties, ou **importez ceux de Visorando, AllTrails, Komoot, Wikiloc, UtagawaVTT, Strava, Garmin…** (fichiers **GPX, KML, KMZ, TCX, FIT, GeoJSON** : « Ouvrir avec » ou « Partager » → Moni-vie). Puis **suivez-les** pendant l'enregistrement (distance restante, alerte hors parcours), exportez-les en GPX ou ouvrez-les dans Organic Maps.
-- **Me proposer un parcours** : choisissez rando, course, balade, vélo, VTT ou roller et une distance ; Moni-vie calcule trois **boucles** qui partent de là où vous êtes et y reviennent, par les chemins et petites routes (avec dénivelé et durée estimée), et montre les **itinéraires balisés** proches de cette longueur.
-- **Capteurs Bluetooth** : ceinture ou brassard **cardio**, capteur de **cadence**/vitesse vélo, capteur de **puissance**, capteur de **foulée** (norme Bluetooth : Polar, Garmin, Wahoo, Decathlon…). Pouls, cadence et puissance en direct et dans la trace ; **zones cardio** de chaque sortie.
-- **Cartes hors ligne** : gardez sur le téléphone la zone de votre choix (fond clair et sombre, jusqu'aux chemins).
-- **Sport** : vos séances (course, vélo, natation, musculation…) venues de Health Connect, de Withings ou de l'export Apple Santé, sans doublon, avec bilan par semaine, mois ou année. Les calories brûlées sont celles de l'appareil quand il les mesure ; sinon Moni-vie les calcule d'après votre fréquence cardiaque (équation de Keytel), votre vitesse (équations de l'ACSM) ou le type d'activité (tables MET), et dit toujours comment. Une séance peut être ajoutée à la main et enregistrée aussi dans Health Connect.
+- **Séances** : vos séances (course, vélo, natation, musculation…) venues de Health Connect (Moni-sport compris), de Withings ou de l'iPhone, sans doublon, avec bilan par semaine, mois ou année. Les calories brûlées sont celles de l'appareil quand il les mesure ; sinon Moni-vie les calcule d'après votre fréquence cardiaque (équation de Keytel), votre vitesse (équations de l'ACSM) ou le type d'activité (tables MET), et dit toujours comment. Une séance peut être ajoutée à la main et enregistrée aussi dans Health Connect.
 - **Saisie manuelle** : tension, poids, glycémie, température, SpO₂… avec contrôle des valeurs.
 - **Sauvegarde chiffrée** : tout Moni-vie (données, historique Health Connect, réglages, accès Withings) dans un seul fichier protégé par votre mot de passe. À envoyer vers Proton Drive ou ailleurs en un geste, ou automatique chaque jour vers un dossier et/ou un NAS (WebDAV). Restauration sur un nouveau téléphone.
 - **Thème clair et sombre.**
@@ -34,12 +28,18 @@
 <img src="docs/screenshots/9-rapport-pdf.png" width="283" alt="Rapport PDF pour le médecin" />
 <img src="docs/screenshots/8-sombre.png" width="200" alt="Thème sombre" />
 <img src="docs/screenshots/10-sport.png" width="200" alt="Séances de sport" />
-<img src="docs/screenshots/13-enregistrement.png" width="200" alt="Enregistrement GPS en direct" />
-<img src="docs/screenshots/14-activite.png" width="200" alt="Une activité : carte et chiffres" />
-<img src="docs/screenshots/15-kilometres.png" width="200" alt="Profil, kilomètres et meilleurs efforts" />
-<img src="docs/screenshots/16-explorer.png" width="200" alt="Explorer : lieux de sport et itinéraires" />
-<img src="docs/screenshots/17-parcours.png" width="200" alt="Un itinéraire OpenStreetMap avec son profil" />
 <img src="docs/screenshots/11-long-terme.png" width="200" alt="Sur le long terme" />
+
+## Moni-sport
+
+L'appli sport, à côté : **[télécharger Moni-sport](https://github.com/TmzVQS/Moni-sport/releases/latest)** (même code source, dans ce dépôt). Elle n'a accès qu'au sport : séances, fréquence cardiaque, poids et taille pour les calories. Ses séances arrivent dans Moni-vie par Health Connect. Au premier lancement, elle propose de **reprendre les sorties GPS, parcours et réglages sport** de Moni-vie (les deux applis doivent être signées par la même clé : rien d'autre ne peut les lire), puis Moni-vie propose d'effacer ses propres copies des traces.
+
+- **Enregistrer une activité au GPS**, comme Strava mais sans compte : course, trail, marche, rando, vélo, VTT, roller, skate, ski, kayak… Carte en direct, gros chrono, distance, allure ou vitesse, dénivelé (baromètre du téléphone s'il en a un), pause automatique quand vous vous arrêtez, et l'enregistrement continue écran éteint. Ensuite : la carte de la sortie, le profil d'altitude, chaque kilomètre (allure, D+, pouls), vos **meilleurs efforts** (1 km, 5 km, 10 km, semi…) et vos **records**.
+- **Explorer autour de soi** : sur la carte, les **itinéraires balisés** (GR, PR, circuits VTT, véloroutes, parcours santé) et les **lieux de sport** : salles, street workout, **skateparks**, piscines, escalade, terrains, pistes d'athlétisme, parcs, points d'eau, avec adresse, horaires, revêtement, éclairage… (données OpenStreetMap). Un itinéraire se garde en un geste, avec son dénivelé.
+- **Parcours** : gardez ceux d'OpenStreetMap, de vos sorties, ou **importez ceux de Visorando, AllTrails, Komoot, Wikiloc, UtagawaVTT, Strava, Garmin…** (fichiers **GPX, KML, KMZ, TCX, FIT, GeoJSON** : « Ouvrir avec » ou « Partager » → Moni-sport). Puis **suivez-les** pendant l'enregistrement (distance restante, alerte hors parcours), exportez-les en GPX ou ouvrez-les dans Organic Maps.
+- **Me proposer un parcours** : choisissez rando, course, balade, vélo, VTT ou roller et une distance ; Moni-sport calcule trois **boucles** qui partent de là où vous êtes et y reviennent, par les chemins et petites routes (avec dénivelé et durée estimée), et montre les **itinéraires balisés** proches de cette longueur.
+- **Capteurs Bluetooth** : ceinture ou brassard **cardio**, capteur de **cadence**/vitesse vélo, capteur de **puissance**, capteur de **foulée** (norme Bluetooth : Polar, Garmin, Wahoo, Decathlon…). Pouls, cadence et puissance en direct et dans la trace ; **zones cardio** de chaque sortie.
+- **Cartes hors ligne** : gardez sur le téléphone la zone de votre choix (fond clair et sombre, jusqu'aux chemins).
 
 ## D'où viennent les données
 
@@ -47,8 +47,8 @@
 |---|---|
 | **Health Connect** | Toutes les applis qui y écrivent (Withings, MyFitnessPal, montres…). Moni-vie gère les autorisations et les applis connectées depuis ses réglages, sans fouiller dans ceux d'Android. Lecture seule. |
 | **Withings** (en direct) | Via l'API officielle et votre propre accès développeur gratuit : balance, Sleep Analyzer, tensiomètre, montres. Score de sommeil, VFC nocturne, index d'apnées, température… que Health Connect ne transmet pas toujours. Sans abonnement. |
-| **iPhone et Apple Watch** | L'appli **Moni-vie pour iPhone** lit Santé et envoie tout à ce téléphone **par le Wi-Fi de la maison**, chiffré : pas, sommeil, cœur, poids, nutrition, et les entraînements avec leurs calories, leur pouls et leur **tracé GPS**. Jumelage sans caméra : les deux écrans affichent le même code à 6 chiffres, à confirmer (Réglages › iPhone et Apple Watch). Après le premier envoi, seuls les derniers jours repartent. Rien ne passe par Internet. |
-| **Apple Santé** | Ou import du fichier `export.zip` de l'iPhone (historique iPhone + Apple Watch, tracés GPS compris). |
+| **iPhone et Apple Watch** | L'appli **Moni-vie pour iPhone** lit Santé et l'envoie à ce téléphone **par le Wi-Fi de la maison**, chiffré : pas, sommeil, cœur, poids, nutrition, et les entraînements avec leurs calories et leur pouls. Les **tracés GPS** vont à Moni-sport, relié à part. Jumelage sans caméra : les deux écrans affichent le même code à 6 chiffres, à confirmer (Réglages › iPhone et Apple Watch). Après le premier envoi, seuls les derniers jours repartent. Rien ne passe par Internet. |
+| **Apple Santé** | Ou import du fichier `export.zip` de l'iPhone (historique iPhone + Apple Watch ; les tracés GPS s'importent dans Moni-sport). |
 | **Saisie manuelle** | Ce que vous mesurez vous-même. |
 
 Quand plusieurs sources donnent la même mesure le même jour, l'ordre de priorité se règle dans *Réglages › Sources et données*.
@@ -79,7 +79,9 @@ Health Connect et Moni-vie gardent tout sur le téléphone : s'il est perdu, l'h
 
 ## Confidentialité
 
-Les données restent sur le téléphone, dans le stockage privé de l'appli (sauvegarde Android désactivée) ; elles n'en sortent que dans une sauvegarde chiffrée, là où vous l'envoyez. Pas de compte, pas de publicité, pas de statistiques. Les seules connexions : l'API Withings si vous la reliez, votre NAS si vous en réglez un, GitHub pour vérifier les mises à jour, et pour le sport les cartes [OpenFreeMap](https://openfreemap.org), les lieux et itinéraires [OpenStreetMap](https://www.openstreetmap.org) (serveurs Overpass) et l'altitude des parcours [Open-Meteo](https://open-meteo.com), et les boucles proposées sont calculées par [BRouter](https://brouter.de) (point de départ et distance seulement) : ils ne reçoivent que la zone affichée, jamais vos traces. Le **classement public** (bientôt) sera facultatif, et chacun y choisit ce qu'il montre : son pseudo, « anonyme » ou rien du tout (invisible), son département, sa tranche d'âge, les sports partagés. Il ne reçoit que des totaux par jour (km, dénivelé, sorties) : jamais de tracé GPS. Le GPS ne sert que pendant un enregistrement.
+Les données restent sur le téléphone, dans le stockage privé de l'appli (sauvegarde Android désactivée) ; elles n'en sortent que dans une sauvegarde chiffrée, là où vous l'envoyez. Pas de compte, pas de publicité, pas de statistiques. Moni-vie ne demande ni la position ni le Bluetooth. Ses seules connexions : l'API Withings si vous la reliez, votre NAS si vous en réglez un, GitHub pour vérifier les mises à jour.
+
+Moni-sport, lui, utilise les cartes [OpenFreeMap](https://openfreemap.org), les lieux et itinéraires [OpenStreetMap](https://www.openstreetmap.org) (serveurs Overpass) et l'altitude des parcours [Open-Meteo](https://open-meteo.com), et les boucles proposées sont calculées par [BRouter](https://brouter.de) (point de départ et distance seulement) : ils ne reçoivent que la zone affichée, jamais vos traces. Son **classement public** ([Podium](https://github.com/TmzVQS/Podium), bientôt) sera facultatif, et chacun y choisit ce qu'il montre : son pseudo, « anonyme » ou rien du tout (invisible), son département, sa tranche d'âge, les sports partagés. Il ne reçoit que des totaux par jour (km, dénivelé, sorties) : jamais de tracé GPS. Le GPS ne sert que pendant un enregistrement.
 
 Cartes © [OpenMapTiles](https://openmaptiles.org) · données © contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL) · altitude Copernicus DEM via Open-Meteo.
 
@@ -87,15 +89,16 @@ Cartes © [OpenMapTiles](https://openmaptiles.org) · données © contributeurs 
 
 ## Installation
 
-Téléchargez `Moni-vie-x.y.z.apk` dans les [releases](../../releases/latest) et ouvrez-le. L'appli se met ensuite à jour elle-même depuis les releases (désactivable).
+Téléchargez `Moni-vie-x.y.z.apk` dans les [releases](../../releases/latest) et ouvrez-le ; pour le sport, `Moni-sport-x.y.z.apk` dans [celles de Moni-sport](https://github.com/TmzVQS/Moni-sport/releases/latest). Chaque appli se met ensuite à jour elle-même (désactivable).
 
 ## Compiler
 
 ```
-./gradlew :app:assembleDebug              # version de test (app.monivie.debug)
-./gradlew :app:testDebugUnitTest          # tests unitaires
-./gradlew :app:connectedDebugAndroidTest  # tests sur émulateur (Health Connect réel, faux serveur Withings, PDF)
-scripts/release.sh 1.0.1 "notes"          # version signée + release GitHub
+./gradlew :app:assembleVieDebug :app:assembleSportDebug   # versions de test (app.monivie.debug, app.monisport.debug)
+./gradlew :app:testVieDebugUnitTest :app:testSportDebugUnitTest
+./gradlew :app:connectedVieDebugAndroidTest               # tests sur émulateur (Health Connect réel, faux serveur Withings, PDF)
+scripts/release.sh 1.0.1 "notes"                          # Moni-vie signé + release GitHub
+scripts/release-sport.sh 1.0.1 "notes"                    # Moni-sport signé + release dans TmzVQS/Moni-sport
 ```
 
 ## Licence

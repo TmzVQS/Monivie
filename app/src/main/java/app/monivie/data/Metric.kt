@@ -1,5 +1,7 @@
 package app.monivie.data
 
+import app.monivie.Edition
+
 /** Grandes familles de mesures, dans l'ordre d'affichage. */
 enum class Category(val label: String) {
     SLEEP("Sommeil"),
@@ -41,7 +43,7 @@ enum class Metric(
 ) {
     // --- Sommeil (durées en minutes) ---
     SLEEP_SCORE("sleep_score", "Score de sommeil", "Score", "/100", Category.SLEEP, better = 1,
-        info = "Calculé par Withings quand l'appareil le fournit, sinon estimé par Moni-vie à partir de la durée, des phases et de l'efficacité du sommeil."),
+        info = "Calculé par Withings quand l'appareil le fournit, sinon estimé par ${Edition.name} à partir de la durée, des phases et de l'efficacité du sommeil."),
     SLEEP_TOTAL("sleep_total", "Durée de sommeil", "Sommeil", "h", Category.SLEEP, decimals = 1, better = 1,
         info = "Temps réellement endormi, sans les réveils. Recommandation adulte : 7 à 9 h."),
     SLEEP_IN_BED("sleep_in_bed", "Temps au lit", "Au lit", "h", Category.SLEEP, decimals = 1),
@@ -257,10 +259,10 @@ object Sources {
 
     fun label(source: String): String = when {
         source == MANUAL -> "Saisie manuelle"
-        source == GPS -> "Enregistrée avec Moni-vie (GPS)"
+        source == GPS -> "Enregistrée avec ${Edition.name} (GPS)"
         source == IMPORT -> "Fichier importé"
         source == WITHINGS -> "Withings"
-        source == COMPUTED -> "Calcul Moni-vie"
+        source == COMPUTED -> "Calcul ${Edition.name}"
         source == APPLE -> "Apple Santé (iPhone, Apple Watch)"
         source == ARCHIVE || source.startsWith("$ARCHIVE:") -> "Sauvegarde restaurée"
         source.startsWith(HEALTH_CONNECT) -> "Health Connect"

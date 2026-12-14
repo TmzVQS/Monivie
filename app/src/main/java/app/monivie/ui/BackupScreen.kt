@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import app.monivie.Edition
 import app.monivie.data.Freshness
 import app.monivie.data.EveningReceiver
 import android.net.Uri
@@ -89,7 +90,7 @@ fun BackupPage() {
     // ---------------------------------------------------------------- Pourquoi
     MvCard {
         Text("Vos données ne sont que sur ce téléphone", style = MaterialTheme.typography.titleMedium, color = c.text)
-        Text("Health Connect et Moni-vie gardent tout sur le téléphone, sans cloud. S'il est perdu, cassé ou réinitialisé, l'historique disparaît. " +
+        Text("Health Connect et ${Edition.name} gardent tout sur le téléphone, sans cloud. S'il est perdu, cassé ou réinitialisé, l'historique disparaît. " +
             "Une sauvegarde est un seul fichier, chiffré par votre mot de passe : personne d'autre ne peut le lire, même là où il est rangé.",
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
         Spacer(Modifier.height(6.dp))
@@ -162,7 +163,7 @@ fun BackupPage() {
         Text("3. Sauvegarde automatique", style = MaterialTheme.typography.titleMedium, color = c.text)
         Text("Comment ça marche :\n" +
             "• Un fichier par jour, chiffré avec votre mot de passe, rangé dans le dossier choisi par année, mois et semaine (2026 › 12 - Décembre › Semaine 49…), et envoyé au NAS s'il est réglé.\n" +
-            "• Toutes les 6 heures, même Moni-vie fermée, l'appli récupère les nouvelles mesures (montre, balance Withings) puis regarde si quelque chose a changé. Si oui, le fichier du jour est remplacé par une version à jour ; sinon, rien n'est écrit (pas de batterie gaspillée).\n" +
+            "• Toutes les 6 heures, même ${Edition.name} fermée, l'appli récupère les nouvelles mesures (montre, balance Withings) puis regarde si quelque chose a changé. Si oui, le fichier du jour est remplacé par une version à jour ; sinon, rien n'est écrit (pas de batterie gaspillée).\n" +
             "• Le fichier du jour est toujours créé, même sans nouvelle mesure.\n" +
             "• Chaque fichier contient tout l'historique, et chaque mesure garde sa date : une nuit enregistrée par la montre compte pour la bonne nuit, et un jour sans sauvegarde (téléphone éteint) ne fait rien perdre.\n" +
             "• Les 7 derniers fichiers sont gardés, les plus anciens effacés.",
@@ -224,7 +225,7 @@ private fun WebDavSection(enabled: Boolean, onNote: (String) -> Unit) {
         return
     }
     Text("Sur le NAS : activez WebDAV (UGREEN : Panneau de configuration › Services de fichiers › WebDAV), créez un dossier partagé, par exemple « Sauvegardes ». " +
-        "Adresse : http://<adresse IP du NAS>:<port WebDAV>/<dossier>/Moni-vie — par exemple http://192.168.1.20:5005/Sauvegardes/Moni-vie. Le dossier Moni-vie est créé tout seul.",
+        "Adresse : http://<adresse IP du NAS>:<port WebDAV>/<dossier>/${Edition.name} — par exemple http://192.168.1.20:5005/Sauvegardes/${Edition.name}. Le dossier ${Edition.name} est créé tout seul.",
         style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
     OutlinedTextField(url, { url = it }, label = { Text("Adresse du dossier") }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
@@ -263,8 +264,8 @@ private fun RestoreCard(onNote: (String) -> Unit, onRestored: () -> Unit) {
 
     MvCard {
         Text("Restaurer", style = MaterialTheme.typography.titleMedium, color = c.text)
-        Text("Sur un nouveau téléphone : installez Moni-vie, puis choisissez une sauvegarde (depuis Proton Drive, téléchargez-la d'abord dans « Téléchargements »). " +
-            "Toutes les données et réglages de Moni-vie sont remplacés par ceux de la sauvegarde. L'historique Health Connect de l'ancien téléphone apparaît comme source « Sauvegarde restaurée ».",
+        Text("Sur un nouveau téléphone : installez ${Edition.name}, puis choisissez une sauvegarde (depuis Proton Drive, téléchargez-la d'abord dans « Téléchargements »). " +
+            "Toutes les données et réglages de ${Edition.name} sont remplacés par ceux de la sauvegarde. L'historique Health Connect de l'ancien téléphone apparaît comme source « Sauvegarde restaurée ».",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = { pick.launch(arrayOf("*/*")) }, enabled = !running, modifier = Modifier.fillMaxWidth()) {
@@ -278,7 +279,7 @@ private fun RestoreCard(onNote: (String) -> Unit, onRestored: () -> Unit) {
             title = { Text("Restaurer cette sauvegarde ?") },
             text = {
                 Column {
-                    Text("Les données actuelles de Moni-vie seront remplacées.")
+                    Text("Les données actuelles de ${Edition.name} seront remplacées.")
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(pw, { pw = it }, label = { Text("Mot de passe de la sauvegarde") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
@@ -294,7 +295,7 @@ private fun RestoreCard(onNote: (String) -> Unit, onRestored: () -> Unit) {
                         r.onSuccess {
                             file = null; onRestored()
                             val day = Instant.ofEpochMilli(it.created).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMMM yyyy 'à' HH:mm", Locale.FRENCH))
-                            onNote("Sauvegarde du $day restaurée (${it.rows} valeurs). Moni-vie relit maintenant Health Connect et Withings.")
+                            onNote("Sauvegarde du $day restaurée (${it.rows} valeurs). ${Edition.name} relit maintenant Health Connect et Withings.")
                         }.onFailure { onNote((it as? BackupException)?.message ?: "Restauration impossible : ${it.message}") }
                     }
                 }) { Text("Restaurer") }

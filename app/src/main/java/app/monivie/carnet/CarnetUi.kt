@@ -1,5 +1,6 @@
 package app.monivie.carnet
 
+import app.monivie.Edition
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
@@ -40,7 +41,7 @@ import kotlinx.coroutines.withContext
 private fun v(vous: String, tu: String) = if (AppInfo.TU) tu else vous
 
 /** Les trois applis qui savent envoyer à Carnet (pour proposer de les relier d'un coup). */
-private val SIBLINGS = listOf("Nutrifood" to "app.nutrifood", "Moni-vie" to "app.monivie", "Médifiche" to "app.medifiche")
+private val SIBLINGS = listOf("Nutrifood" to "app.nutrifood", "${Edition.name}" to "app.monivie", "Médifiche" to "app.medifiche")
 
 /** Ouverte par le QR code de Carnet (« carnet://lier?… ») : relie cette appli à l'ordinateur, pour une personne. */
 class LinkActivity : ComponentActivity() {

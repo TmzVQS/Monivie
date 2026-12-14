@@ -125,6 +125,12 @@ class HealthConnect(private val context: Context,
     private val cycleTypes: Set<KClass<out Record>> = setOf(BasalBodyTemperatureRecord::class, MenstruationFlowRecord::class,
         MenstruationPeriodRecord::class, IntermenstrualBleedingRecord::class, OvulationTestRecord::class)
 
+    /** Moni-sport ne demande que ce qui sert aux séances (pouls, distance, calories…) et le poids pour les calories. */
+    private val sportTypes: Set<KClass<out Record>> = setOf(WeightRecord::class, HeightRecord::class, HeartRateRecord::class,
+        RestingHeartRateRecord::class, StepsRecord::class, DistanceRecord::class, ActiveCaloriesBurnedRecord::class,
+        TotalCaloriesBurnedRecord::class, ExerciseSessionRecord::class, ElevationGainedRecord::class, PowerRecord::class,
+        SpeedRecord::class, CyclingPedalingCadenceRecord::class, StepsCadenceRecord::class)
+
     private fun permissionOf(type: KClass<out Record>) = HealthPermission.getReadPermission(type)
 
     /** Autorisations d'écriture d'une séance (demandées seulement si l'on choisit d'écrire dans Health Connect). */
@@ -209,11 +215,14 @@ class HealthConnect(private val context: Context,
         types.forEach { (type, _) ->
             if (type == SkinTemperatureRecord::class && !featureAvailable(c, HealthConnectFeatures.FEATURE_SKIN_TEMPERATURE)) return@forEach
             if (type in cycleTypes && !askCycle()) return@forEach
+            if (app.monivie.Edition.sport && type !in sportTypes) return@forEach
             out += permissionOf(type)
         }
         if (featureAvailable(c, HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY)) {
             out += HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
         }
+        // Moni-sport écrit ses sorties dans Health Connect : Moni-vie (et les autres applis) les voient
+        if (app.monivie.Edition.sport) out += workoutWritePermissions
         // Lecture appli fermée (synchro toutes les 6 h)
         if (featureAvailable(c, HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND)) {
             out += HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND

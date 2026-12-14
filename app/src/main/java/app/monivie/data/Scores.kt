@@ -1,5 +1,6 @@
 package app.monivie.data
 
+import app.monivie.Edition
 import java.time.LocalDate
 import kotlin.math.exp
 import kotlin.math.max
@@ -42,7 +43,7 @@ object Scores {
         val effScore = if (eff != null) 20 * ((eff - 70) / 25).coerceIn(0.0, 1.0) else 20 * (total / 480.0).coerceAtMost(1.0)
         parts += if (eff != null) "Efficacité ${eff.roundToInt()} % : ${effScore.roundToInt()}/20" else "Efficacité inconnue : ${effScore.roundToInt()}/20"
         val v = (durScore + phaseScore + effScore).roundToInt().coerceIn(0, 100)
-        return Score(v, sleepWord(v.toDouble()), "Estimé par Moni-vie.", parts)
+        return Score(v, sleepWord(v.toDouble()), "Estimé par ${Edition.name}.", parts)
     }
 
     private fun sleepWord(v: Double) = when {
@@ -95,7 +96,7 @@ object Scores {
         }
         val v = (60 + 20 * (sum / weights)).roundToInt().coerceIn(1, 99)
         val word = when { v >= 67 -> "Bien récupéré"; v >= 34 -> "Récupération moyenne"; else -> "Fatigue probable" }
-        return Score(v, word, "Comparé à vos 30 derniers jours. Estimation de Moni-vie.", parts)
+        return Score(v, word, "Comparé à vos 30 derniers jours. Estimation de ${Edition.name}.", parts)
     }
 
     /** Effort : activité du jour comparée à votre moyenne des 30 derniers jours. */

@@ -29,7 +29,7 @@ class BackupLogicTest {
         val bad = enc.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
         try { BackupCrypto.decrypt(bad, "motdepasse".toCharArray()); fail() } catch (e: BackupException) { assertTrue(e.message!!.contains("incorrect")) }
         try { BackupCrypto.decrypt("PK pas une sauvegarde du tout, juste du texte".toByteArray(), "x".toCharArray()); fail() }
-        catch (e: BackupException) { assertEquals("Ce fichier n'est pas une sauvegarde Moni-vie.", e.message) }
+        catch (e: BackupException) { assertEquals("Ce fichier n'est pas une sauvegarde ${app.monivie.Edition.name}.", e.message) }
     }
 
     @Test fun archive() {
@@ -43,10 +43,10 @@ class BackupLogicTest {
     }
 
     @Test fun namesAndPruning() {
-        assertEquals("Moni-vie-2026-12-03_09h05.monivie", BackupArchive.fileName(LocalDateTime.of(2026, 12, 3, 9, 5)))
-        val names = (1..9).map { BackupArchive.fileName(LocalDateTime.of(2026, 12, it, 10, 0)) } + listOf("photo.jpg", "Moni-vie-rapport.pdf")
+        assertEquals("${app.monivie.Edition.name}-2026-12-03_09h05.monivie", BackupArchive.fileName(LocalDateTime.of(2026, 12, 3, 9, 5)))
+        val names = (1..9).map { BackupArchive.fileName(LocalDateTime.of(2026, 12, it, 10, 0)) } + listOf("photo.jpg", "${app.monivie.Edition.name}-rapport.pdf")
         val prune = BackupArchive.toPrune(names.shuffled(), 7)
-        assertEquals(listOf("Moni-vie-2026-12-02_10h00.monivie", "Moni-vie-2026-12-01_10h00.monivie"), prune)
+        assertEquals(listOf("${app.monivie.Edition.name}-2026-12-02_10h00.monivie", "${app.monivie.Edition.name}-2026-12-01_10h00.monivie"), prune)
     }
 
     @Test fun localNetwork() {
@@ -72,6 +72,6 @@ class BackupLogicTest {
 
     @org.junit.Test fun calendarFolders() {
         org.junit.Assert.assertEquals(listOf("2026", "12 - Décembre", "Semaine 49 (30 nov. - 6 déc.)"), app.monivie.data.CalendarFolder.path(java.time.LocalDate.of(2026, 12, 3)))
-        org.junit.Assert.assertEquals(java.time.LocalDate.of(2026, 12, 3), app.monivie.data.CalendarFolder.dateIn("Moni-vie-2026-12-03_08h30.monivie"))
+        org.junit.Assert.assertEquals(java.time.LocalDate.of(2026, 12, 3), app.monivie.data.CalendarFolder.dateIn("${app.monivie.Edition.name}-2026-12-03_08h30.monivie"))
     }
 }

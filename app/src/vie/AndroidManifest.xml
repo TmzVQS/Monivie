@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Moni-vie : la santé. Ni GPS ni Bluetooth (c'est Moni-sport qui enregistre les sorties). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Health Connect : lecture seule. Moni-vie n'écrit jamais dans Health Connect. -->
+    <!-- Synchro toutes les 6 h, appli fermée (Réglages › Health Connect) -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+    <uses-permission android:name="android.permission.health.READ_WEIGHT" />
+    <uses-permission android:name="android.permission.health.READ_HEIGHT" />
+    <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
+    <uses-permission android:name="android.permission.health.READ_LEAN_BODY_MASS" />
+    <uses-permission android:name="android.permission.health.READ_BONE_MASS" />
+    <uses-permission android:name="android.permission.health.READ_BODY_WATER_MASS" />
+    <uses-permission android:name="android.permission.health.READ_BASAL_METABOLIC_RATE" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
+    <uses-permission android:name="android.permission.health.READ_BLOOD_PRESSURE" />
+    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
+    <uses-permission android:name="android.permission.health.READ_BODY_TEMPERATURE" />
+    <uses-permission android:name="android.permission.health.READ_SKIN_TEMPERATURE" />
+    <uses-permission android:name="android.permission.health.READ_RESPIRATORY_RATE" />
+    <uses-permission android:name="android.permission.health.READ_VO2_MAX" />
+    <uses-permission android:name="android.permission.health.READ_BLOOD_GLUCOSE" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_FLOORS_CLIMBED" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_HYDRATION" />
+    <uses-permission android:name="android.permission.health.READ_NUTRITION" />
+    <uses-permission android:name="android.permission.health.READ_ELEVATION_GAINED" />
+    <uses-permission android:name="android.permission.health.READ_POWER" />
+    <uses-permission android:name="android.permission.health.READ_SPEED" />
+    <uses-permission android:name="android.permission.health.READ_BASAL_BODY_TEMPERATURE" />
+    <uses-permission android:name="android.permission.health.READ_MENSTRUATION" />
+    <uses-permission android:name="android.permission.health.READ_INTERMENSTRUAL_BLEEDING" />
+    <uses-permission android:name="android.permission.health.READ_OVULATION_TEST" />
+    <!-- Lire l'historique antérieur à l'autorisation (sinon : 30 jours seulement) -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
+    <!-- Écriture : seulement les séances saisies dans Moni-vie, si l'on choisit de les partager -->
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
+    <uses-permission android:name="android.permission.health.WRITE_ACTIVE_CALORIES_BURNED" />
+
+
+    <queries>
+        <!-- Carnet : proposer de relier aussi les autres applis installées -->
+        <package android:name="app.nutrifood" />
+        <package android:name="app.medifiche" />
+        <package android:name="app.nutrifood.debug" />
+        <package android:name="app.medifiche.debug" />
+        <package android:name="com.withings.wiscale2" />
+        <!-- Ouvrir Moni-sport depuis l'onglet Séances -->
+        <package android:name="app.monisport" />
+        <package android:name="app.monisport.debug" />
+    </queries>
+
+    <application>
+        <!-- Sorties GPS déjà enregistrées, reprises une fois par Moni-sport -->
+        <provider
+            android:name=".transfer.TransferProvider"
+            android:authorities="${applicationId}.transfert"
+            android:exported="true"
+            android:readPermission="${transferPermission}"
+            android:writePermission="${transferPermission}" />
+        <!-- Connexion au compte Withings (page de Withings, réponse interceptée) -->
+        <!-- Carnet : ouverte par le QR code affiché sur l'ordinateur (carnet://lier?…) -->
+        <activity
+            android:name=".carnet.LinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="carnet" android:host="lier" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".data.WithingsLoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Monivie" />
+
+    </application>
+</manifest>

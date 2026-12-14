@@ -11,9 +11,9 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
-// Version : ./gradlew assembleRelease -PmonivieVersion=1.0.1 (sinon celle de gradle.properties)
-val appVersion = (findProperty("monivieVersion") as String?) ?: "1.0.0"
-val appVersionCode = appVersion.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
+// Versions : -PmonivieVersion=1.8.0 (Moni-vie) et -PmonisportVersion=1.0.0 (Moni-sport), sinon celles de gradle.properties
+fun versionOf(prop: String) = (findProperty(prop) as String?) ?: "1.0.0"
+fun codeOf(v: String) = v.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
 
 android {
     namespace = "app.monivie"
@@ -22,20 +22,34 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.monivie"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Health Connect est intégré à Android à partir d'Android 14
         minSdk = 28
         targetSdk = 36
-        versionCode = appVersionCode
-        versionName = appVersion
         // Cartes (MapLibre, code natif) : téléphones ARM 64 et 32 bits, et x86_64 (émulateurs, Chromebook)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
-        val updateRepo = (findProperty("monivieUpdateRepo") as String?).orEmpty()
-        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
         // Classement public (serveur TmzVQS/Podium) ; vide = pas encore en service
         val podium = (findProperty("moniviePodiumUrl") as String?).orEmpty()
         buildConfigField("String", "PODIUM_URL", "\"$podium\"")
+    }
+
+    // Deux applis, un seul code : Moni-vie (santé) et Moni-sport (sorties GPS, cartes, partage)
+    flavorDimensions += "edition"
+    productFlavors {
+        create("vie") {
+            dimension = "edition"
+            applicationId = "app.monivie"
+            versionName = versionOf("monivieVersion")
+            versionCode = codeOf(versionName!!)
+            buildConfigField("String", "UPDATE_REPO", "\"${(findProperty("monivieUpdateRepo") as String?).orEmpty()}\"")
+        }
+        create("sport") {
+            dimension = "edition"
+            applicationId = "app.monisport"
+            versionName = versionOf("monisportVersion")
+            versionCode = codeOf(versionName!!)
+            buildConfigField("String", "UPDATE_REPO", "\"${(findProperty("monisportUpdateRepo") as String?).orEmpty()}\"")
+        }
     }
 
     signingConfigs {
@@ -52,8 +66,10 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            manifestPlaceholders["transferPermission"] = "app.monivie.permission.TRANSFERT.debug"
         }
         release {
+            manifestPlaceholders["transferPermission"] = "app.monivie.permission.TRANSFERT"
             // R8 : retire le code et les icônes inutilisés (APK bien plus léger)
             isMinifyEnabled = true
             isShrinkResources = true
@@ -103,5 +119,6 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.health.connect)
     implementation(libs.work.runtime)
-    implementation(libs.maplibre)
+    // Cartes : seulement dans Moni-sport
+    "sportImplementation"(libs.maplibre)
 }

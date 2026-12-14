@@ -1,5 +1,6 @@
 package app.monivie.data
 
+import app.monivie.Edition
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
@@ -73,7 +74,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
             val tables = inp.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { c ->
                 buildSet { while (c.moveToNext()) add(c.getString(0)) }
             }
-            if ("daily" !in tables) throw IllegalArgumentException("La sauvegarde ne contient pas de données Moni-vie.")
+            if ("daily" !in tables) throw IllegalArgumentException("La sauvegarde ne contient pas de données ${Edition.name}.")
             writableDatabase.transaction {
                 for (t in TABLES) delete(t, null, null)
                 for (t in TABLES) if (t in tables) inp.rawQuery("SELECT * FROM $t", null).use { c ->

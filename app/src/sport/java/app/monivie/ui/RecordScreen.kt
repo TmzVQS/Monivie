@@ -183,7 +183,7 @@ fun RecordScreen(routeId: String?) {
                     } else StartButton(ready = acc != null && acc <= 30) { Recorder.start(context, sport, routeId) }
                 }
                 Text(
-                    if (!granted) "Moni-vie utilise le GPS seulement pendant l'enregistrement. La trace reste sur votre téléphone."
+                    if (!granted) "Moni-sport utilise le GPS seulement pendant l'enregistrement. La trace reste sur votre téléphone."
                     else if (acc == null || acc > 30) "Attendez que le GPS soit précis pour une trace propre (à découvert, c'est plus rapide)."
                     else "Le GPS est prêt. L'enregistrement continue écran éteint.",
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary,

@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import app.monivie.geo.geoStore
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -281,7 +282,7 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
         if (askReset) AlertDialog(
             onDismissRequest = { askReset = false }, containerColor = c.card,
             title = { Text("Réinitialiser Explorer ?", color = c.text) },
-            text = { Text("Moni-vie oublie les lieux, itinéraires et zones déjà trouvés. Les prochaines recherches repartiront d'OpenStreetMap.", color = c.textSecondary) },
+            text = { Text("Moni-sport oublie les lieux, itinéraires et zones déjà trouvés. Les prochaines recherches repartiront d'OpenStreetMap.", color = c.textSecondary) },
             confirmButton = { TextButton(onClick = {
                 askReset = false
                 cache.clear()
@@ -363,7 +364,7 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
                     }
                     TrailCard(p.trail, pickedGeom, onClose = { picked = null; pickedGeom = emptyList() }) { geom ->
                         scope.launch {
-                            val r = app.geo.saveRoute(p.trail.name, p.trail.kind.kind, "osm:relation/${p.trail.relationId}", geom, p.trail.osmUrl, p.trail.description)
+                            val r = app.geoStore.saveRoute(p.trail.name, p.trail.kind.kind, "osm:relation/${p.trail.relationId}", geom, p.trail.osmUrl, p.trail.description)
                             nav.push(Route.RouteDetail(r.id))
                         }
                     }
@@ -489,7 +490,7 @@ private fun TrailCard(t: Trail, geom: List<GeoPoint>, onClose: () -> Unit, onSav
             } else {
                 val (up, down) = remember(geom) { Geo.climb(geom) }
                 val dist = remember(geom) { Geo.length(geom) }
-                val effort by load(geom) { geo.effort(t.kind.kind, dist, up, down) }
+                val effort by load(geom) { geoStore.effort(t.kind.kind, dist, up, down) }
                 Text("D+ ${Fmt.num(up, 0)} m · D− ${Fmt.num(down, 0)} m", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.padding(top = 10.dp))
                 effort?.let { EffortSummary(it, t.kind.kind, Modifier.padding(top = 10.dp)) }
             }

@@ -1,82 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Passage des sorties de Moni-vie à Moni-sport : seulement entre applis signées avec la même clé -->
+    <permission android:name="${transferPermission}" android:protectionLevel="signature" />
+
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Installer les mises à jour de Moni-vie téléchargées depuis GitHub -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Enregistrement des activités : GPS seulement pendant un enregistrement (service au premier plan) -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- Réception des données de l'iPhone sur le Wi-Fi, appli fermée (option « Toujours prêt ») -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Capteurs Bluetooth (ceinture cardio, cadence, puissance) : jamais pour localiser -->
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
-    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
-    <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
-
-    <!-- Health Connect : lecture seule. Moni-vie n'écrit jamais dans Health Connect. -->
-    <!-- Synchro toutes les 6 h, appli fermée (Réglages › Health Connect) -->
-    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
-    <uses-permission android:name="android.permission.health.READ_WEIGHT" />
-    <uses-permission android:name="android.permission.health.READ_HEIGHT" />
-    <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
-    <uses-permission android:name="android.permission.health.READ_LEAN_BODY_MASS" />
-    <uses-permission android:name="android.permission.health.READ_BONE_MASS" />
-    <uses-permission android:name="android.permission.health.READ_BODY_WATER_MASS" />
-    <uses-permission android:name="android.permission.health.READ_BASAL_METABOLIC_RATE" />
-    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
-    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
-    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
-    <uses-permission android:name="android.permission.health.READ_BLOOD_PRESSURE" />
-    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
-    <uses-permission android:name="android.permission.health.READ_BODY_TEMPERATURE" />
-    <uses-permission android:name="android.permission.health.READ_SKIN_TEMPERATURE" />
-    <uses-permission android:name="android.permission.health.READ_RESPIRATORY_RATE" />
-    <uses-permission android:name="android.permission.health.READ_VO2_MAX" />
-    <uses-permission android:name="android.permission.health.READ_BLOOD_GLUCOSE" />
-    <uses-permission android:name="android.permission.health.READ_SLEEP" />
-    <uses-permission android:name="android.permission.health.READ_STEPS" />
-    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
-    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
-    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
-    <uses-permission android:name="android.permission.health.READ_FLOORS_CLIMBED" />
-    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
-    <uses-permission android:name="android.permission.health.READ_HYDRATION" />
-    <uses-permission android:name="android.permission.health.READ_NUTRITION" />
-    <uses-permission android:name="android.permission.health.READ_ELEVATION_GAINED" />
-    <uses-permission android:name="android.permission.health.READ_POWER" />
-    <uses-permission android:name="android.permission.health.READ_SPEED" />
-    <uses-permission android:name="android.permission.health.READ_BASAL_BODY_TEMPERATURE" />
-    <uses-permission android:name="android.permission.health.READ_MENSTRUATION" />
-    <uses-permission android:name="android.permission.health.READ_INTERMENSTRUAL_BLEEDING" />
-    <uses-permission android:name="android.permission.health.READ_OVULATION_TEST" />
-    <!-- Lire l'historique antérieur à l'autorisation (sinon : 30 jours seulement) -->
-    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
-    <!-- Écriture : seulement les séances saisies dans Moni-vie, si l'on choisit de les partager -->
-    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
-    <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
-    <uses-permission android:name="android.permission.health.WRITE_ACTIVE_CALORIES_BURNED" />
 
     <!-- Voir quelles applis utilisent Health Connect (écran « Health Connect ») -->
     <queries>
         <package android:name="me.proton.android.drive" />
         <!-- Entrepôt : prévenu juste après chaque sauvegarde pour l'envoyer à l'ordinateur -->
         <package android:name="app.entrepot" />
-        <!-- Carnet : proposer de relier aussi les autres applis installées -->
-        <package android:name="app.nutrifood" />
-        <package android:name="app.medifiche" />
-        <package android:name="app.nutrifood.debug" />
-        <package android:name="app.medifiche.debug" />
         <intent>
             <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
         </intent>
@@ -85,7 +28,6 @@
             <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
         </intent>
         <package android:name="com.google.android.apps.healthdata" />
-        <package android:name="com.withings.wiscale2" />
     </queries>
 
     <application
@@ -111,37 +53,6 @@
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>
-            <!-- Fichiers de traces : « Ouvrir avec » et « Partager » (GPX, FIT, TCX, KML, KMZ, GeoJSON) -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="content" />
-                <data android:scheme="file" />
-                <data android:mimeType="application/gpx+xml" />
-                <data android:mimeType="application/gpx" />
-                <data android:mimeType="application/vnd.garmin.tcx+xml" />
-                <data android:mimeType="application/vnd.google-earth.kml+xml" />
-                <data android:mimeType="application/vnd.google-earth.kmz" />
-                <data android:mimeType="application/geo+json" />
-                <data android:mimeType="application/vnd.ant.fit" />
-                <data android:mimeType="application/fit" />
-                <data android:mimeType="application/octet-stream" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="application/gpx+xml" />
-                <data android:mimeType="application/gpx" />
-                <data android:mimeType="application/vnd.garmin.tcx+xml" />
-                <data android:mimeType="application/vnd.google-earth.kml+xml" />
-                <data android:mimeType="application/vnd.google-earth.kmz" />
-                <data android:mimeType="application/geo+json" />
-                <data android:mimeType="application/vnd.ant.fit" />
-                <data android:mimeType="application/octet-stream" />
-                <data android:mimeType="text/xml" />
-                <data android:mimeType="application/xml" />
-            </intent-filter>
         </activity>
 
         <service
@@ -151,12 +62,6 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Recevoir sur le réseau local les données de santé envoyées par l'appli iPhone jumelée" />
         </service>
-
-        <!-- Enregistrement GPS d'une activité, écran éteint -->
-        <service
-            android:name=".geo.RecordService"
-            android:exported="false"
-            android:foregroundServiceType="location" />
 
         <!-- Android 14+ : lien « Politique de confidentialité » dans Health Connect -->
         <activity-alias
@@ -169,27 +74,6 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity-alias>
-
-        <!-- Connexion au compte Withings (page de Withings, réponse interceptée) -->
-        <!-- Carnet : ouverte par le QR code affiché sur l'ordinateur (carnet://lier?…) -->
-        <activity
-            android:name=".carnet.LinkActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="carnet" android:host="lier" />
-            </intent-filter>
-        </activity>
-
-        <activity
-            android:name=".data.WithingsLoginActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Monivie" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -48,8 +48,9 @@ data class MvColors(
 }
 
 private val Dark = MvColors(
-    accent = Color(0xFFFF5A5F),
-    onAccent = Color(0xFF1A0607),
+    // Moni-vie : rouge ; Moni-sport : orange
+    accent = if (app.monivie.Edition.sport) Color(0xFFFF8A3D) else Color(0xFFFF5A5F),
+    onAccent = if (app.monivie.Edition.sport) Color(0xFF1F0D00) else Color(0xFF1A0607),
     background = Color(0xFF0E1114),
     card = Color(0xFF181C21),
     field = Color(0xFF232930),
@@ -62,7 +63,7 @@ private val Dark = MvColors(
 )
 
 private val Light = MvColors(
-    accent = Color(0xFFD8343A),
+    accent = if (app.monivie.Edition.sport) Color(0xFFC2500A) else Color(0xFFD8343A),
     onAccent = Color(0xFFFFFFFF),
     background = Color(0xFFF3F4F6),
     card = Color(0xFFFFFFFF),

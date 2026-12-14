@@ -18,6 +18,11 @@ class MonivieApp : Application() {
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    companion object {
+        /** Ouvert quand la base et les réglages sont prêts (un fournisseur de contenu peut être appelé avant). */
+        val ready = java.util.concurrent.CountDownLatch(1)
+    }
+
     lateinit var prefs: Prefs; private set
     lateinit var db: Db; private set
     lateinit var hc: HealthConnect; private set
@@ -27,7 +32,6 @@ class MonivieApp : Application() {
     lateinit var appleImport: app.monivie.data.AppleHealthImport; private set
     lateinit var updater: Updater; private set
     lateinit var backup: app.monivie.data.Backup; private set
-    lateinit var geo: app.monivie.geo.GeoStore; private set
 
     override fun onCreate() {
         super.onCreate()
@@ -37,12 +41,11 @@ class MonivieApp : Application() {
         withings = Withings(prefs, db, Http.client)
         repo = Repo(prefs, db, hc, withings, scope)
         report = Report(this, repo, prefs)
-        geo = app.monivie.geo.GeoStore(db, repo)
-        app.monivie.geo.Overpass.init(this)
         if (app.monivie.iphone.IphoneLink.alwaysReady(this)) runCatching { app.monivie.iphone.IphoneService.start(this) }
-        // Cartes : client HTTP de l'appli (nom, 4 requêtes à la fois au plus)
-        runCatching { app.monivie.ui.map.MapStyles.init(this); app.monivie.geo.OfflineMaps.configureHttp() }
+        // Ce qui est propre à Moni-vie ou à Moni-sport (cartes, GPS…)
+        Flavor.onCreate(this)
         appleImport = app.monivie.data.AppleHealthImport(this, db, prefs) { repo.computeDerived(); repo.changed() }
+        ready.countDown()
         updater = Updater(this)
         backup = app.monivie.data.Backup(this, prefs, db, Http.client) { repo.computeDerived(); repo.changed(); repo.syncInBackground() }
         // Sauvegarde automatique (au plus une fois par jour) après chaque synchro terminée

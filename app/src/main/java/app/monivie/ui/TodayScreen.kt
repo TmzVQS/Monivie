@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import app.monivie.Edition
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -345,10 +346,10 @@ private fun Onboarding() {
     val c = Palette.colors
     val nav = LocalNav.current
     MvCard {
-        Text("Bienvenue dans Moni-vie", style = MaterialTheme.typography.headlineSmall, color = c.text)
+        Text("Bienvenue dans ${Edition.name}", style = MaterialTheme.typography.headlineSmall, color = c.text)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Moni-vie rassemble vos données de santé : Withings (balance, montre, Sleep Analyzer, tensiomètre…) et toutes les applis qui écrivent dans Health Connect. Tout reste sur votre téléphone.",
+            "${Edition.name} rassemble vos données de santé : Withings (balance, montre, Sleep Analyzer, tensiomètre…) et toutes les applis qui écrivent dans Health Connect. Tout reste sur votre téléphone.",
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
         )
         Spacer(Modifier.height(16.dp))

@@ -1,5 +1,6 @@
 package app.monivie.data
 
+import app.monivie.Edition
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -78,7 +79,7 @@ class WithingsLoginActivity : ComponentActivity() {
                             exchanging -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 CircularProgressIndicator(color = c.accent)
                                 Text("Connexion réussie", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(top = 20.dp))
-                                Text("Moni-vie termine la connexion et récupère vos mesures. Vous pouvez fermer cette page : la suite continue toute seule.",
+                                Text("${Edition.name} termine la connexion et récupère vos mesures. Vous pouvez fermer cette page : la suite continue toute seule.",
                                     style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
                             }

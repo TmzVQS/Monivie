@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import app.monivie.Edition
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -65,8 +66,11 @@ fun IphonePage() {
                 }
                 Text("  Vos données d'iPhone et d'Apple Watch", style = MaterialTheme.typography.titleMedium, color = c.text)
             }
-            Text("L'appli Moni-vie pour iPhone lit Santé (pas, sommeil, cœur, poids, entraînements avec leur tracé GPS et leur pouls…) " +
-                "et l'envoie à ce téléphone par le Wi-Fi de la maison, chiffré. Rien ne passe par Internet ni par un serveur.",
+            Text((if (Edition.sport) "L'appli Moni-vie pour iPhone lit vos entraînements dans Santé (Apple Watch : tracé GPS, pouls, puissance…) " +
+                    "et les envoie à Moni-sport par le Wi-Fi de la maison, chiffrés. Seulement le sport : le reste de Santé va à Moni-vie, si vous l'utilisez. "
+                else "L'appli Moni-vie pour iPhone lit Santé (pas, sommeil, cœur, poids, entraînements…) " +
+                    "et l'envoie à ce téléphone par le Wi-Fi de la maison, chiffré. Les tracés GPS vont à Moni-sport, si vous l'utilisez. ") +
+                "Rien ne passe par Internet ni par un serveur.",
                 style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
         }
 
@@ -92,7 +96,7 @@ fun IphonePage() {
                     androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = c.accent, strokeWidth = 2.dp)
                     Text("  En attente de l'iPhone…", style = MaterialTheme.typography.titleMedium, color = c.text)
                 }
-                Text("Sur l'iPhone (même Wi-Fi que ce téléphone), ouvrez Moni-vie et touchez « Relier ». Il trouvera « ${android.os.Build.MODEL} ».",
+                Text("Sur l'iPhone (même Wi-Fi que ce téléphone), ouvrez l'appli Moni-vie et touchez « ${if (Edition.sport) "Relier Moni-sport" else "Relier"} ». Il trouvera « ${android.os.Build.MODEL} ».",
                     style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
                 IphoneLink.localIp(context)?.let { ip ->
                     Text("Si l'iPhone ne le trouve pas, entrez cette adresse : $ip", style = MaterialTheme.typography.bodySmall,
@@ -115,7 +119,7 @@ fun IphonePage() {
                 val dot = when { st.receiving -> Color(0xFF0090FF); st.listening -> Color(0xFF30A46C); else -> c.textSecondary }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
-                    Text("  " + when { st.receiving -> "Réception en cours…"; st.listening -> "Prêt à recevoir"; else -> "En attente (ouvrez Moni-vie)" },
+                    Text("  " + when { st.receiving -> "Réception en cours…"; st.listening -> "Prêt à recevoir"; else -> "En attente (ouvrez ${Edition.name})" },
                         style = MaterialTheme.typography.bodyLarge, color = c.text)
                 }
                 Text(if (name.isNotEmpty()) "Relié à « $name »." else "Relié.",
@@ -129,7 +133,7 @@ fun IphonePage() {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
                         Text("Toujours prêt", style = MaterialTheme.typography.bodyLarge, color = c.text)
-                        Text("Recevoir même quand Moni-vie est fermé (une notification discrète reste affichée). Sinon, ouvrez Moni-vie avant d'envoyer depuis l'iPhone.",
+                        Text("Recevoir même quand ${Edition.name} est fermé (une notification discrète reste affichée). Sinon, ouvrez ${Edition.name} avant d'envoyer depuis l'iPhone.",
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     }
                     Switch(always, { always = it; IphoneLink.setAlwaysReady(context, it) }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))

@@ -34,11 +34,11 @@ fi
 # Portable macOS / Linux (sed -i diffère entre BSD et GNU)
 sed -E "s/^monivieVersion=.*/monivieVersion=$VERSION/" gradle.properties > gradle.properties.tmp && mv gradle.properties.tmp gradle.properties
 
-./gradlew --quiet clean :app:assembleRelease
+./gradlew --quiet clean :app:assembleVieRelease
 
 mkdir -p release
-rm -f release/*.apk
-cp app/build/outputs/apk/release/app-release.apk "release/Moni-vie-$VERSION.apk"
+rm -f release/Moni-vie-*.apk
+cp app/build/outputs/apk/vie/release/app-vie-release.apk "release/Moni-vie-$VERSION.apk"
 
 if ! git diff --quiet gradle.properties; then
   git add gradle.properties

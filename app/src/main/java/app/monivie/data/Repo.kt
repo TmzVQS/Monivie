@@ -44,8 +44,12 @@ class Repo(
 
     /** Synchronise ; si une synchro tourne déjà, elle sera refaite juste après (rien n'est perdu). */
     suspend fun syncNow(background: Boolean = false): Unit = withContext(Dispatchers.IO) {
-        if (mutex.isLocked) { again = true; return@withContext }
+        // Synchro déjà en cours : elle repassera une fois pour nous (again), et l'on attend qu'elle ait fini
+        // pour rendre des données à jour. Si elle s'est terminée sans repasser, on la fait nous-mêmes.
+        val waiting = mutex.isLocked
+        if (waiting) again = true
         mutex.withLock {
+            if (waiting && !again) return@withLock
             do {
                 again = false
                 syncOnce(background)
@@ -73,15 +77,21 @@ class Repo(
                     var from = prefs.hcSyncedUntil?.minusDays(3) ?: today.minusYears(HC_HISTORY_YEARS)
                     ch?.earliest?.let { if (it < from) from = maxOf(it, today.minusYears(HC_HISTORY_YEARS)) }
                     val r = hc.read(from, today, zone)
-                    db.deleteRange(Sources.HEALTH_CONNECT, from, today, null, zone)
+                    // Lecture incomplète (quota d'appels de Health Connect dépassé, type refusé…) : on ne
+                    // supprime rien, sinon les données de ce type disparaîtraient ; on garde ce qui est arrivé
+                    // et la prochaine synchro reprend du même point.
+                    val complete = r.errors.isEmpty()
+                    if (complete) db.deleteRange(Sources.HEALTH_CONNECT, from, today, null, zone)
                     db.putSamples(r.samples)
                     db.putDaily(r.daily)
-                    db.deleteWorkouts(Sources.HEALTH_CONNECT, from.atStartOfDay(zone).toInstant().toEpochMilli(), today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+                    if (complete) db.deleteWorkouts(Sources.HEALTH_CONNECT, from.atStartOfDay(zone).toInstant().toEpochMilli(), today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
                     db.putWorkouts(r.workouts)
                     r.heightCm?.let { if (!prefs.heightManual && prefs.heightCm <= 0) prefs.heightCm = it }
                     errors += r.errors
-                    prefs.hcSyncedUntil = today
-                    prefs.hcChangesToken = newToken
+                    if (complete) {
+                        prefs.hcSyncedUntil = today
+                        prefs.hcChangesToken = newToken
+                    }
                 } catch (t: Throwable) {
                     Log.w(TAG, "Health Connect", t)
                     errors += "Health Connect : ${t.message ?: t.javaClass.simpleName}"

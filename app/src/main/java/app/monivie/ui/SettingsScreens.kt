@@ -1,5 +1,7 @@
 package app.monivie.ui
 
+import app.monivie.Edition
+import app.monivie.Flavor
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Backup
@@ -115,6 +117,7 @@ fun SettingsScreen(padding: PaddingValues) {
     val nav = LocalNav.current
     val app = LocalApp.current
     val hcSummary by load { if (hc.status() == HealthConnect.Status.AVAILABLE) hc.permissionSummary() else null }
+    val sport = Edition.sport
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
         modifier = Modifier.fillMaxSize(),
@@ -127,22 +130,27 @@ fun SettingsScreen(padding: PaddingValues) {
                 SettingRow("Health Connect",
                     when { hcSummary == null -> "Non disponible sur ce téléphone"; granted == 0 -> "Pas encore autorisé"; else -> "$granted types de données autorisés" },
                     Icons.Default.Favorite, c.accent) { nav.push(Route.Sub(Page.HEALTH_CONNECT)) }
+                if (!sport) {
+                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
+                    SettingRow("Withings", if (app.prefs.withingsConnected) "Compte connecté" else "Non connecté",
+                        Icons.Default.Scale, c.category(Category.BODY)) { nav.push(Route.Sub(Page.WITHINGS)) }
+                }
                 HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
-                SettingRow("Withings", if (app.prefs.withingsConnected) "Compte connecté" else "Non connecté",
-                    Icons.Default.Scale, c.category(Category.BODY)) { nav.push(Route.Sub(Page.WITHINGS)) }
-                HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
-                SettingRow("iPhone et Apple Watch", if (IphoneLink.paired(androidx.compose.ui.platform.LocalContext.current)) "Relié par le Wi-Fi" else "Recevoir Santé par le Wi-Fi",
+                SettingRow("iPhone et Apple Watch", if (IphoneLink.paired(androidx.compose.ui.platform.LocalContext.current)) "Relié par le Wi-Fi"
+                    else if (sport) "Recevoir les entraînements par le Wi-Fi" else "Recevoir Santé par le Wi-Fi",
                     Icons.Default.PhoneIphone, c.textSecondary) { nav.push(Route.Sub(Page.IPHONE)) }
-                HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
-                SettingRow("Sources et données", "Priorités, synchronisation, effacement", Icons.Default.Storage, c.category(Category.NUTRITION)) {
-                    nav.push(Route.Sub(Page.DATA))
+                if (!sport) {
+                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
+                    SettingRow("Sources et données", "Priorités, synchronisation, effacement", Icons.Default.Storage, c.category(Category.NUTRITION)) {
+                        nav.push(Route.Sub(Page.DATA))
+                    }
                 }
             }
         }
         item { SectionTitle("Vous") }
         item {
             SettingGroup {
-                SettingRow("Profil", "Nom, naissance, taille : pour l'IMC et le rapport", Icons.Default.Person, c.category(Category.SLEEP)) { nav.push(Route.Sub(Page.PROFILE)) }
+                SettingRow("Profil", if (sport) "Naissance, sexe, taille : pour les calories et les zones cardio" else "Nom, naissance, taille : pour l'IMC et le rapport", Icons.Default.Person, c.category(Category.SLEEP)) { nav.push(Route.Sub(Page.PROFILE)) }
                 HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                 val bk by app.backup.state.collectAsState()
                 SettingRow("Sauvegarde",
@@ -160,17 +168,20 @@ fun SettingsScreen(padding: PaddingValues) {
                 SettingRow("Apparence", listOf("Comme le système", "Clair", "Sombre")[app.prefs.theme.value], Icons.Default.Palette, c.category(Category.VITALS)) {
                     nav.push(Route.Sub(Page.APPEARANCE))
                 }
-                HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
-                SettingRow("Écran Aujourd'hui", "Blocs affichés, ordre, mesures", Icons.Default.Dashboard, c.category(Category.HEART)) {
-                    nav.push(Route.Sub(Page.TODAY_LAYOUT))
-                }
-                HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
-                SettingRow("Cartes hors ligne", "Zones gardées sur le téléphone", Icons.Default.Map, c.category(Category.BODY)) {
-                    nav.push(Route.Sub(Page.OFFLINE))
-                }
-                HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
-                SettingRow("Capteurs Bluetooth", "Cardio, cadence, puissance, foulée", Icons.Default.Bluetooth, c.category(Category.HEART)) {
-                    nav.push(Route.Sub(Page.SENSORS))
+                if (sport) {
+                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
+                    SettingRow("Cartes hors ligne", "Zones gardées sur le téléphone", Icons.Default.Map, c.category(Category.BODY)) {
+                        nav.push(Route.Sub(Page.OFFLINE))
+                    }
+                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
+                    SettingRow("Capteurs Bluetooth", "Cardio, cadence, puissance, foulée", Icons.Default.Bluetooth, c.category(Category.HEART)) {
+                        nav.push(Route.Sub(Page.SENSORS))
+                    }
+                } else {
+                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
+                    SettingRow("Écran Aujourd'hui", "Blocs affichés, ordre, mesures", Icons.Default.Dashboard, c.category(Category.HEART)) {
+                        nav.push(Route.Sub(Page.TODAY_LAYOUT))
+                    }
                 }
                 HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                 SettingRow("Mises à jour", "Version ${BuildConfig.VERSION_NAME}", Icons.Default.SystemUpdate, c.category(Category.ACTIVITY)) {
@@ -200,9 +211,7 @@ fun SubScreen(page: Page, padding: PaddingValues) {
                 Page.APPEARANCE -> AppearancePage()
                 Page.TODAY_LAYOUT -> TodayLayoutPage()
                 Page.UPDATES -> UpdatesPage()
-                Page.OFFLINE -> OfflinePage()
-                Page.SENSORS -> SensorsPage()
-                Page.LEADERBOARD -> LeaderboardPage()
+                Page.OFFLINE, Page.SENSORS, Page.LEADERBOARD -> Flavor.PageContent(page)
                 Page.IPHONE -> IphonePage()
                 Page.ABOUT -> AboutPage()
             }
@@ -235,7 +244,7 @@ private fun HealthConnectPage() {
         MvCard {
             Text("Health Connect", style = MaterialTheme.typography.titleLarge, color = c.text)
             Text(
-                "Le carnet de santé d'Android, intégré au système (sans Google). Les applis y écrivent leurs mesures ; Moni-vie les lit avec votre accord, sans jamais rien modifier.",
+                "Le carnet de santé d'Android, intégré au système (sans Google). Les applis y écrivent leurs mesures ; ${Edition.name} les lit avec votre accord, sans jamais rien modifier.",
                 style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
             )
             Spacer(Modifier.height(10.dp))
@@ -250,7 +259,7 @@ private fun HealthConnectPage() {
         MvCard {
             val s = summary ?: emptyList()
             val granted = s.count { it.second }
-            Text("Accès de Moni-vie", style = MaterialTheme.typography.titleMedium, color = c.text)
+            Text("Accès de ${Edition.name}", style = MaterialTheme.typography.titleMedium, color = c.text)
             Text("$granted sur ${s.size} types de données autorisés", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             if (s.isNotEmpty()) LinearProgressIndicator({ granted / s.size.toFloat() }, Modifier.fillMaxWidth().padding(vertical = 10.dp), color = c.accent, trackColor = c.field)
             StatusLine(history == true, if (history == true) "Historique complet autorisé" else "Historique : 30 derniers jours seulement")
@@ -262,16 +271,16 @@ private fun HealthConnectPage() {
                 colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
             ) { Text(if (granted == 0) "Autoriser l'accès" else "Tout autoriser") }
             OutlinedButton(onClick = { if (!app.hc.open(HealthConnect.Screen.MY_PERMISSIONS)) toast(context, "Écran indisponible") }, modifier = Modifier.fillMaxWidth()) {
-                Text("Gérer les accès de Moni-vie", color = c.text)
+                Text("Gérer les accès de ${Edition.name}", color = c.text)
             }
             TextButton(onClick = { showTypes = !showTypes }) { Text(if (showTypes) "Masquer le détail" else "Voir le détail par type", color = c.accent) }
             if (showTypes) s.forEach { (label, ok) -> StatusLine(ok, label) }
             HorizontalDivider(color = c.separator, modifier = Modifier.padding(vertical = 8.dp))
-            ToggleRow("Lire Health Connect", enabled, "Désactivé : Moni-vie garde les données déjà lues mais n'en lit plus") {
+            ToggleRow("Lire Health Connect", enabled, "Désactivé : ${Edition.name} garde les données déjà lues mais n'en lit plus") {
                 enabled = it; app.prefs.hcEnabled = it
             }
             ToggleRow("Synchroniser toutes les 6 h, appli fermée", backgroundSync,
-                "Les mesures de la montre et de Withings arrivent sans ouvrir Moni-vie (Health Connect : il faut la « lecture appli fermée » ci-dessus)") {
+                "Les mesures de la montre et de Withings arrivent sans ouvrir ${Edition.name} (Health Connect : il faut la « lecture appli fermée » ci-dessus)") {
                 backgroundSync = it; app.prefs.backgroundSync = it
             }
         }
@@ -354,8 +363,8 @@ private fun WithingsPage() {
         MvCard {
             Text("Withings", style = MaterialTheme.typography.titleLarge, color = c.text)
             Text(
-                if (connected) "Moni-vie lit directement votre compte Withings : toutes les mesures de vos appareils, sommeil compris."
-                else "Balance, montre, tensiomètre, Sleep Analyzer… Deux façons de les relier à Moni-vie :",
+                if (connected) "${Edition.name} lit directement votre compte Withings : toutes les mesures de vos appareils, sommeil compris."
+                else "Balance, montre, tensiomètre, Sleep Analyzer… Deux façons de les relier à ${Edition.name} :",
                 style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
             )
             Spacer(Modifier.height(8.dp))
@@ -363,7 +372,7 @@ private fun WithingsPage() {
         }
         if (connected) {
             MvCard {
-                Text(if (sync.running) "Synchronisation en cours… La première fois, Moni-vie relit jusqu'à 5 ans d'historique : cela peut prendre une minute."
+                Text(if (sync.running) "Synchronisation en cours… La première fois, ${Edition.name} relit jusqu'à 5 ans d'historique : cela peut prendre une minute."
                     else syncText(false, sync.last), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
                 if (sync.running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp), color = c.accent)
                 // Ce qui est arrivé de Withings, et les erreurs éventuelles
@@ -392,7 +401,7 @@ private fun WithingsPage() {
         AlertDialog(
             onDismissRequest = { confirmDisconnect = false },
             title = { Text("Se déconnecter de Withings ?") },
-            text = { Text("Moni-vie ne lira plus votre compte. Les données déjà importées peuvent être gardées ou effacées.") },
+            text = { Text("${Edition.name} ne lira plus votre compte. Les données déjà importées peuvent être gardées ou effacées.") },
             confirmButton = {
                 TextButton(onClick = { app.withings.disconnect(keepData = true); app.repo.changed(); confirmDisconnect = false; refresh++ }) { Text("Garder les données") }
             },
@@ -431,7 +440,7 @@ private fun DataPage() {
             Text("Synchronisation", style = MaterialTheme.typography.titleMedium, color = c.text)
             Text(syncText(sync.running, sync.last), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             sync.errors.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = c.bad) }
-            Text("Moni-vie se synchronise à chaque ouverture et quand vous tirez l'écran « Aujourd'hui » vers le bas. Rien ne tourne en arrière-plan.",
+            Text("${Edition.name} se synchronise à chaque ouverture et quand vous tirez l'écran « Aujourd'hui » vers le bas. Rien ne tourne en arrière-plan.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(8.dp))
             Button(onClick = { scope.launch { app.repo.syncNow() } }, enabled = !sync.running, modifier = Modifier.fillMaxWidth(),
@@ -465,7 +474,7 @@ private fun DataPage() {
             Text("Les saisies manuelles sont gardées ; tout le reste est relu depuis Health Connect et Withings.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = { confirm = false }, modifier = Modifier.fillMaxWidth()) { Text("Effacer toutes les données de Moni-vie", color = c.bad) }
+            OutlinedButton(onClick = { confirm = false }, modifier = Modifier.fillMaxWidth()) { Text("Effacer toutes les données de ${Edition.name}", color = c.bad) }
             Text("Ne touche ni à Health Connect ni à votre compte Withings.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }
     }
@@ -474,7 +483,7 @@ private fun DataPage() {
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text(if (keepManual) "Tout relire ?" else "Tout effacer ?") },
-            text = { Text(if (keepManual) "Les données importées seront effacées puis relues. Cela peut prendre une minute." else "Toutes les données de Moni-vie, saisies manuelles comprises, seront supprimées de ce téléphone.") },
+            text = { Text(if (keepManual) "Les données importées seront effacées puis relues. Cela peut prendre une minute." else "Toutes les données de ${Edition.name}, saisies manuelles comprises, seront supprimées de ce téléphone.") },
             confirmButton = {
                 TextButton(onClick = {
                     app.repo.resetAll(keepManual)
@@ -612,7 +621,7 @@ private fun UpdatesPage() {
     val state by app.updater.state.collectAsState()
     var auto by remember { mutableStateOf(app.prefs.autoCheckUpdates) }
     MvCard {
-        Text("Moni-vie ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, color = c.text)
+        Text("${Edition.name} ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, color = c.text)
         if (!app.updater.enabled) {
             Text("Les mises à jour automatiques ne sont pas activées dans cette version.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             return@MvCard
@@ -621,7 +630,7 @@ private fun UpdatesPage() {
         when (val s = state) {
             Updater.State.Idle -> Text("Pas encore vérifié", color = c.textSecondary)
             Updater.State.Checking -> Text("Vérification…", color = c.textSecondary)
-            Updater.State.UpToDate -> Text("Moni-vie est à jour", color = c.good)
+            Updater.State.UpToDate -> Text("${Edition.name} est à jour", color = c.good)
             is Updater.State.Available -> {
                 Text("Version ${s.release.version} disponible", color = c.text, style = MaterialTheme.typography.titleMedium)
                 if (s.release.notes.isNotBlank()) Text(s.release.notes, color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
@@ -642,26 +651,33 @@ private fun UpdatesPage() {
 fun AboutPage() {
     val c = Palette.colors
     MvCard {
-        Text("Moni-vie ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge, color = c.text)
+        Text("${Edition.name} ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge, color = c.text)
         Spacer(Modifier.height(8.dp))
         Text("Confidentialité", style = MaterialTheme.typography.titleMedium, color = c.text)
         Text(
-            "• Vos données de santé restent sur ce téléphone, dans le stockage privé de Moni-vie (exclu des sauvegardes d'Android). Réglages › Sauvegarde permet d'en garder une copie chiffrée par votre mot de passe, là où vous le choisissez.\n" +
-                "• Health Connect : lecture seule, uniquement les types que vous autorisez.\n" +
-                "• Withings : échanges directs entre ce téléphone et Withings, avec votre propre accès développeur.\n" +
-                "• Sport : le GPS ne sert que pendant un enregistrement, et vos traces restent sur le téléphone. Les cartes viennent d'OpenFreeMap, " +
+            if (Edition.sport)
+                "• Vos sorties restent sur ce téléphone, dans le stockage privé de Moni-sport (exclu des sauvegardes d'Android). Réglages › Sauvegarde permet d'en garder une copie chiffrée par votre mot de passe, là où vous le choisissez.\n" +
+                "• Moni-sport ne lit que le sport : séances, pouls, distance, calories, et le poids pour estimer les calories. Rien d'autre de votre santé.\n" +
+                "• Health Connect : lecture des types que vous autorisez ; vos sorties y sont écrites pour que Moni-vie (et vos autres applis) les voient, si vous l'acceptez.\n" +
+                "• Le GPS ne sert que pendant un enregistrement (et pour centrer la carte Explorer). Les cartes viennent d'OpenFreeMap, " +
                 "les lieux et itinéraires d'OpenStreetMap (serveurs Overpass), l'altitude des parcours d'Open-Meteo : ces services reçoivent " +
                 "la zone affichée (pas votre trace, ni qui vous êtes). Les lieux et itinéraires déjà trouvés restent sur le téléphone (un mois avant de rechercher à nouveau). " +
                 "Les boucles proposées sont calculées par BRouter (départ et distance seulement).\n" +
                 "• Capteurs Bluetooth : utilisés seulement pendant un enregistrement, jamais pour vous localiser.\n" +
                 "• Classement public : facultatif ; seulement un pseudo, un département si vous le choisissez, et des totaux par jour (km, dénivelé, sorties).\n" +
+                "• Aucun compte Moni-sport, aucune publicité, aucune statistique d'usage."
+            else
+                "• Vos données de santé restent sur ce téléphone, dans le stockage privé de Moni-vie (exclu des sauvegardes d'Android). Réglages › Sauvegarde permet d'en garder une copie chiffrée par votre mot de passe, là où vous le choisissez.\n" +
+                "• Moni-vie n'enregistre pas votre position : ni GPS ni Bluetooth. Les sorties avec carte, le partage et le classement sont dans l'appli Moni-sport, à part.\n" +
+                "• Health Connect : lecture seule, uniquement les types que vous autorisez.\n" +
+                "• Withings : échanges directs entre ce téléphone et Withings, avec votre propre accès développeur.\n" +
                 "• Aucun compte Moni-vie, aucune publicité, aucune statistique d'usage.\n" +
                 "• Les rapports et exports ne quittent le téléphone que si vous les partagez ; les copies temporaires sont effacées au bout d'une heure.",
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
         )
         Spacer(Modifier.height(12.dp))
         Text("Avertissement", style = MaterialTheme.typography.titleMedium, color = c.text)
-        Text("Moni-vie n'est pas un dispositif médical. Les scores sont des estimations ; parlez à un médecin de toute valeur qui vous inquiète.",
+        Text("${Edition.name} n'est pas un dispositif médical. Les scores sont des estimations ; parlez à un médecin de toute valeur qui vous inquiète.",
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
     }
 }
@@ -687,7 +703,7 @@ fun openUrl(context: Context, url: String) {
 }
 
 fun copy(context: Context, text: String) {
-    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Moni-vie", text))
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("${Edition.name}", text))
     toast(context, "Copié")
 }
 
@@ -719,8 +735,8 @@ private fun WithingsSetup(
     // 1. Le plus simple
     MvCard {
         Text("Le plus simple : via Health Connect", style = MaterialTheme.typography.titleMedium, color = c.text)
-        Text("Aucun réglage dans Moni-vie. Dans l'appli Withings, activez le partage avec Health Connect et autorisez le poids, " +
-            "la composition corporelle, la tension et les pas. Moni-vie les récupère ensuite tout seul.",
+        Text("Aucun réglage dans ${Edition.name}. Dans l'appli Withings, activez le partage avec Health Connect et autorisez le poids, " +
+            "la composition corporelle, la tension et les pas. ${Edition.name} les récupère ensuite tout seul.",
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
         Text("Limite : le score de sommeil, la VFC de la nuit et l'index d'apnées (Sleep Analyzer) ne passent pas par Health Connect.",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
@@ -742,7 +758,7 @@ private fun WithingsSetup(
             if (!expanded) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.textSecondary)
         }
         if (!expanded) return@MvCard
-        Text("Withings demande de créer un petit « accès développeur » à votre nom : c'est lui qui autorise Moni-vie à lire votre compte, sans passer par un serveur tiers.",
+        Text("Withings demande de créer un petit « accès développeur » à votre nom : c'est lui qui autorise ${Edition.name} à lire votre compte, sans passer par un serveur tiers.",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
 
         Spacer(Modifier.height(8.dp))
@@ -753,7 +769,7 @@ private fun WithingsSetup(
 
         Step(2, "Créez une application (« Create an application ») et remplissez :")
         FieldHint("Type", "cochez seulement « Public API integration »")
-        FieldHint("Nom", "ce que vous voulez, par exemple Moni-vie")
+        FieldHint("Nom", "ce que vous voulez, par exemple ${Edition.name}")
         FieldHint("Callback / Redirect URL", "collez l'adresse ci-dessous")
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 28.dp)) {
             Text(redirect, style = MaterialTheme.typography.bodyMedium, color = c.accent, modifier = Modifier.weight(1f))

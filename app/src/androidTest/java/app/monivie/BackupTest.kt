@@ -81,7 +81,7 @@ class BackupTest {
         val old = backupOf(oldPrefs, oldDb)
         old.setPassword("motdepasse-solide")
         val file = old.buildForSharing()
-        assertTrue(file.name.startsWith("Moni-vie-") && file.name.endsWith(".monivie"))
+        assertTrue(file.name.startsWith("${app.monivie.Edition.name}-") && file.name.endsWith(".monivie"))
         val bytes = file.readBytes()
         // Le contenu est illisible sans le mot de passe
         assertFalse(String(bytes, Charsets.ISO_8859_1).contains("withings"))
@@ -129,14 +129,14 @@ class BackupTest {
         b.saveWebdav(url, "nas", "secret")
         assertEquals("secret", b.savedWebdavPass())
         // 8 vieilles sauvegardes déjà là : il n'en reste que 7 après l'envoi
-        for (d in 1..8) files["Moni-vie-2026-11-0${d}_10h00.monivie"] = ByteArray(1)
+        for (d in 1..8) files["${app.monivie.Edition.name}-2026-11-0${d}_10h00.monivie"] = ByteArray(1)
         files["autre-fichier.txt"] = ByteArray(1)
         assertTrue(b.runNow())
         val backups = files.keys.filter { it.endsWith(".monivie") }.sorted()
         assertEquals(7, backups.size)
         assertTrue(files.containsKey("autre-fichier.txt"))
         val newest = backups.last()
-        assertTrue(newest.startsWith("Moni-vie-202") && files[newest]!!.size > 100)
+        assertTrue(newest.startsWith("${app.monivie.Edition.name}-202") && files[newest]!!.size > 100)
         assertEquals("NAS", b.state.value.where); assertEquals("", b.state.value.error)
         // Le fichier envoyé se restaure
         val other = backupOf(Prefs(ctx, "test_bk_new"), Db(ctx, null))

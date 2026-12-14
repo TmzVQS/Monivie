@@ -1,5 +1,6 @@
 package app.monivie.report
 
+import app.monivie.Edition
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -102,7 +103,7 @@ class Report(private val context: Context, private val repo: Repo, private val p
         when (prefs.sex) { "F" -> rows += "Sexe" to "Femme"; "H" -> rows += "Sexe" to "Homme" }
         if (prefs.heightCm > 0) rows += "Taille" to "${Fmt.num(prefs.heightCm, 0)} cm"
         if (prefs.doctor.isNotBlank()) rows += "Médecin" to prefs.doctor
-        rows += "Établi le" to Fmt.dayYear(LocalDate.now()) + " avec Moni-vie ${BuildConfig.VERSION_NAME}"
+        rows += "Établi le" to Fmt.dayYear(LocalDate.now()) + " avec ${Edition.name} ${BuildConfig.VERSION_NAME}"
         val colW = (Writer.W - 2 * Writer.M) / 2
         rows.chunked(2).forEach { pair ->
             pair.forEachIndexed { i, (k, v) ->
@@ -336,7 +337,7 @@ class Report(private val context: Context, private val repo: Repo, private val p
         private fun finishPage(p: PdfDocument.Page) {
             val c = p.canvas
             c.drawLine(M, H - 32f, W - M, H - 32f, Styles.grid)
-            c.drawText("Moni-vie · rapport de santé", M, H - 20f, Styles.small)
+            c.drawText("${Edition.name} · rapport de santé", M, H - 20f, Styles.small)
             c.drawText("Page $number", W - M, H - 20f, Styles.smallRight)
             doc.finishPage(p)
         }
@@ -436,7 +437,7 @@ class Report(private val context: Context, private val repo: Repo, private val p
      * Séparateur « ; » et virgule décimale, pour s'ouvrir directement dans un tableur français.
      */
     fun csv(): File {
-        val file = File(exportDir(), "Moni-vie-donnees-${LocalDate.now()}.csv")
+        val file = File(exportDir(), "${Edition.name}-donnees-${LocalDate.now()}.csv")
         val timeF = DateTimeFormatter.ofPattern("HH:mm")
         file.bufferedWriter().use { out ->
             out.write("﻿") // BOM : accents corrects dans Excel

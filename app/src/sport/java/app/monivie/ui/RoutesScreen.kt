@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import app.monivie.geo.geoStore
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -175,8 +176,8 @@ private fun SitesHelp() {
         }
         if (open) {
             Text("Ces sites ne laissent pas d'autres applis lire leurs parcours directement : téléchargez le fichier depuis la page du parcours " +
-                "(souvent avec un compte gratuit), puis ouvrez-le avec Moni-vie (depuis la notification de téléchargement, l'appli Fichiers, " +
-                "ou « Partager » → Moni-vie). Tous les formats sont lus : GPX, KML, KMZ, TCX, FIT, GeoJSON.",
+                "(souvent avec un compte gratuit), puis ouvrez-le avec Moni-sport (depuis la notification de téléchargement, l'appli Fichiers, " +
+                "ou « Partager » → Moni-sport). Tous les formats sont lus : GPX, KML, KMZ, TCX, FIT, GeoJSON.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp))
             listOf(
                 "Visorando" to "page de la rando › « Télécharger » › fichier GPX",
@@ -246,7 +247,7 @@ fun RouteDetailScreen(id: String) {
                         BigStat(r.ascentM?.let { Fmt.num(it, 0) } ?: "–", "m", "Dénivelé +", Modifier.weight(1f), align = Alignment.Start)
                         BigStat(r.descentM?.let { Fmt.num(it, 0) } ?: "–", "m", "Dénivelé −", Modifier.weight(1f), align = Alignment.Start)
                     }
-                    val effort by load(id, r.kind) { geo.effort(r.kind, r.distanceM, r.ascentM ?: 0.0, r.descentM ?: 0.0) }
+                    val effort by load(id, r.kind) { geoStore.effort(r.kind, r.distanceM, r.ascentM ?: 0.0, r.descentM ?: 0.0) }
                     effort?.let { EffortSummary(it, r.kind, Modifier.padding(top = 18.dp)) }
                     r.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.padding(top = 10.dp)) }
                 }
@@ -379,17 +380,17 @@ fun ImportSheet(uri: Uri, onDismiss: () -> Unit) {
                             var lastId: String? = null; var skipped = 0
                             for (t in list) {
                                 if (asActivity) {
-                                    val w = app.geo.importActivity(t, sport)
+                                    val w = app.geoStore.importActivity(t, sport)
                                     if (w == null) skipped++ else lastId = w.trackId
                                 } else {
                                     val name = t.name ?: fileName.substringBeforeLast('.')
-                                    lastId = app.geo.saveRoute(name, kind, "fichier:$fileName", Geo.simplify(t.points, 1.5), note = t.description).id
+                                    lastId = app.geoStore.saveRoute(name, kind, "fichier:$fileName", Geo.simplify(t.points, 1.5), note = t.description).id
                                 }
                             }
                             busy = false
                             if (asActivity) app.scope.launch { Podium.syncQuietly(app) }
                             onDismiss()
-                            if (skipped > 0 && lastId == null) toast(context, "Cette activité est déjà dans Moni-vie.")
+                            if (skipped > 0 && lastId == null) toast(context, "Cette activité est déjà dans Moni-sport.")
                             lastId?.let { nav.push(if (asActivity) Route.Activity(it) else Route.RouteDetail(it)) }
                         }
                     }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
@@ -478,7 +479,7 @@ fun SuggestSheet(onDismiss: () -> Unit) {
                     saving = true
                     scope.launch {
                         val name = "Boucle ${sport.label.lowercase()} de ${kmText(s.distanceM)} km"
-                        val r = app.geo.saveRoute(name, sport.kind, "proposition:brouter", s.points, note = "Boucle proposée par Moni-vie (calcul BRouter sur OpenStreetMap). Vérifiez sur place que les chemins sont praticables.")
+                        val r = app.geoStore.saveRoute(name, sport.kind, "proposition:brouter", s.points, note = "Boucle proposée par Moni-sport (calcul BRouter sur OpenStreetMap). Vérifiez sur place que les chemins sont praticables.")
                         saving = false; onDismiss(); nav.push(Route.RouteDetail(r.id))
                     }
                 }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -487,7 +488,7 @@ fun SuggestSheet(onDismiss: () -> Unit) {
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         val roller = sport == LoopSport.ROLLER
-                        val e by load(s, sport) { geo.effort(if (roller) RouteKind.BIKE else sport.kind, s.distanceM, s.ascentM, Geo.climb(s.points).second, roller) }
+                        val e by load(s, sport) { geoStore.effort(if (roller) RouteKind.BIKE else sport.kind, s.distanceM, s.ascentM, Geo.climb(s.points).second, roller) }
                         Text(kmText(s.distanceM) + " km · D+ " + Fmt.num(s.ascentM, 0) + " m", style = MaterialTheme.typography.titleMedium, color = c.text)
                         Text(listOfNotNull(e?.let { "≈ " + Fmt.duration(it.seconds / 60) }, e?.let { "≈ " + Fmt.num(it.kcal, 0) + " kcal" },
                             "vers le " + direction(s.heading)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -503,7 +504,7 @@ fun SuggestSheet(onDismiss: () -> Unit) {
                         scope.launch {
                             runCatching {
                                 val g = Overpass.trailGeometry(t.relationId)
-                                app.geo.saveRoute(t.name, t.kind.kind, "osm:relation/${t.relationId}", g, t.osmUrl, t.description)
+                                app.geoStore.saveRoute(t.name, t.kind.kind, "osm:relation/${t.relationId}", g, t.osmUrl, t.description)
                             }.onSuccess { r -> onDismiss(); nav.push(Route.RouteDetail(r.id)) }.onFailure { error = it.message }
                             saving = false
                         }

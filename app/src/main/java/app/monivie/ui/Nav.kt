@@ -15,7 +15,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-enum class Tab(val label: String) { TODAY("Aujourd'hui"), TRENDS("Tendances"), SPORT("Sport"), REPORT("Rapport"), SETTINGS("Réglages") }
+enum class Tab(val label: String) {
+    TODAY("Aujourd'hui"), TRENDS("Tendances"), SPORT("Séances"), REPORT("Rapport"),
+    ACTIVITIES("Activités"), EXPLORE("Explorer"), ROUTES("Parcours"), SETTINGS("Réglages");
+    companion object {
+        /** Onglets de l'appli : santé pour Moni-vie, sorties pour Moni-sport. */
+        val shown: List<Tab> = if (app.monivie.Edition.sport) listOf(ACTIVITIES, EXPLORE, ROUTES, SETTINGS)
+            else listOf(TODAY, TRENDS, SPORT, REPORT, SETTINGS)
+    }
+}
 
 enum class Page(val title: String) {
     PROFILE("Profil"),
@@ -49,15 +57,13 @@ val Route.immersive get() = this is Route.Activity || this is Route.RouteDetail 
 
 /** Navigation : un onglet, plus une pile d'écrans par-dessus. */
 class Nav {
-    var tab by androidx.compose.runtime.mutableStateOf(Tab.TODAY)
+    var tab by androidx.compose.runtime.mutableStateOf(Tab.shown.first())
     val stack = mutableStateListOf<Route>()
     /** Jour affiché sur « Aujourd'hui » (garde le jour choisi en revenant d'un détail). */
     var day by androidx.compose.runtime.mutableStateOf(LocalDate.now())
     /** Formulaire de saisie manuelle ouvert (mesure proposée par défaut). */
     var manualEntry by androidx.compose.runtime.mutableStateOf<Metric?>(null)
     var manualOpen by androidx.compose.runtime.mutableStateOf(false)
-    /** Onglet Sport : 0 = activités, 1 = explorer, 2 = parcours. */
-    var sportView by androidx.compose.runtime.mutableStateOf(0)
     /** Fichier de trace reçu (« Ouvrir avec », « Partager ») à importer. */
     var importUri by androidx.compose.runtime.mutableStateOf<android.net.Uri?>(null)
 

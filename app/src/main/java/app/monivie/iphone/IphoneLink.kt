@@ -1,5 +1,6 @@
 package app.monivie.iphone
 
+import app.monivie.Edition
 import android.content.Context
 import android.net.Uri
 import android.net.nsd.NsdManager
@@ -50,8 +51,9 @@ import kotlin.concurrent.thread
  *   en-tête `X-Depuis: AAAA-MM-JJ` : seulement les données à partir de ce jour (envois suivants).
  */
 object IphoneLink {
-    const val PORT = 47821
-    const val SERVICE = "_monivie._tcp."
+    /** Moni-vie et Moni-sport ont chacune leur adresse : l'iPhone envoie la santé à l'une, les entraînements à l'autre. */
+    val PORT = if (Edition.sport) 47822 else 47821
+    val SERVICE = if (Edition.sport) "_monisport._tcp." else "_monivie._tcp."
     private const val MAX_BODY = 300L * 1024 * 1024
 
     data class State(
@@ -189,7 +191,7 @@ object IphoneLink {
     private fun register(c: Context) {
         val m = c.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return
         nsdManager = m
-        val info = NsdServiceInfo().apply { serviceName = "Moni-vie " + (Build.MODEL ?: "Android"); serviceType = SERVICE; port = PORT }
+        val info = NsdServiceInfo().apply { serviceName = "${Edition.name} " + (Build.MODEL ?: "Android"); serviceType = SERVICE; port = PORT }
         val l = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(i: NsdServiceInfo) = Unit
             override fun onRegistrationFailed(i: NsdServiceInfo, code: Int) = Unit
@@ -250,9 +252,9 @@ object IphoneLink {
         fun json(code: Int, o: JSONObject) = respond(out, code, o.toString().toByteArray(), "application/json")
         when {
             req.method == "GET" && req.path == "/v1/bonjour" ->
-                return json(200, JSONObject().put("appli", "Moni-vie").put("nom", Build.MODEL ?: "Android").put("jumelage", pairingOpen()))
+                return json(200, JSONObject().put("appli", "${Edition.name}").put("nom", Build.MODEL ?: "Android").put("jumelage", pairingOpen()))
             req.method == "POST" && req.path == "/v1/jumelage" -> {
-                if (!pairingOpen()) return json(403, JSONObject().put("erreur", "Sur le téléphone Android : Moni-vie › Réglages › iPhone et Apple Watch › « Relier un iPhone »."))
+                if (!pairingOpen()) return json(403, JSONObject().put("erreur", "Sur le téléphone Android : ${Edition.name} › Réglages › iPhone et Apple Watch › « Relier un iPhone »."))
                 val o = runCatching { JSONObject(String(req.body)) }.getOrNull() ?: return json(400, JSONObject())
                 val iphonePub = runCatching { Base64.decode(o.getString("pub"), Base64.DEFAULT) }.getOrNull() ?: return json(400, JSONObject())
                 val mine = Pairing.newKeyPair()
@@ -283,7 +285,11 @@ object IphoneLink {
                 val zip = runCatching { inflate(open(key, req.body, req.path)) }.getOrNull() ?: return respond(out, 401, ByteArray(0))
                 _state.value = _state.value.copy(receiving = true, error = null)
                 // « traces » : seulement des tracés à ajouter aux séances déjà reçues (envoyés par paquets)
-                val summary = runCatching { if (req.headers["x-envoi"] == "traces") importTracks(c, zip) else importZip(c, zip, req.headers["x-appareil"], req.headers["x-depuis"]) }
+                // Moni-vie ne garde pas de tracés GPS (ils vont dans Moni-sport)
+                val summary = runCatching {
+                    if (req.headers["x-envoi"] == "traces") { if (Edition.sport) importTracks(c, zip) else "Tracés GPS : envoyés à Moni-sport" }
+                    else importZip(c, zip, req.headers["x-appareil"], req.headers["x-depuis"])
+                }
                 _state.value = _state.value.copy(receiving = false, lastReceived = summary.map { System.currentTimeMillis() }.getOrDefault(_state.value.lastReceived),
                     lastSummary = summary.getOrNull() ?: _state.value.lastSummary, error = summary.exceptionOrNull()?.message)
                 val reply = JSONObject().put("ok", summary.isSuccess).put("message", summary.getOrElse { it.message ?: "erreur" })
@@ -308,7 +314,8 @@ object IphoneLink {
                 ?.let { prefs(c).edit().putString("nom", it.take(60)).apply() }
             val withTrack = app.db.workouts(0, Long.MAX_VALUE).count { it.source == Sources.APPLE }
             val days = (s as? AppleHealthImport.State.Done)?.days ?: 0
-            val text = "$days jour${if (days > 1) "s" else ""} de mesures, $withTrack séance${if (withTrack > 1) "s" else ""}"
+            val text = if (Edition.sport) "$withTrack séance${if (withTrack > 1) "s" else ""}"
+                else "$days jour${if (days > 1) "s" else ""} de mesures, $withTrack séance${if (withTrack > 1) "s" else ""}"
             prefs(c).edit().putLong("recu", System.currentTimeMillis()).putString("resume", text).apply()
             return text
         } finally { f.delete() }

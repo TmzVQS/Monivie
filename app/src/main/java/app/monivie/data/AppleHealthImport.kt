@@ -1,5 +1,6 @@
 package app.monivie.data
 
+import app.monivie.Edition
 import android.content.Context
 import android.net.Uri
 import android.util.Xml
@@ -66,9 +67,10 @@ class AppleHealthImport(private val context: Context, private val db: Db, privat
             // Tracés déjà reçus (l'iPhone n'envoie que les nouveaux) : gardés d'un envoi à l'autre
             val previous = db.workouts(0, Long.MAX_VALUE).filter { it.source == Sources.APPLE && it.trackId != null }.associateBy { it.id }
             if (since == null) db.deleteSource(Sources.APPLE) else db.deleteSourceSince(Sources.APPLE, since, zone)
-            db.putSamples(result.samples)
-            db.putDaily(result.daily)
-            db.putWorkouts(attachRoutes(uri, result).map { w ->
+            // Moni-sport ne garde que les séances (et le poids, pour les calories) ; Moni-vie, tout sauf les tracés GPS
+            db.putSamples(if (Edition.sport) result.samples.filter { it.metric == Metric.WEIGHT } else result.samples)
+            if (!Edition.sport) db.putDaily(result.daily)
+            db.putWorkouts((if (Edition.sport) attachRoutes(uri, result) else result.workouts).map { w ->
                 val p = previous[w.id]
                 if (w.trackId == null && p != null) w.copy(trackId = p.trackId, ascentM = w.ascentM ?: p.ascentM, distanceM = w.distanceM ?: p.distanceM) else w
             })
