@@ -86,6 +86,7 @@ import app.monivie.geo.Recorder
 import app.monivie.geo.RecordService
 import app.monivie.ui.map.MapHandle
 import app.monivie.ui.map.MvMap
+import app.monivie.ui.map.mapDark
 import kotlinx.coroutines.launch
 
 /** Sports proposés à l'enregistrement GPS (ceux où une trace a du sens). */
@@ -140,7 +141,7 @@ fun RecordScreen(routeId: String?) {
     LaunchedEffect(map, routePts) { if (routePts.isNotEmpty() && lat == null) map?.fit(routePts) }
 
     Box(Modifier.fillMaxSize().background(c.background)) {
-        MvMap(Modifier.fillMaxSize(), dark = c.isDark, compassTopDp = 72,
+        MvMap(Modifier.fillMaxSize(), dark = mapDark(), compassTopDp = 72,
             onReady = { m -> map = m; follow = true },
             onMove = { _, idle -> if (!idle) follow = false })
 

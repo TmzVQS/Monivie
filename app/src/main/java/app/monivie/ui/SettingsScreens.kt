@@ -602,6 +602,14 @@ private fun AppearancePage() {
         Spacer(Modifier.height(8.dp))
         Chips(listOf(0, 1, 2), theme, { listOf("Système", "Clair", "Sombre")[it] }, { app.prefs.setTheme(it) })
     }
+    Spacer(Modifier.height(12.dp))
+    val darkMap by app.prefs.darkMap.collectAsState()
+    MvCard {
+        Text("Cartes", style = MaterialTheme.typography.titleMedium, color = c.text)
+        ToggleRow("Cartes sombres en thème sombre", darkMap) { app.prefs.setDarkMap(it) }
+        Text("Désactivé : les cartes restent claires (plus lisibles : chemins, parcs, relief), même quand l'appli est sombre.",
+            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+    }
 }
 
 @Composable
@@ -651,7 +659,8 @@ fun AboutPage() {
                 "• Withings : échanges directs entre ce téléphone et Withings, avec votre propre accès développeur.\n" +
                 "• Sport : le GPS ne sert que pendant un enregistrement, et vos traces restent sur le téléphone. Les cartes viennent d'OpenFreeMap, " +
                 "les lieux et itinéraires d'OpenStreetMap (serveurs Overpass), l'altitude des parcours d'Open-Meteo : ces services reçoivent " +
-                "la zone affichée (pas votre trace, ni qui vous êtes). Les boucles proposées sont calculées par BRouter (départ et distance seulement).\n" +
+                "la zone affichée (pas votre trace, ni qui vous êtes). Les lieux et itinéraires déjà trouvés restent sur le téléphone (un mois avant de rechercher à nouveau). " +
+                "Les boucles proposées sont calculées par BRouter (départ et distance seulement).\n" +
                 "• Capteurs Bluetooth : utilisés seulement pendant un enregistrement, jamais pour vous localiser.\n" +
                 "• Classement public : facultatif ; seulement un pseudo, un département si vous le choisissez, et des totaux par jour (km, dénivelé, sorties).\n" +
                 "• Aucun compte Moni-vie, aucune publicité, aucune statistique d'usage.\n" +

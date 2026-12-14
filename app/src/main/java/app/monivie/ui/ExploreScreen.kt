@@ -82,6 +82,37 @@ import app.monivie.ui.map.MapHandle
 import app.monivie.ui.map.Marker
 import app.monivie.ui.map.MvMap
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.SportsGymnastics
+import androidx.compose.material.icons.filled.Skateboarding
+import androidx.compose.material.icons.filled.Pool
+import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.Stadium
+import androidx.compose.material.icons.filled.Park
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.Hiking
+import androidx.compose.material.icons.filled.PedalBike
+import androidx.compose.material.icons.filled.DirectionsBike
+import androidx.compose.material.icons.filled.DirectionsRun
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import app.monivie.geo.ExploreCache
+import app.monivie.ui.map.mapDark
+import kotlin.math.roundToInt
 import java.time.LocalDate
 
 /** Lieu ou itinéraire touché sur la carte. */
@@ -90,10 +121,28 @@ private sealed interface Picked {
     data class T(val trail: Trail) : Picked
 }
 
-/** Mémoire de la carte entre deux visites de l'onglet (zone, résultats). */
+/** Mémoire de la carte entre deux visites de l'onglet (zone, résultats), et ce qui a déjà été trouvé (gardé sur le téléphone). */
 private object ExploreMemory {
     var center: Triple<Double, Double, Double>? = null
-    var searchedArea: Bounds? = null
+    /** Zone affichée et catégories choisies, pour montrer ce qu'on connaît déjà. */
+    @Volatile var view: Bounds? = null
+    @Volatile var placeKinds: Set<PlaceKind> = emptySet()
+    @Volatile var trailKinds: Set<TrailKind> = emptySet()
+    /** La zone affichée n'a pas encore été fouillée (pour ces catégories) depuis un mois. */
+    val needSearch = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private var cache: ExploreCache? = null
+    @Synchronized fun cache(context: android.content.Context): ExploreCache =
+        cache ?: ExploreCache(java.io.File(context.applicationContext.filesDir, "explorer.json")).also { cache = it }
+
+    /** Affiche ce qui est connu dans la zone, et dit s'il reste à chercher. Utilisable depuis n'importe quel fil. */
+    fun show() {
+        val c = cache ?: return
+        val v = view ?: return
+        val pk = placeKinds; val tk = trailKinds
+        places.value = c.places(pk, v)
+        trails.value = c.trails(tk, v)
+        needSearch.value = !c.covered(pk.map(ExploreCache::placeKey) + tk.map(ExploreCache::trailKey), Overpass.clamp(v))
+    }
     // Les recherches tournent dans la portée de l'appli : elles continuent écran quitté ou verrouillé,
     // et les résultats sont là au retour.
     val places = kotlinx.coroutines.flow.MutableStateFlow<List<Place>>(emptyList())
@@ -119,7 +168,11 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
     val loadingTrails by ExploreMemory.loadingTrails.collectAsState()
     val error by ExploreMemory.error.collectAsState()
     val loading = loadingPlaces || loadingTrails
-    var moved by remember { mutableStateOf(false) }
+    val needSearch by ExploreMemory.needSearch.collectAsState()
+    val cache = remember { ExploreMemory.cache(context) }
+    var cacheReady by remember { mutableStateOf(false) }
+    var autoSearch by remember { mutableStateOf(false) }
+    val pins = rememberPins()
     var picked by remember { mutableStateOf<Picked?>(null) }
     var pickedGeom by remember { mutableStateOf<List<GeoPoint>>(emptyList()) }
     var map by remember { mutableStateOf<MapHandle?>(null) }
@@ -128,32 +181,50 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
     fun search(h: MapHandle) {
         val m = ExploreMemory
         if (h.zoom < 9.5) { m.error.value = "Zoomez sur une ville ou une région pour chercher."; return }
-        val area = h.visible()
-        m.error.value = null; moved = false
-        m.searchedArea = area
+        // Zone réellement fouillée (Overpass limite la taille) : c'est elle qui est retenue comme « déjà vue »
+        val area = Overpass.clamp(h.visible())
+        m.error.value = null
         val pk = PlaceKind.entries.filter { it.key in placeKinds }.toSet()
         val tk = TrailKind.entries.filter { it.key in trailKinds }.toSet()
         // Lieux et itinéraires en parallèle : chacun s'affiche dès qu'il arrive
         m.loadingPlaces.value = pk.isNotEmpty(); m.loadingTrails.value = tk.isNotEmpty()
-        if (pk.isEmpty()) m.places.value = emptyList()
-        if (tk.isEmpty()) m.trails.value = emptyList()
         fun nothing() { if (!m.loadingPlaces.value && !m.loadingTrails.value && m.places.value.isEmpty() && m.trails.value.isEmpty() && m.error.value == null) m.error.value = "Rien trouvé ici pour ces catégories." }
-        if (pk.isNotEmpty()) app.scope.launch {
-            runCatching { Overpass.places(pk, area) }.onSuccess { m.places.value = it }.onFailure { m.error.value = it.message }
-            m.loadingPlaces.value = false; nothing()
+        if (pk.isNotEmpty()) app.scope.launch(Dispatchers.IO) {
+            runCatching { Overpass.places(pk, area) }.onSuccess { cache.putPlaces(pk, area, it) }.onFailure { m.error.value = it.message }
+            m.loadingPlaces.value = false; m.show(); nothing()
         }
-        if (tk.isNotEmpty()) app.scope.launch {
-            runCatching { Overpass.trails(tk, area) }.onSuccess { t -> m.trails.value = t.sortedBy { Geo.distance(area.centerLat, area.centerLon, it.lat, it.lon) } }
-                .onFailure { m.error.value = it.message }
-            m.loadingTrails.value = false; nothing()
+        if (tk.isNotEmpty()) app.scope.launch(Dispatchers.IO) {
+            runCatching { Overpass.trails(tk, area) }.onSuccess { cache.putTrails(tk, area, it) }.onFailure { m.error.value = it.message }
+            m.loadingTrails.value = false; m.show(); nothing()
         }
+    }
+
+    // Ce qui a déjà été trouvé : lu une fois (fichier sur le téléphone), puis affiché tout de suite
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { cache.load() }
+        cacheReady = true
+    }
+    // Catégories choisies : on montre ce qu'on connaît déjà, sans rechercher
+    LaunchedEffect(placeKinds, trailKinds, cacheReady) {
+        ExploreMemory.placeKinds = PlaceKind.entries.filter { it.key in placeKinds }.toSet()
+        ExploreMemory.trailKinds = TrailKind.entries.filter { it.key in trailKinds }.toSet()
+        if (cacheReady) ExploreMemory.show()
+    }
+    // Première position connue : on ne cherche que si la zone autour n'a pas déjà été fouillée récemment
+    LaunchedEffect(autoSearch, cacheReady, map) {
+        val h = map ?: return@LaunchedEffect
+        if (!autoSearch || !cacheReady) return@LaunchedEffect
+        autoSearch = false
+        ExploreMemory.view = h.visible()
+        ExploreMemory.show()
+        if (ExploreMemory.needSearch.value) search(h)
     }
 
     // Position : demandée une fois, pour centrer la carte autour de soi
     val askLocation = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { r ->
         var first = true
-        if (r.values.any { it }) currentLocation(context) { la, lo -> map?.let { h -> h.me(la, lo, null, c.accent); if (first) { first = false; h.center(la, lo, 13.0, animate = false); search(h) } } }
+        if (r.values.any { it }) currentLocation(context) { la, lo -> map?.let { h -> h.me(la, lo, null, c.accent); if (first) { first = false; h.center(la, lo, 13.0, animate = false); autoSearch = true } } }
     }
     LaunchedEffect(Unit) {
         if (lastLocation(context) == null && !Recorder.hasPermission(context) && ExploreMemory.center == null)
@@ -163,32 +234,35 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
     // Repères sur la carte
     LaunchedEffect(map, places, trails, picked, pickedGeom) {
         val h = map ?: return@LaunchedEffect
-        h.markers("trails", trails.map { Marker("t${it.relationId}", it.lat, it.lon, Color(it.kind.color), it.ref ?: it.name) }, radius = 8f)
-        h.markers("places", places.map { Marker(it.id, it.lat, it.lon, Color(it.kind.color), it.name) }, radius = 7f)
+        h.pins("trails", trails.map { Marker("t${it.relationId}", it.lat, it.lon, Color(it.kind.color), it.ref ?: it.name, icon = "pin-t-${it.kind.key}") }, pins)
+        h.pins("places", places.map { Marker(it.id, it.lat, it.lon, Color(it.kind.color), it.name, icon = "pin-p-${it.kind.key}") }, pins)
         val p = picked
         if (p is Picked.T && pickedGeom.isNotEmpty()) h.line("picked", pickedGeom, Color(p.trail.kind.color), 5f) else h.remove("picked")
     }
 
     Box(Modifier.fillMaxSize()) {
-        MvMap(Modifier.fillMaxSize(), dark = c.isDark, compassTopDp = 112,
+        MvMap(Modifier.fillMaxSize(), dark = mapDark(), compassTopDp = 112,
             onReady = { h ->
                 map = h
                 val mem = ExploreMemory.center
-                if (mem != null) h.map.moveCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(org.maplibre.android.geometry.LatLng(mem.first, mem.second), mem.third))
-                else {
+                if (mem != null) {
+                    h.map.moveCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(org.maplibre.android.geometry.LatLng(mem.first, mem.second), mem.third))
+                    ExploreMemory.view = h.visible()
+                    if (cacheReady) ExploreMemory.show()
+                } else {
                     h.center(46.6, 2.4, 5.0, animate = false)
                     var first = true
                     currentLocation(context) { la, lo ->
                         h.me(la, lo, null, c.accent)
-                        if (first) { first = false; h.center(la, lo, 13.0, animate = false); search(h) }
+                        if (first) { first = false; h.center(la, lo, 13.0, animate = false); autoSearch = true }
                     }
                 }
             },
             onMove = { h, idle ->
                 if (idle) {
                     ExploreMemory.center = Triple(h.map.cameraPosition.target?.latitude ?: 0.0, h.map.cameraPosition.target?.longitude ?: 0.0, h.zoom)
-                    val s = ExploreMemory.searchedArea
-                    moved = s == null || !s.contains(h.visible().centerLat, h.visible().centerLon) || h.zoom < 11 && places.isEmpty()
+                    ExploreMemory.view = h.visible()
+                    if (cacheReady) ExploreMemory.show()
                 }
             },
             onClick = { h, at ->
@@ -204,18 +278,18 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
         Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(TrailKind.entries) { k ->
-                    FilterPill(k.label, Color(k.color), k.key in trailKinds) { trailKinds = if (k.key in trailKinds) trailKinds - k.key else trailKinds + k.key; moved = true }
+                    FilterPill(k.label, trailIcon(k), Color(k.color), k.key in trailKinds) { trailKinds = if (k.key in trailKinds) trailKinds - k.key else trailKinds + k.key }
                 }
             }
             Spacer(Modifier.height(6.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(PlaceKind.entries) { k ->
-                    FilterPill(k.label, Color(k.color), k.key in placeKinds) { placeKinds = if (k.key in placeKinds) placeKinds - k.key else placeKinds + k.key; moved = true }
+                    FilterPill(k.label, placeIcon(k), Color(k.color), k.key in placeKinds) { placeKinds = if (k.key in placeKinds) placeKinds - k.key else placeKinds + k.key }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
-                AnimatedVisibility(moved || loading, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility((needSearch && cacheReady) || loading, enter = fadeIn(), exit = fadeOut()) {
                     Row(Modifier.shadow(8.dp, CircleShape).clip(CircleShape).background(c.accent).clickable(enabled = !loading) { map?.let { search(it) } }
                         .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (loading) CircularProgressIndicator(Modifier.size(16.dp), color = c.onAccent, strokeWidth = 2.dp)
@@ -237,6 +311,10 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
                 currentLocation(context) { la, lo -> map?.me(la, lo, null, c.accent); map?.center(la, lo, 14.0) }
             }
             RoundButton(Icons.Default.DownloadForOffline, "Carte hors ligne") { map?.let { askOffline = it.visible() } }
+            // Zone déjà fouillée : on peut quand même relancer (nouveaux lieux dans OpenStreetMap…)
+            AnimatedVisibility(!needSearch && cacheReady && !loading, enter = fadeIn(), exit = fadeOut()) {
+                RoundButton(Icons.Default.Refresh, "Chercher à nouveau ici") { map?.let { search(it) } }
+            }
         }
 
         // Bas : itinéraires trouvés, ou le détail de ce qui est touché
@@ -271,15 +349,69 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
 }
 
 @Composable
-private fun FilterPill(label: String, color: Color, on: Boolean, onClick: () -> Unit) {
+private fun FilterPill(label: String, icon: ImageVector, color: Color, on: Boolean, onClick: () -> Unit) {
     val c = Palette.colors
     Row(
         Modifier.shadow(if (on) 4.dp else 2.dp, CircleShape).clip(CircleShape)
-            .background(if (on) color else c.card).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+            .background(if (on) color else c.card).clickable(onClick = onClick).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!on) { Box(Modifier.size(8.dp).clip(CircleShape).background(color)); Spacer(Modifier.width(6.dp)) }
+        // Même pictogramme que les repères sur la carte : la légende, c'est le filtre
+        Box(Modifier.size(22.dp).clip(CircleShape).background(if (on) Color.White.copy(alpha = 0.25f) else color), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+        Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.text)
+    }
+}
+
+/** Pictogrammes des catégories (filtres et repères). */
+private fun placeIcon(k: PlaceKind): ImageVector = when (k) {
+    PlaceKind.GYM -> Icons.Default.FitnessCenter
+    PlaceKind.WORKOUT -> Icons.Default.SportsGymnastics
+    PlaceKind.SKATE -> Icons.Default.Skateboarding
+    PlaceKind.POOL -> Icons.Default.Pool
+    PlaceKind.CLIMB -> Icons.Default.Landscape
+    PlaceKind.FIELD -> Icons.Default.SportsSoccer
+    PlaceKind.TRACK -> Icons.Default.Stadium
+    PlaceKind.PARK -> Icons.Default.Park
+    PlaceKind.WATER -> Icons.Default.WaterDrop
+}
+
+private fun trailIcon(k: TrailKind): ImageVector = when (k) {
+    TrailKind.HIKING -> Icons.Default.Hiking
+    TrailKind.MTB -> Icons.Default.PedalBike
+    TrailKind.BIKE -> Icons.Default.DirectionsBike
+    TrailKind.RUNNING -> Icons.Default.DirectionsRun
+}
+
+/**
+ * Repères de la carte, dessinés une fois : pastille de la couleur de la catégorie, liseré blanc, pictogramme blanc.
+ * Les itinéraires ont une pastille carrée arrondie, les lieux une ronde : on les distingue d'un coup d'œil.
+ */
+@Composable
+private fun rememberPins(): Map<String, android.graphics.Bitmap> {
+    val density = LocalDensity.current
+    val dir = LocalLayoutDirection.current
+    val specs = PlaceKind.entries.map { Triple("pin-p-${it.key}", Color(it.color), false) } +
+        TrailKind.entries.map { Triple("pin-t-${it.key}", Color(it.color), true) }
+    val painters = PlaceKind.entries.map { rememberVectorPainter(placeIcon(it)) } + TrailKind.entries.map { rememberVectorPainter(trailIcon(it)) }
+    return remember(density) {
+        specs.zip(painters).associate { (spec, painter) ->
+            val (name, color, square) = spec
+            val px = with(density) { 30.dp.toPx() }.roundToInt()
+            val ring = with(density) { 2.5.dp.toPx() }
+            val img = ImageBitmap(px, px)
+            CanvasDrawScope().draw(density, dir, androidx.compose.ui.graphics.Canvas(img), Size(px.toFloat(), px.toFloat())) {
+                val corner = if (square) CornerRadius(px * 0.28f) else CornerRadius(px / 2f)
+                drawRoundRect(Color.White, cornerRadius = corner)
+                drawRoundRect(color, topLeft = Offset(ring, ring), size = Size(px - 2 * ring, px - 2 * ring),
+                    cornerRadius = CornerRadius(corner.x - ring * 0.8f))
+                val ic = px * 0.56f
+                translate((px - ic) / 2, (px - ic) / 2) { with(painter) { draw(Size(ic, ic), colorFilter = ColorFilter.tint(Color.White)) } }
+            }
+            name to img.asAndroidBitmap()
+        }
     }
 }
 

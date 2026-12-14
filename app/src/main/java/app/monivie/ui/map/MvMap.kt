@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color as AColor
 import android.view.Gravity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +23,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.monivie.geo.Bounds
+import app.monivie.ui.LocalApp
+import app.monivie.ui.Palette
 import app.monivie.geo.GeoPoint
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -115,6 +118,28 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
         ).withFilter(Expression.gte(Expression.zoom(), Expression.literal(13.5f))))
     }
 
+    /**
+     * Repères à icône (pastille de couleur avec un pictogramme blanc), nom affiché de près.
+     * [images] : pictogrammes par nom, ajoutés au fond de carte s'il ne les a pas encore.
+     */
+    fun pins(id: String, items: List<Marker>, images: Map<String, android.graphics.Bitmap>) {
+        images.forEach { (k, b) -> if (style.getImage(k) == null) style.addImage(k, b) }
+        val fc = FeatureCollection.fromFeatures(items.map { m ->
+            Feature.fromGeometry(Point.fromLngLat(m.lon, m.lat)).apply {
+                addStringProperty("id", m.id); addStringProperty("icon", m.icon.orEmpty()); addStringProperty("name", m.label.orEmpty())
+            }
+        })
+        source(id, fc)
+        add(SymbolLayer(id, id).withProperties(
+            P.iconImage(Expression.get("icon")), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
+        ))
+        add(SymbolLayer("$id-label", id).withProperties(
+            P.textField(Expression.get("name")), P.textFont(arrayOf("Noto Sans Regular")), P.textSize(12f),
+            P.textOffset(arrayOf(0f, 1.4f)), P.textAnchor(Property.TEXT_ANCHOR_TOP), P.textOptional(true),
+            P.textColor(if (dark) "#F2F4F7" else "#14171A"), P.textHaloColor(if (dark) "#0E1114" else "#FFFFFF"), P.textHaloWidth(1.6f),
+        ).withFilter(Expression.gte(Expression.zoom(), Expression.literal(13.5f))))
+    }
+
     /** Ma position : point de couleur, halo de précision. */
     fun me(lat: Double, lon: Double, accuracy: Double?, color: Color) {
         val f = Feature.fromGeometry(Point.fromLngLat(lon, lat)).apply { addNumberProperty("acc", accuracy ?: 0.0) }
@@ -167,7 +192,14 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
     }
 }
 
-data class Marker(val id: String, val lat: Double, val lon: Double, val color: Color, val label: String? = null)
+data class Marker(val id: String, val lat: Double, val lon: Double, val color: Color, val label: String? = null, val icon: String? = null)
+
+/** Fond de carte sombre ? Seulement si l'appli est sombre et que c'est choisi dans Réglages › Apparence. */
+@Composable
+fun mapDark(): Boolean {
+    val wanted by LocalApp.current.prefs.darkMap.collectAsState()
+    return Palette.colors.isDark && wanted
+}
 
 /**
  * Carte MapLibre dans Compose. [onReady] est rappelée à chaque fond chargé (et au changement

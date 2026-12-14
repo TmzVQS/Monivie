@@ -88,6 +88,7 @@ import app.monivie.geo.Trail
 import app.monivie.geo.Overpass
 import app.monivie.geo.Podium
 import app.monivie.ui.map.MvMap
+import app.monivie.ui.map.mapDark
 import app.monivie.ui.map.Marker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -220,7 +221,7 @@ fun RouteDetailScreen(id: String) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
             item {
                 Box(Modifier.fillMaxWidth().height(400.dp)) {
-                    MvMap(Modifier.fillMaxSize(), dark = c.isDark, compassTopDp = 64, onReady = { h ->
+                    MvMap(Modifier.fillMaxSize(), dark = mapDark(), compassTopDp = 64, onReady = { h ->
                         h.line("route", pts, color, 5f)
                         if (pts.isNotEmpty()) h.markers("ends", listOf(
                             Marker("start", pts.first().lat, pts.first().lon, Color(0xFF30A46C)),
