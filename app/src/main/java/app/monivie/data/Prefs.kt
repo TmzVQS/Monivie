@@ -33,10 +33,6 @@ class Prefs(context: Context, name: String = "monivie") {
     private val _theme = MutableStateFlow(sp.getInt("theme", 0))
     val theme: StateFlow<Int> = _theme.asStateFlow()
     fun setTheme(v: Int) { sp.edit { putInt("theme", v) }; _theme.value = v }
-    /** Cartes sombres quand l'appli est en thème sombre ; sinon (par défaut) toujours claires, plus lisibles. */
-    private val _darkMap = MutableStateFlow(sp.getBoolean("carte_sombre", false))
-    val darkMap: StateFlow<Boolean> = _darkMap.asStateFlow()
-    fun setDarkMap(v: Boolean) { sp.edit { putBoolean("carte_sombre", v) }; _darkMap.value = v }
 
     // --- Priorité des sources ---
     /** Écran Aujourd'hui : ordre des blocs (clés de TodaySection), blocs masqués, mesures masquées. */
@@ -172,7 +168,6 @@ class Prefs(context: Context, name: String = "monivie") {
             remove("hc_changes"); remove("hc_synced")
         }
         _theme.value = sp.getInt("theme", 0)
-        _darkMap.value = sp.getBoolean("carte_sombre", false)
     }
 
     private fun portable(key: String) = key !in LOCAL_KEYS && !key.startsWith("backup_") && !key.startsWith("webdav_")

@@ -602,14 +602,6 @@ private fun AppearancePage() {
         Spacer(Modifier.height(8.dp))
         Chips(listOf(0, 1, 2), theme, { listOf("Système", "Clair", "Sombre")[it] }, { app.prefs.setTheme(it) })
     }
-    Spacer(Modifier.height(12.dp))
-    val darkMap by app.prefs.darkMap.collectAsState()
-    MvCard {
-        Text("Cartes", style = MaterialTheme.typography.titleMedium, color = c.text)
-        ToggleRow("Cartes sombres en thème sombre", darkMap) { app.prefs.setDarkMap(it) }
-        Text("Désactivé : les cartes restent claires (plus lisibles : chemins, parcs, relief), même quand l'appli est sombre.",
-            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-    }
 }
 
 @Composable

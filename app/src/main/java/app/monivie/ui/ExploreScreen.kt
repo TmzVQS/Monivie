@@ -82,6 +82,7 @@ import app.monivie.ui.map.MapHandle
 import app.monivie.ui.map.Marker
 import app.monivie.ui.map.MvMap
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.SportsGymnastics
@@ -173,6 +174,7 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
     var cacheReady by remember { mutableStateOf(false) }
     var autoSearch by remember { mutableStateOf(false) }
     val pins = rememberPins()
+    var askReset by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Picked?>(null) }
     var pickedGeom by remember { mutableStateOf<List<GeoPoint>>(emptyList()) }
     var map by remember { mutableStateOf<MapHandle?>(null) }
@@ -274,6 +276,20 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
                 }
             })
 
+        if (askReset) AlertDialog(
+            onDismissRequest = { askReset = false }, containerColor = c.card,
+            title = { Text("Réinitialiser Explorer ?", color = c.text) },
+            text = { Text("Moni-vie oublie les lieux, itinéraires et zones déjà trouvés. Les prochaines recherches repartiront d'OpenStreetMap.", color = c.textSecondary) },
+            confirmButton = { TextButton(onClick = {
+                askReset = false
+                cache.clear()
+                ExploreMemory.error.value = null
+                ExploreMemory.show()
+                picked = null; pickedGeom = emptyList()
+            }) { Text("Réinitialiser", color = c.bad) } },
+            dismissButton = { TextButton(onClick = { askReset = false }) { Text("Annuler", color = c.text) } },
+        )
+
         // Filtres
         Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -311,9 +327,21 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
                 currentLocation(context) { la, lo -> map?.me(la, lo, null, c.accent); map?.center(la, lo, 14.0) }
             }
             RoundButton(Icons.Default.DownloadForOffline, "Carte hors ligne") { map?.let { askOffline = it.visible() } }
-            // Zone déjà fouillée : on peut quand même relancer (nouveaux lieux dans OpenStreetMap…)
-            AnimatedVisibility(!needSearch && cacheReady && !loading, enter = fadeIn(), exit = fadeOut()) {
-                RoundButton(Icons.Default.Refresh, "Chercher à nouveau ici") { map?.let { search(it) } }
+            // Chercher à nouveau ici (nouveaux lieux dans OpenStreetMap…), ou tout oublier
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                RoundButton(Icons.Default.Refresh, "Actualiser ou réinitialiser") { menu = true }
+                androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = c.card) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Chercher à nouveau ici", color = c.text) },
+                        leadingIcon = { Icon(Icons.Default.Search, null, tint = c.text) },
+                        enabled = !loading,
+                        onClick = { menu = false; map?.let { search(it) } })
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Réinitialiser Explorer", color = c.bad) },
+                        leadingIcon = { Icon(Icons.Default.DeleteSweep, null, tint = c.bad) },
+                        onClick = { menu = false; askReset = true })
+                }
             }
         }
 

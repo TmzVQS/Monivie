@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Color as AColor
 import android.view.Gravity
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +22,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.monivie.geo.Bounds
-import app.monivie.ui.LocalApp
 import app.monivie.ui.Palette
 import app.monivie.geo.GeoPoint
 import org.maplibre.android.MapLibre
@@ -194,11 +192,60 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
 
 data class Marker(val id: String, val lat: Double, val lon: Double, val color: Color, val label: String? = null, val icon: String? = null)
 
-/** Fond de carte sombre ? Seulement si l'appli est sombre et que c'est choisi dans Réglages › Apparence. */
+/** Fond de carte sombre quand l'appli est en thème sombre. */
 @Composable
-fun mapDark(): Boolean {
-    val wanted by LocalApp.current.prefs.darkMap.collectAsState()
-    return Palette.colors.isDark && wanted
+fun mapDark(): Boolean = Palette.colors.isDark
+
+/**
+ * Le style sombre d'OpenFreeMap est presque noir : routes #181818 sur fond #0C0C0C, on ne les distingue pas.
+ * On garde le style (et les cartes hors ligne téléchargées avec), mais avec des couleurs de nuit plus lisibles :
+ * fond gris-bleu, routes nettement plus claires, eau bleue, parcs et bois verts.
+ */
+private val NIGHT: Map<String, List<Pair<String, String>>> = mapOf(
+    "background" to listOf("background-color" to "#1E232A"),
+    "water" to listOf("fill-color" to "#173049"),
+    "waterway" to listOf("line-color" to "#1F4566"),
+    "landcover_ice_shelf" to listOf("fill-color" to "#2A3038"),
+    "landcover_glacier" to listOf("fill-color" to "#2A3038"),
+    "landuse_residential" to listOf("fill-color" to "#232930"),
+    "landcover_wood" to listOf("fill-color" to "#1E3426"),
+    "landuse_park" to listOf("fill-color" to "#213D2B"),
+    "building" to listOf("fill-color" to "#2C323A", "fill-outline-color" to "#394049"),
+    "aeroway-taxiway" to listOf("line-color" to "#3A414A"),
+    "aeroway-runway-casing" to listOf("line-color" to "#4A525C"),
+    "aeroway-area" to listOf("fill-color" to "#262C33"),
+    "aeroway-runway" to listOf("line-color" to "#3A414A"),
+    "road_area_pier" to listOf("fill-color" to "#2A3038"),
+    "road_pier" to listOf("line-color" to "#3A414A"),
+    "highway_path" to listOf("line-color" to "#5E6875"),
+    "highway_minor" to listOf("line-color" to "#434B56"),
+    "highway_major_casing" to listOf("line-color" to "#5F6875"),
+    "highway_major_inner" to listOf("line-color" to "#4C5561"),
+    "highway_major_subtle" to listOf("line-color" to "#434B56"),
+    "highway_motorway_casing" to listOf("line-color" to "#75694F"),
+    "highway_motorway_inner" to listOf("line-color" to "#5E553F"),
+    "highway_motorway_subtle" to listOf("line-color" to "#4A4535"),
+    "railway_transit" to listOf("line-color" to "#4A5059"),
+    "railway_minor" to listOf("line-color" to "#4A5059"),
+    "railway" to listOf("line-color" to "#4A5059"),
+    "railway_transit_dashline" to listOf("line-color" to "#1E232A"),
+    "railway_minor_dashline" to listOf("line-color" to "#1E232A"),
+    "railway_dashline" to listOf("line-color" to "#1E232A"),
+    "water_name" to listOf("text-color" to "#7FA7C9", "text-halo-color" to "#173049"),
+    "highway_name_other" to listOf("text-color" to "#A9B0BA", "text-halo-color" to "#1E232A"),
+    "highway_name_motorway" to listOf("text-color" to "#C2B9A4"),
+    "boundary_state" to listOf("line-color" to "#5A616B"),
+    "boundary_country_z0-4" to listOf("line-color" to "#6A717B"),
+    "boundary_country_z5-" to listOf("line-color" to "#6A717B"),
+) + listOf("place_other", "place_suburb", "place_village", "place_town", "place_city", "place_city_large", "place_state",
+    "place_country_other", "place_country_minor", "place_country_major").associateWith { listOf("text-color" to "#C9CFD6") }
+
+private fun soften(style: Style) {
+    for ((id, props) in NIGHT) {
+        val layer = style.getLayer(id) ?: continue
+        // Une couche qui n'a pas la propriété (style modifié chez OpenFreeMap) est simplement laissée telle quelle
+        runCatching { layer.setProperties(*props.map { (k, v) -> org.maplibre.android.style.layers.PropertyValue(k, v) }.toTypedArray()) }
+    }
 }
 
 /**
@@ -261,6 +308,7 @@ fun MvMap(
                 isDoubleTapGesturesEnabled = interactive
             }
             map.setStyle(Style.Builder().fromUri(MapStyles.url(dark))) { style ->
+                if (dark) soften(style)
                 val h = MapHandle(map, style, density, dark)
                 handle = h
                 ready(h)
