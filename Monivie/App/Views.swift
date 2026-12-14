@@ -28,15 +28,34 @@ struct MonivieApp: App {
                 .task {
                     let args = ProcessInfo.processInfo.arguments
                     if let i = args.firstIndex(of: "-pair"), i + 1 < args.count { _ = app.pair(link: args[i + 1]); await app.sendIfDue() }
+                    // Comme toucher le premier téléphone trouvé sur le Wi-Fi (Bonjour)
+                    if let i = args.firstIndex(of: "-relier-wifi") {
+                        let wanted = i + 1 < args.count ? args[i + 1] : nil
+                        guard let f = await Finder.first(preferring: wanted), wanted == nil || f.name == wanted else { print("JUMELAGE-ERREUR rien trouvé"); return }
+                        print("TROUVE \(f.name)")
+                        var p = Pairer(endpoint: f.endpoint)
+                        do {
+                            try await p.start(deviceName: "iPhone (test wifi)")
+                            print("CODE-JUMELAGE \(p.code)")
+                            if try await p.waitForAcceptance() {
+                                let host = await Finder.resolve(f.endpoint) ?? ""
+                                print("ADRESSE \(host)")
+                                app.paired(Pairing(key: p.key, host: host, port: p.port, name: p.androidName, service: f.name))
+                                await app.send()
+                                print("ENVOI \(app.error ?? "ok") \(app.lastSummary)")
+                            } else { print("JUMELAGE-REFUSE") }
+                        } catch { print("JUMELAGE-ERREUR \(error)") }
+                    }
                     // Jumelage par code, comme le bouton « Relier », vers une adresse donnée
                     if let i = args.firstIndex(of: "-relier"), i + 1 < args.count {
-                        var p = Pairer(host: args[i + 1])
+                        var p = Pairer(endpoint: LocalHTTP.endpoint(host: args[i + 1], port: 47821)!)
                         do {
                             try await p.start(deviceName: "iPhone (test)")
                             print("CODE-JUMELAGE \(p.code)")
                             if try await p.waitForAcceptance() {
-                                app.paired(Pairing(key: p.key, host: args[i + 1], port: p.port, name: p.androidName))
+                                app.paired(Pairing(key: p.key, host: args[i + 1], port: p.port, name: p.androidName, service: nil))
                                 await app.send()
+                                print("ENVOI \(app.error ?? "ok") \(app.lastSummary)")
                             } else { print("JUMELAGE-REFUSE") }
                         } catch { print("JUMELAGE-ERREUR \(error)") }
                     }
@@ -185,7 +204,7 @@ struct PairSheet: View {
                         VStack(spacing: 14) {
                             Text("Vérifiez que « \(p.androidName) » affiche le même code, puis touchez « Oui, relier » sur le téléphone Android.")
                                 .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                            Text(String(p.code.prefix(3)) + " " + String(p.code.suffix(3)))
+                            Text(spaced(p.code))
                                 .font(.system(size: 48, weight: .bold, design: .rounded).monospacedDigit()).tracking(4)
                             ProgressView("En attente de la confirmation…").font(.footnote)
                         }
@@ -197,7 +216,7 @@ struct PairSheet: View {
                             HStack { ProgressView(); Text("  Recherche sur le Wi-Fi…").foregroundStyle(.secondary) }
                         }
                         ForEach(finder.found) { f in
-                            Button { Task { await connect(endpoint: f.endpoint) } } label: {
+                            Button { Task { await connect(endpoint: f.endpoint, service: f.name) } } label: {
                                 Label(f.name, systemImage: "iphone.gen3").foregroundStyle(.primary)
                             }.disabled(working)
                         }
@@ -207,7 +226,11 @@ struct PairSheet: View {
                     Section("Ou par son adresse") {
                         TextField("Adresse affichée sur Android (ex. 192.168.1.20)", text: $manual)
                             .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button("Relier") { Task { await connect(host: manual.trimmingCharacters(in: .whitespaces)) } }
+                        Button("Relier") {
+                            let h = manual.trimmingCharacters(in: .whitespaces)
+                            if let e = LocalHTTP.endpoint(host: h, port: 47821) { Task { await connect(endpoint: e, service: nil, typed: h) } }
+                            else { error = "Adresse invalide." }
+                        }
                             .disabled(manual.trimmingCharacters(in: .whitespaces).isEmpty || working)
                     }
                 }
@@ -221,21 +244,18 @@ struct PairSheet: View {
         }
     }
 
-    private func connect(endpoint: NWEndpoint) async {
-        working = true; error = nil
-        guard let host = await Finder.resolve(endpoint) else { error = "Impossible de joindre ce téléphone."; working = false; return }
-        await connect(host: host)
-    }
-
-    private func connect(host: String) async {
+    private func connect(endpoint: NWEndpoint, service: String?, typed: String? = nil) async {
         working = true; error = nil
         defer { working = false }
-        var p = Pairer(host: host)
+        var p = Pairer(endpoint: endpoint)
         do {
             try await p.start(deviceName: UIDevice.current.name)
             pairer = p
             if try await p.waitForAcceptance() {
-                app.paired(Pairing(key: p.key, host: host, port: p.port, name: p.androidName))
+                // Adresse gardée pour aller plus vite ensuite (sinon : recherche par le nom sur le Wi-Fi)
+                let resolved = await Finder.resolve(endpoint)
+                let host = resolved ?? typed ?? ""
+                app.paired(Pairing(key: p.key, host: host, port: p.port, name: p.androidName, service: service))
                 dismiss()
                 Task { await app.send() }
             } else {
@@ -248,3 +268,6 @@ struct PairSheet: View {
         }
     }
 }
+
+/// « 402359 » → « 402 359 ».
+private func spaced(_ code: String) -> String { String(code.prefix(3)) + " " + String(code.suffix(3)) }

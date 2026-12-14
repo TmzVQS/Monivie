@@ -90,7 +90,7 @@ final class AppModel {
             step = "Recherche du téléphone Android…"
             var link = Link(pairing: p)
             try await link.locate()
-            if link.pairing.host != p.host { p = link.pairing; Keychain.save(p); pairing = p }
+            if link.pairing != p { p = link.pairing; Keychain.save(p); pairing = p }
             let known = try await link.knownTracks()
             // Tout l'historique au premier envoi puis une fois par mois ; sinon les 7 derniers jours
             let full = lastFull.map { Date().timeIntervalSince($0) > 30 * 86_400 } ?? true

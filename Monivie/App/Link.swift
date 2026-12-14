@@ -15,92 +15,138 @@ enum LinkError: LocalizedError {
     }
 }
 
-/// Adresse http d'un téléphone : IPv4 telle quelle, IPv6 entre crochets (zone « %en0 » encodée).
-/// Jamais de plantage : une adresse impossible donne une URL qui échouera proprement (« introuvable »).
-func httpURL(host: String, port: Int, path: String) -> URL {
-    var h = host.trimmingCharacters(in: .whitespaces)
-    if h.contains(":") && !h.hasPrefix("[") {
-        h = "[" + h.replacingOccurrences(of: "%25", with: "%").replacingOccurrences(of: "%", with: "%25") + "]"
-    }
-    return URL(string: "http://\(h):\(port)\(path)") ?? URL(string: "http://0.0.0.0:\(port)\(path)")!
-}
+/// Petit client HTTP sur Network.framework, pour le réseau local seulement.
+/// Pas le chargeur web d'iOS (URLSession) : sa règle « App Transport Security » refuse le http vers une
+/// adresse IPv6 ou un nom local, alors qu'ici tout le contenu est déjà chiffré par l'appli (AES-256-GCM).
+enum LocalHTTP {
+    struct Response { let status: Int; let body: Data }
 
-/// Connexions vers le téléphone : IPv4 de préférence (adresse simple et stable sur le Wi-Fi de la maison).
-func ipv4Parameters() -> NWParameters {
-    let p = NWParameters.tcp
-    if let ip = p.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options { ip.version = .v4 }
-    return p
+    /// Adresse tapée ou mémorisée (IPv4, IPv6 avec ou sans « %en0 », nom .local) → point de connexion.
+    static func endpoint(host: String, port: Int) -> NWEndpoint? {
+        let h = host.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        guard !h.isEmpty, let p = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return nil }
+        return .hostPort(host: NWEndpoint.Host(h), port: p)
+    }
+
+    /// Une requête, une connexion (le téléphone répond « Connection: close »).
+    static func send(_ endpoint: NWEndpoint, method: String, path: String, headers: [String: String] = [:],
+                     body: Data = Data(), timeout: TimeInterval) async throws -> Response {
+        let exchange = Exchange(endpoint: endpoint)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { cont in
+                exchange.run(request: request(method: method, path: path, headers: headers, body: body), timeout: timeout, cont: cont)
+            }
+        } onCancel: { exchange.cancel() }
+    }
+
+    static func request(method: String, path: String, headers: [String: String], body: Data) -> Data {
+        var head = "\(method) \(path) HTTP/1.1\r\nHost: monivie\r\nConnection: close\r\nContent-Length: \(body.count)\r\n"
+        for (k, v) in headers { head += "\(k): \(v)\r\n" }
+        return Data((head + "\r\n").utf8) + body
+    }
+
+    /// Réponse complète dans [buffer] ? (en-têtes, puis Content-Length octets ; [ended] : connexion fermée).
+    static func parse(_ buffer: Data, ended: Bool) -> Response? {
+        guard let sep = buffer.range(of: Data("\r\n\r\n".utf8)) else { return nil }
+        let head = String(decoding: buffer[buffer.startIndex..<sep.lowerBound], as: UTF8.self)
+        let lines = head.components(separatedBy: "\r\n")
+        let parts = lines.first?.split(separator: " ") ?? []
+        guard parts.count >= 2, let status = Int(parts[1]) else { return nil }
+        var length: Int?
+        for l in lines.dropFirst() {
+            let kv = l.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            if kv.count == 2, kv[0].lowercased() == "content-length" { length = Int(kv[1]) }
+        }
+        let rest = Data(buffer[sep.upperBound...])
+        if let length {
+            return rest.count >= length ? Response(status: status, body: Data(rest.prefix(length))) : nil
+        }
+        return ended ? Response(status: status, body: rest) : nil
+    }
+
+    /// Une connexion et sa réponse ; une seule issue (réponse, erreur ou délai dépassé).
+    private final class Exchange: @unchecked Sendable {
+        private let connection: NWConnection
+        private let queue = DispatchQueue(label: "monivie.http")
+        private var buffer = Data()
+        private var done = false
+        private var cont: CheckedContinuation<Response, Error>?
+
+        init(endpoint: NWEndpoint) { connection = NWConnection(to: endpoint, using: .tcp) }
+
+        func run(request: Data, timeout: TimeInterval, cont: CheckedContinuation<Response, Error>) {
+            queue.async {
+                self.cont = cont
+                self.connection.stateUpdateHandler = { [weak self] s in
+                    guard let self else { return }
+                    switch s {
+                    case .ready:
+                        self.connection.send(content: request, completion: .contentProcessed { e in
+                            if let e { self.finish(.failure(e)) } else { self.receive() }
+                        })
+                    case .waiting, .failed: self.finish(.failure(LinkError.notFound))
+                    default: break
+                    }
+                }
+                self.connection.start(queue: self.queue)
+                self.queue.asyncAfter(deadline: .now() + timeout) { self.finish(.failure(LinkError.notFound)) }
+            }
+        }
+
+        private func receive() {
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, complete, error in
+                guard let self else { return }
+                if let data { self.buffer.append(data) }
+                if let r = LocalHTTP.parse(self.buffer, ended: complete || error != nil) { self.finish(.success(r)); return }
+                if complete || error != nil { self.finish(.failure(LinkError.notFound)); return }
+                self.receive()
+            }
+        }
+
+        func cancel() { queue.async { self.finish(.failure(CancellationError())) } }
+
+        private func finish(_ r: Result<Response, Error>) {
+            guard !done else { return }
+            done = true
+            connection.cancel()
+            cont?.resume(with: r)
+            cont = nil
+        }
+    }
 }
 
 struct Link {
     var pairing: Pairing
+    /// Là où le téléphone a répondu pendant cette session.
+    private(set) var endpoint: NWEndpoint?
 
-    private static let session: URLSession = {
-        let c = URLSessionConfiguration.ephemeral
-        c.timeoutIntervalForRequest = 600
-        c.timeoutIntervalForResource = 1800
-        c.waitsForConnectivity = false
-        return URLSession(configuration: c)
-    }()
+    init(pairing: Pairing) { self.pairing = pairing }
 
-    private func url(_ host: String, _ path: String) -> URL { httpURL(host: host, port: pairing.port, path: path) }
-
-    /// Le téléphone répond-il à cette adresse ?
-    private func ping(_ host: String) async -> Bool {
-        guard !host.isEmpty else { return false }
-        var r = URLRequest(url: url(host, "/v1/bonjour"))
-        r.timeoutInterval = 3
-        guard let (_, resp) = try? await Self.session.data(for: r) else { return false }
-        return (resp as? HTTPURLResponse)?.statusCode == 200
+    private static func ping(_ e: NWEndpoint) async -> Bool {
+        (try? await LocalHTTP.send(e, method: "GET", path: "/v1/bonjour", timeout: 4))?.status == 200
     }
 
-    /// Adresse actuelle du téléphone : la dernière connue, sinon recherche Bonjour (« _monivie._tcp »).
+    /// Retrouve le téléphone : à sa dernière adresse, sinon sur le Wi-Fi (Bonjour, « _monivie._tcp »).
     mutating func locate() async throws {
-        if await ping(pairing.host) { return }
-        if let found = await Self.browse(), await ping(found) { pairing.host = found; return }
+        if let e = LocalHTTP.endpoint(host: pairing.host, port: pairing.port), await Self.ping(e) { endpoint = e; return }
+        if let f = await Finder.first(preferring: pairing.service), await Self.ping(f.endpoint) {
+            endpoint = f.endpoint
+            pairing.service = f.name
+            if let h = await Finder.resolve(f.endpoint) { pairing.host = h }
+            return
+        }
         throw LinkError.notFound
     }
 
-    /// Cherche Moni-vie sur le réseau local (5 s au plus) et renvoie son adresse IP.
-    static func browse() async -> String? {
-        await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in
-            let browser = NWBrowser(for: .bonjour(type: "_monivie._tcp", domain: nil), using: .tcp)
-            let lock = NSLock()
-            var done = false
-            func finish(_ v: String?) {
-                lock.lock(); defer { lock.unlock() }
-                guard !done else { return }
-                done = true
-                browser.cancel()
-                cont.resume(returning: v)
-            }
-            browser.browseResultsChangedHandler = { results, _ in
-                guard let r = results.first else { return }
-                // Résolution : on se connecte un instant pour connaître l'adresse réelle
-                let c = NWConnection(to: r.endpoint, using: ipv4Parameters())
-                c.stateUpdateHandler = { s in
-                    if case .ready = s, case .hostPort(let h, _)? = c.currentPath?.remoteEndpoint {
-                        c.cancel(); finish("\(h)")
-                    } else if case .failed = s { c.cancel() }
-                }
-                c.start(queue: .global())
-            }
-            browser.start(queue: .global())
-            DispatchQueue.global().asyncAfter(deadline: .now() + 5) { finish(nil) }
-        }
-    }
-
     private func post(_ path: String, body: Data, headers: [String: String] = [:]) async throws -> Data {
-        var r = URLRequest(url: url(pairing.host, path))
-        r.httpMethod = "POST"
-        r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        headers.forEach { r.setValue($0.value, forHTTPHeaderField: $0.key) }
-        r.httpBody = try Box.seal(body, key: pairing.key, path: path)
-        let (data, resp) = try await Self.session.data(for: r)
-        guard let code = (resp as? HTTPURLResponse)?.statusCode else { throw LinkError.notFound }
-        if code == 401 { throw LinkError.refused }
-        guard code == 200 else { throw LinkError.server("Erreur du téléphone Android (\(code)).") }
-        guard let plain = try? Box.open(data, key: pairing.key, path: path) else { throw LinkError.refused }
+        guard let e = endpoint else { throw LinkError.notFound }
+        var h = headers
+        h["Content-Type"] = "application/octet-stream"
+        let r = try await LocalHTTP.send(e, method: "POST", path: path, headers: h,
+                                         body: try Box.seal(body, key: pairing.key, path: path), timeout: 900)
+        if r.status == 401 { throw LinkError.refused }
+        guard r.status == 200 else { throw LinkError.server("Erreur du téléphone Android (\(r.status)).") }
+        guard let plain = try? Box.open(r.body, key: pairing.key, path: path) else { throw LinkError.refused }
         return plain
     }
 
@@ -113,7 +159,9 @@ struct Link {
 
     /// Envoie un export (zip) ; `tracks` : seulement des tracés à ajouter ; `since` : envoi partiel (à partir de ce jour).
     func send(zip: Data, tracks: Bool, device: String, since: String? = nil) async throws -> String {
-        var h = ["X-Envoi": tracks ? "traces" : "complet", "X-Appareil": device]
+        // En-têtes HTTP : ASCII seulement (le nom de l'iPhone, avec ses accents, est encodé)
+        var h = ["X-Envoi": tracks ? "traces" : "complet",
+                 "X-Appareil": device.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "iPhone"]
         if let since { h["X-Depuis"] = since }
         let d = try await post("/v1/envoi", body: try Box.deflate(zip), headers: h)
         let o = try JSONSerialization.jsonObject(with: d) as? [String: Any]
@@ -122,7 +170,6 @@ struct Link {
     }
 }
 
-
 /// Un téléphone Android trouvé sur le Wi-Fi.
 struct Found: Identifiable, Hashable {
     let name: String
@@ -130,7 +177,7 @@ struct Found: Identifiable, Hashable {
     var id: String { name }
 }
 
-/// Recherche continue des téléphones (Bonjour), pour l'écran de jumelage.
+/// Recherche des téléphones (Bonjour) : en continu pour l'écran de jumelage, ou une fois pour un envoi.
 @MainActor
 @Observable
 final class Finder {
@@ -140,10 +187,7 @@ final class Finder {
     func start() {
         let b = NWBrowser(for: .bonjour(type: "_monivie._tcp", domain: nil), using: .tcp)
         b.browseResultsChangedHandler = { [weak self] results, _ in
-            let list = results.compactMap { r -> Found? in
-                if case .service(let name, _, _, _) = r.endpoint { return Found(name: name, endpoint: r.endpoint) }
-                return nil
-            }.sorted { $0.name < $1.name }
+            let list = Finder.list(results)
             Task { @MainActor in self?.found = list }
         }
         b.start(queue: .main)
@@ -152,16 +196,46 @@ final class Finder {
 
     func stop() { browser?.cancel(); browser = nil }
 
-    /// Adresse IP d'un téléphone trouvé (connexion d'un instant).
+    nonisolated static func list(_ results: Set<NWBrowser.Result>) -> [Found] {
+        results.compactMap { r -> Found? in
+            if case .service(let name, _, _, _) = r.endpoint { return Found(name: name, endpoint: r.endpoint) }
+            return nil
+        }.sorted { $0.name < $1.name }
+    }
+
+    /// Premier téléphone trouvé en 5 s au plus (celui qui porte [name] s'il est là).
+    nonisolated static func first(preferring name: String?) async -> Found? {
+        await withCheckedContinuation { (cont: CheckedContinuation<Found?, Never>) in
+            let browser = NWBrowser(for: .bonjour(type: "_monivie._tcp", domain: nil), using: .tcp)
+            let lock = NSLock()
+            var done = false
+            func finish(_ v: Found?) {
+                lock.lock(); defer { lock.unlock() }
+                guard !done else { return }
+                done = true
+                browser.cancel()
+                cont.resume(returning: v)
+            }
+            browser.browseResultsChangedHandler = { results, _ in
+                let l = list(results)
+                if let n = name { if let f = l.first(where: { $0.name == n }) { finish(f) } }
+                else if let f = l.first { finish(f) }
+            }
+            browser.start(queue: .global())
+            // Délai écoulé : le téléphone attendu n'a pas ce nom-là (renommé ?), on prend le premier venu
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) { finish(list(browser.browseResults).first) }
+        }
+    }
+
+    /// Adresse d'un téléphone trouvé (connexion d'un instant), gardée pour aller plus vite la fois suivante.
     nonisolated static func resolve(_ e: NWEndpoint) async -> String? {
         await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in
-            let c = NWConnection(to: e, using: ipv4Parameters())
+            let c = NWConnection(to: e, using: .tcp)
             let lock = NSLock(); var done = false
             func finish(_ v: String?) { lock.lock(); defer { lock.unlock() }; if done { return }; done = true; c.cancel(); cont.resume(returning: v) }
             c.stateUpdateHandler = { s in
-                if case .ready = s, case .hostPort(let h, _)? = c.currentPath?.remoteEndpoint {
-                    finish("\(h)")
-                } else if case .failed = s { finish(nil) }
+                if case .ready = s, case .hostPort(let h, _)? = c.currentPath?.remoteEndpoint { finish("\(h)") }
+                else if case .failed = s { finish(nil) }
             }
             c.start(queue: .global())
             DispatchQueue.global().asyncAfter(deadline: .now() + 5) { finish(nil) }
@@ -171,7 +245,7 @@ final class Finder {
 
 /// Jumelage : échange de clés avec le téléphone Android, puis attente de la confirmation du code.
 struct Pairer {
-    let host: String
+    let endpoint: NWEndpoint
     let port = 47821
     private let mine = P256.KeyAgreement.PrivateKey()
     private(set) var key = Data()
@@ -179,19 +253,15 @@ struct Pairer {
     private(set) var id = ""
     private(set) var androidName = ""
 
-    init(host: String) { self.host = host }
-
-    private func url(_ p: String) -> URL { httpURL(host: host, port: port, path: p) }
+    init(endpoint: NWEndpoint) { self.endpoint = endpoint }
 
     /// Envoie notre clé publique, reçoit celle du téléphone : les deux affichent alors le même code.
     mutating func start(deviceName: String) async throws {
-        var r = URLRequest(url: url("/v1/jumelage"))
-        r.httpMethod = "POST"; r.timeoutInterval = 8
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.httpBody = try JSONSerialization.data(withJSONObject: ["pub": mine.publicKey.x963Representation.base64EncodedString(), "nom": deviceName])
-        let (d, resp) = try await URLSession.shared.data(for: r)
-        let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
-        guard (resp as? HTTPURLResponse)?.statusCode == 200, let pub = (o?["pub"] as? String).flatMap({ Data(base64Encoded: $0) }), let id = o?["id"] as? String else {
+        let body = try JSONSerialization.data(withJSONObject: ["pub": mine.publicKey.x963Representation.base64EncodedString(), "nom": deviceName])
+        let r = try await LocalHTTP.send(endpoint, method: "POST", path: "/v1/jumelage",
+                                         headers: ["Content-Type": "application/json"], body: body, timeout: 10)
+        let o = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any]
+        guard r.status == 200, let pub = (o?["pub"] as? String).flatMap({ Data(base64Encoded: $0) }), let id = o?["id"] as? String else {
             throw LinkError.server((o?["erreur"] as? String) ?? "Le téléphone n'accepte pas de jumelage. Sur Android : Moni-vie › Réglages › iPhone et Apple Watch › « Relier un iPhone ».")
         }
         key = try PairingCrypto.sharedKey(mine: mine, androidPub: pub)
@@ -204,8 +274,8 @@ struct Pairer {
     func waitForAcceptance() async throws -> Bool {
         for _ in 0..<120 {
             try await Task.sleep(for: .seconds(1))
-            guard let (d, _) = try? await URLSession.shared.data(from: url("/v1/jumelage/\(id)")),
-                  let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { continue }
+            guard let r = try? await LocalHTTP.send(endpoint, method: "GET", path: "/v1/jumelage/\(id)", timeout: 5),
+                  let o = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any] else { continue }
             switch o["etat"] as? String {
             case "accepte":
                 // Preuve : un message chiffré avec la clé commune (personne d'autre ne peut le fabriquer)
