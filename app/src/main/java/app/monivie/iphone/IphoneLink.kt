@@ -303,7 +303,9 @@ object IphoneLink {
             runBlocking { app.appleImport.import(Uri.fromFile(f), since = from) }
             val s = app.appleImport.state.value
             if (s is AppleHealthImport.State.Error) error(s.message)
-            device?.takeIf { it.isNotBlank() }?.let { prefs(c).edit().putString("nom", it.take(60)).apply() }
+            // Nom de l'iPhone : encodé par l'iPhone (accents, apostrophes), décodé ici
+            device?.let { d -> runCatching { java.net.URLDecoder.decode(d, "UTF-8") }.getOrDefault(d) }?.takeIf { it.isNotBlank() }
+                ?.let { prefs(c).edit().putString("nom", it.take(60)).apply() }
             val withTrack = app.db.workouts(0, Long.MAX_VALUE).count { it.source == Sources.APPLE }
             val days = (s as? AppleHealthImport.State.Done)?.days ?: 0
             val text = "$days jour${if (days > 1) "s" else ""} de mesures, $withTrack séance${if (withTrack > 1) "s" else ""}"
