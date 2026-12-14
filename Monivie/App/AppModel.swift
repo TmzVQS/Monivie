@@ -1,4 +1,5 @@
 import Foundation
+import BackgroundTasks
 import Observation
 import Security
 import UIKit
@@ -20,6 +21,10 @@ final class AppModel {
     var error: String?
     var autoSend: Bool = UserDefaults.standard.object(forKey: "auto") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoSend, forKey: "auto") }
+    }
+    /** Option : envoi régulier quand l'iPhone est en charge et sur le Wi-Fi (désactivé par défaut). */
+    var nightSend: Bool = UserDefaults.standard.bool(forKey: "nuit") {
+        didSet { UserDefaults.standard.set(nightSend, forKey: "nuit"); NightSend.schedule(enabled: nightSend) }
     }
 
     let health = Health()
@@ -198,4 +203,31 @@ enum Keychain {
     }
 
     static func delete() { SecItemDelete(base as CFDictionary) }
+}
+
+/// Envoi de nuit (option) : une tâche de fond qu'iOS ne lance que l'iPhone branché et sur le réseau.
+enum NightSend {
+    static let id = "io.github.tmzvqs.monivie.nuit"
+
+    static func register(_ model: AppModel) {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: nil) { task in
+            guard let task = task as? BGProcessingTask else { task.setTaskCompleted(success: false); return }
+            let work = Task { @MainActor in
+                await model.backgroundSend()
+                task.setTaskCompleted(success: true)
+                schedule(enabled: model.nightSend)
+            }
+            task.expirationHandler = { work.cancel() }
+        }
+    }
+
+    static func schedule(enabled: Bool) {
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: id)
+        guard enabled else { return }
+        let r = BGProcessingTaskRequest(identifier: id)
+        r.requiresExternalPower = true          // jamais sur batterie
+        r.requiresNetworkConnectivity = true
+        r.earliestBeginDate = Date().addingTimeInterval(4 * 3600)
+        try? BGTaskScheduler.shared.submit(r)
+    }
 }

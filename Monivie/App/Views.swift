@@ -4,15 +4,25 @@ import MoniKit
 
 @main
 struct MonivieApp: App {
-    @State private var app = AppModel()
+    @State private var app: AppModel
     @Environment(\.scenePhase) private var phase
+
+    init() {
+        let model = AppModel()
+        _app = State(initialValue: model)
+        // À enregistrer avant la fin du lancement (exigence d'iOS), même si l'option est coupée
+        NightSend.register(model)
+    }
 
     var body: some Scene {
         WindowGroup {
             HomeView()
                 .environment(app)
                 .tint(.monivie)
-                .onChange(of: phase) { _, p in if p == .active { Task { await app.sendIfDue() } } }
+                .onChange(of: phase) { _, p in
+                    if p == .active { Task { await app.sendIfDue() } }
+                    if p == .background { NightSend.schedule(enabled: app.nightSend) }
+                }
                 #if DEBUG
                 // Versions de test : jumelage par argument (« -pair monivie://relier?… »), pour les essais au simulateur
                 .task {
@@ -137,7 +147,10 @@ struct HomeView: View {
         @Bindable var app = app
         return Card {
             Toggle("Envoyer à l'ouverture de l'appli", isOn: $app.autoSend)
-            Text("Au plus une fois par heure, si le téléphone Android est sur le même Wi-Fi. Après un entraînement, l'iPhone envoie aussi tout seul, appli fermée, si « Toujours prêt » est activé sur Android.").font(.caption).foregroundStyle(.secondary)
+            Text("Au plus une fois par heure, si le téléphone Android est sur le même Wi-Fi. Après un entraînement, une nuit ou une pesée, l'iPhone envoie aussi tout seul, appli fermée, si « Toujours prêt » est activé sur Android.").font(.caption).foregroundStyle(.secondary)
+            Divider()
+            Toggle("Envoyer aussi la nuit, en charge", isOn: $app.nightSend)
+            Text("Pour que les pas et le pouls arrivent même sans entraînement. Seulement quand l'iPhone est branché et sur le Wi-Fi (iOS choisit le moment, souvent la nuit) : aucun effet sur la batterie.").font(.caption).foregroundStyle(.secondary)
             Divider()
             Button("Relier à nouveau") { pairing = true }
             Button("Délier", role: .destructive) { confirmUnpair = true }
