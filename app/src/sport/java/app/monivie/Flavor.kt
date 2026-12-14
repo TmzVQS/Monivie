@@ -29,6 +29,11 @@ object Flavor {
                 nav.tab = Tab.ACTIVITIES
                 if (nav.stack.lastOrNull() !is Route.Record) nav.push(Route.Record())
             }
+            // Notification « recherche terminée » : Explorer, avec le résultat
+            app.monivie.geo.AroundService.OPEN -> {
+                nav.tab = Tab.EXPLORE
+                nav.stack.clear()
+            }
             // Fichier de trace ouvert ou partagé (GPX, FIT, KML…)
             Intent.ACTION_VIEW -> {
                 val u = intent.data ?: return false

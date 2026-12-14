@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import app.monivie.geo.AroundService
 import app.monivie.geo.geoStore
 import android.annotation.SuppressLint
 import android.content.Context
@@ -134,7 +135,69 @@ private sealed interface Picked {
 }
 
 /** Mémoire de la carte entre deux visites de l'onglet (zone, résultats), et ce qui a déjà été trouvé (gardé sur le téléphone). */
-private object ExploreMemory {
+/**
+ * Recherche « autour de moi », lancée par Explorer et menée par [app.monivie.geo.AroundService] : le cercle est
+ * découpé en cases (les serveurs refusent les très grandes zones), fouillées une à une, les plus proches d'abord ;
+ * une case déjà fouillée ce mois-ci n'est pas redemandée.
+ */
+internal object Around {
+    class Request(val lat: Double, val lon: Double, val km: Double, val places: Set<PlaceKind>, val trails: Set<TrailKind>)
+    /** Message de fin, pour la notification. */
+    class Result(val title: String, val text: String)
+
+    /** Demande en attente du service (passée sans la sérialiser). */
+    @Volatile var pending: Request? = null
+    /** Explorer est à l'écran (alors pas de notification de fin). */
+    @Volatile var onScreen = false
+
+    /** Fait la recherche ; null si elle a été annulée (✕, ou autre recherche lancée entre-temps). */
+    suspend fun run(context: android.content.Context, r: Request, onProgress: (String) -> Unit): Result? {
+        val m = ExploreMemory
+        val cache = m.cache(context)
+        cache.load()
+        val me = Triple(r.lat, r.lon, r.km)
+        val keys = r.places.map(ExploreCache::placeKey) + r.trails.map(ExploreCache::trailKey)
+        val tiles = Overpass.tiles(r.lat, r.lon, r.km)
+        var failed = 0
+        var lastError: String? = null
+        for ((i, t) in tiles.withIndex()) {
+            if (m.radius.value != me) break
+            if (cache.covered(keys, t)) continue
+            val text = if (tiles.size > 1) "zone ${i + 1} sur ${tiles.size}" else null
+            m.progress.value = text
+            onProgress(text ?: "Lieux et itinéraires d'OpenStreetMap…")
+            runCatching { Overpass.search(r.places, r.trails, t, Overpass.TILE_DEG) }
+                .onSuccess { f -> cache.putPlaces(r.places, t, f.places); cache.putTrails(r.trails, t, f.trails); m.show() }
+                .onFailure { failed++; lastError = it.message }
+        }
+        val cancelled = m.radius.value != me
+        // Sauf si une recherche plus récente tourne : c'est elle qui dira quand elle a fini
+        if (!cancelled || m.radius.value == null) { m.progress.value = null; m.aroundRunning.value = false }
+        if (cancelled) return null
+        m.show()
+        val km = r.km.roundToInt()
+        // Vrais totaux dans le cercle (la carte, elle, en montre au plus 3000 et 600)
+        val area = Overpass.around(r.lat, r.lon, r.km)
+        fun inside(lat: Double, lon: Double, slack: Double = 1.0) = Geo.distance(r.lat, r.lon, lat, lon) <= r.km * 1000 * slack
+        val places = cache.places(r.places, area, max = Int.MAX_VALUE).count { inside(it.lat, it.lon) }
+        val trails = cache.trails(r.trails, area, max = Int.MAX_VALUE).count { inside(it.lat, it.lon, 1.15) }
+        m.error.value = when {
+            failed == 0 -> if (places == 0 && trails == 0) "Rien trouvé à moins de $km km pour ces catégories." else null
+            failed == tiles.size -> lastError
+            else -> "$failed zone${if (failed > 1) "s" else ""} sur ${tiles.size} n'${if (failed > 1) "ont" else "a"} pas répondu : relancez pour compléter (le reste est gardé)."
+        }
+        fun count(n: Int, one: String, many: String) = "$n ${if (n > 1) many else one}"
+        return when {
+            failed == tiles.size -> Result("Recherche impossible", "Les serveurs OpenStreetMap n'ont pas répondu. Touchez pour réessayer dans Explorer.")
+            places == 0 && trails == 0 -> Result("Recherche terminée", "Rien trouvé à moins de $km km pour ces catégories.")
+            else -> Result("Recherche terminée à $km km",
+                listOf(count(places, "lieu", "lieux"), count(trails, "itinéraire", "itinéraires")).filter { !it.startsWith("0 ") }.joinToString(" et ") +
+                    (if (failed > 0) ". $failed zone${if (failed > 1) "s" else ""} sans réponse : relancez pour compléter." else ". Touchez pour voir la carte."))
+        }
+    }
+}
+
+internal object ExploreMemory {
     var center: Triple<Double, Double, Double>? = null
     /** Zone affichée et catégories choisies, pour montrer ce qu'on connaît déjà. */
     @Volatile var view: Bounds? = null
@@ -194,6 +257,22 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
     val nav = LocalNav.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Notifications (Android 13+) : pour suivre la recherche autour de moi et savoir quand elle est finie
+    val askNotif = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    // Explorer à l'écran : pas de notification « terminée » (et celle qui reste s'efface)
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> { Around.onScreen = true; AroundService.clearDone(context) }
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> Around.onScreen = false
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs); Around.onScreen = false }
+    }
     var placeKinds by rememberSaveable { mutableStateOf(setOf(PlaceKind.GYM.key, PlaceKind.WORKOUT.key, PlaceKind.SKATE.key)) }
     var trailKinds by rememberSaveable { mutableStateOf(setOf(TrailKind.HIKING.key, TrailKind.MTB.key)) }
     val places by ExploreMemory.places.collectAsState()
@@ -253,31 +332,13 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
         if (pk.isEmpty() && tk.isEmpty()) { m.error.value = "Choisissez au moins une catégorie."; return }
         m.error.value = null
         m.radius.value = Triple(lat, lon, km)
-        m.show()
-        val keys = pk.map(ExploreCache::placeKey) + tk.map(ExploreCache::trailKey)
-        val tiles = Overpass.tiles(lat, lon, km)
         m.aroundRunning.value = true
-        app.scope.launch(Dispatchers.IO) {
-            var failed = 0
-            var lastError: String? = null
-            tiles.forEachIndexed { i, t ->
-                if (m.radius.value != Triple(lat, lon, km)) return@forEachIndexed   // autre recherche lancée entre-temps
-                if (cache.covered(keys, t)) return@forEachIndexed
-                m.progress.value = if (tiles.size > 1) "zone ${i + 1} sur ${tiles.size}" else null
-                runCatching { Overpass.search(pk, tk, t, Overpass.TILE_DEG) }
-                    .onSuccess { f -> cache.putPlaces(pk, t, f.places); cache.putTrails(tk, t, f.trails); m.show() }
-                    .onFailure { failed++; lastError = it.message }
-            }
-            m.progress.value = null
-            // Une nouvelle recherche par rayon a pris le relais : c'est elle qui dira quand elle a fini
-            if (m.radius.value.let { it == null || it == Triple(lat, lon, km) }) m.aroundRunning.value = false
-            m.show()
-            m.error.value = when {
-                failed == 0 -> if (m.places.value.isEmpty() && m.trails.value.isEmpty()) "Rien trouvé à moins de ${km.roundToInt()} km pour ces catégories." else null
-                failed == tiles.size -> lastError
-                else -> "$failed zone${if (failed > 1) "s" else ""} sur ${tiles.size} n'${if (failed > 1) "ont" else "a"} pas répondu : relancez pour compléter (le reste est gardé)."
-            }
-        }
+        m.show()
+        // Au premier plan (notification) : continue appli en fond ou écran verrouillé
+        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context,
+                android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            askNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        AroundService.start(context, Around.Request(lat, lon, km, pk, tk))
     }
     // Position, puis recherche autour (la position est demandée si besoin)
     fun aroundMe(km: Double) {

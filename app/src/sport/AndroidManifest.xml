@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Recherche « autour de moi » : continue appli en fond, avec une notification -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Capteurs Bluetooth (ceinture cardio, cadence, puissance) : jamais pour localiser -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -82,6 +84,12 @@
             android:name=".geo.RecordService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!-- Recherche « autour de moi » (OpenStreetMap), jusqu'au bout même écran verrouillé -->
+        <service
+            android:name=".geo.AroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
     </application>
 </manifest>
