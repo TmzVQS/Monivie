@@ -62,6 +62,8 @@ fun Color.hex(): String = String.format("#%06X", 0xFFFFFF and toArgb())
 
 /** Accès simple à une carte chargée : tracés, repères, cadrage. */
 class MapHandle(val map: MapLibreMap, val style: Style, private val density: Float, val dark: Boolean) {
+    /** Faux une fois la carte fermée ou son fond remplacé : une position GPS arrivée en retard ne touche plus à rien. */
+    @Volatile var alive = true
 
     private fun source(id: String, fc: FeatureCollection) {
         val s = style.getSourceAs<GeoJsonSource>(id)
@@ -75,6 +77,7 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
 
     /** Tracé d'une trace ou d'un parcours, avec un liseré pour ressortir sur la carte. */
     fun line(id: String, points: List<GeoPoint>, color: Color, width: Float = 5f, dashed: Boolean = false, opacity: Float = 1f) {
+        if (!alive) return
         val fc = FeatureCollection.fromFeatures(points.groupBy { it.seg }.values.filter { it.size >= 2 }.map { seg ->
             Feature.fromGeometry(LineString.fromLngLats(seg.map { Point.fromLngLat(it.lon, it.lat) }))
         })
@@ -91,6 +94,7 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
     }
 
     fun remove(id: String) {
+        if (!alive) return
         listOf("$id-label", id, "$id-casing", "$id-halo").forEach { l -> style.getLayer(l)?.let { style.removeLayer(it) } }
         style.getSource(id)?.let { style.removeSource(it) }
     }
@@ -99,6 +103,7 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
      * Repères ronds colorés. Chaque repère : identifiant, position, couleur, nom (affiché de près).
      */
     fun markers(id: String, items: List<Marker>, radius: Float = 7f, labels: Boolean = true) {
+        if (!alive) return
         val fc = FeatureCollection.fromFeatures(items.map { m ->
             Feature.fromGeometry(Point.fromLngLat(m.lon, m.lat)).apply {
                 addStringProperty("id", m.id); addStringProperty("color", m.color.hex()); addStringProperty("name", m.label.orEmpty())
@@ -121,6 +126,7 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
      * [images] : pictogrammes par nom, ajoutés au fond de carte s'il ne les a pas encore.
      */
     fun pins(id: String, items: List<Marker>, images: Map<String, android.graphics.Bitmap>) {
+        if (!alive) return
         images.forEach { (k, b) -> if (style.getImage(k) == null) style.addImage(k, b) }
         val fc = FeatureCollection.fromFeatures(items.map { m ->
             Feature.fromGeometry(Point.fromLngLat(m.lon, m.lat)).apply {
@@ -140,6 +146,7 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
 
     /** Ma position : point de couleur, halo de précision. */
     fun me(lat: Double, lon: Double, accuracy: Double?, color: Color) {
+        if (!alive) return
         val f = Feature.fromGeometry(Point.fromLngLat(lon, lat)).apply { addNumberProperty("acc", accuracy ?: 0.0) }
         source("me", FeatureCollection.fromFeature(f))
         // Rayon du halo en pixels = précision (m) / mètres par pixel au niveau de zoom actuel
@@ -162,6 +169,7 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
     }
 
     fun fit(b: Bounds, paddingDp: IntArray = intArrayOf(48, 48, 48, 48), animate: Boolean = false) {
+        if (!alive) return
         if (b.north - b.south < 0.0005 && b.east - b.west < 0.0005) { center(b.centerLat, b.centerLon, 15.0, animate); return }
         val bounds = LatLngBounds.from(b.north, b.east, b.south, b.west)
         val px = paddingDp.map { (it * density).toInt() }
@@ -170,6 +178,7 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
     }
 
     fun center(lat: Double, lon: Double, zoom: Double? = null, animate: Boolean = true) {
+        if (!alive) return
         val u = if (zoom != null) CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), zoom) else CameraUpdateFactory.newLatLng(LatLng(lat, lon))
         if (animate) map.animateCamera(u, 500) else map.moveCamera(u)
     }
@@ -272,7 +281,9 @@ fun MvMap(
     val wired = remember { booleanArrayOf(false) }
     val view = remember {
         MapStyles.init(context)
-        MapView(context).apply { onCreate(null) }
+        // TextureView plutôt que SurfaceView : la carte suit les fondus entre écrans et le défilement,
+        // au lieu de rester affichée par-dessus un instant en changeant d'onglet
+        MapView(context, org.maplibre.android.maps.MapLibreMapOptions.createFromAttributes(context).textureMode(true)).apply { onCreate(null) }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -290,6 +301,7 @@ fun MvMap(
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) view.onResume()
         onDispose {
             lifecycle.removeObserver(obs)
+            handle?.alive = false
             view.onPause(); view.onStop(); view.onDestroy()
         }
     }
@@ -307,6 +319,7 @@ fun MvMap(
                 isTiltGesturesEnabled = false
                 isDoubleTapGesturesEnabled = interactive
             }
+            handle?.alive = false
             map.setStyle(Style.Builder().fromUri(MapStyles.url(dark))) { style ->
                 if (dark) soften(style)
                 val h = MapHandle(map, style, density, dark)

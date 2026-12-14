@@ -251,6 +251,8 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
                     h.map.moveCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(org.maplibre.android.geometry.LatLng(mem.first, mem.second), mem.third))
                     ExploreMemory.view = h.visible()
                     if (cacheReady) ExploreMemory.show()
+                    // Retour sur la carte : le point de ma position est redessiné (sans recentrer)
+                    currentLocation(context) { la, lo -> h.me(la, lo, null, c.accent) }
                 } else {
                     h.center(46.6, 2.4, 5.0, animate = false)
                     var first = true
