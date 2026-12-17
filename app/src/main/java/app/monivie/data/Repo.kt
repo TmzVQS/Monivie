@@ -81,11 +81,14 @@ class Repo(
                     // supprime rien, sinon les données de ce type disparaîtraient ; on garde ce qui est arrivé
                     // et la prochaine synchro reprend du même point.
                     val complete = r.errors.isEmpty()
-                    if (complete) db.deleteRange(Sources.HEALTH_CONNECT, from, today, null, zone)
-                    db.putSamples(r.samples)
-                    db.putDaily(r.daily)
-                    if (complete) db.deleteWorkouts(Sources.HEALTH_CONNECT, from.atStartOfDay(zone).toInstant().toEpochMilli(), today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
-                    db.putWorkouts(r.workouts)
+                    if (complete) {
+                        db.replaceRange(Sources.HEALTH_CONNECT, from, today, r.daily, r.samples, null, zone)
+                        db.replaceWorkouts(Sources.HEALTH_CONNECT, from.atStartOfDay(zone).toInstant().toEpochMilli(), today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), r.workouts)
+                    } else {
+                        db.putSamples(r.samples)
+                        db.putDaily(r.daily)
+                        db.putWorkouts(r.workouts)
+                    }
                     r.heightCm?.let { if (!prefs.heightManual && prefs.heightCm <= 0) prefs.heightCm = it }
                     errors += r.errors
                     if (complete) {
@@ -105,7 +108,7 @@ class Repo(
                 prefs.withingsLastReport = withingsReport(w)
                 changed()
             }
-            computeDerived()
+            runCatching { computeDerived() }.onFailure { Log.w(TAG, "calculs", it); errors += "Calculs : ${it.message}" }
             prefs.lastSync = System.currentTimeMillis()
             _sync.value = SyncState(running = false, errors = errors, last = prefs.lastSync)
             changed()
@@ -128,18 +131,20 @@ class Repo(
 
     /** IMC à partir du poids retenu chaque jour et de la taille du profil. */
     fun computeDerived() {
-        db.deleteSource(Sources.COMPUTED)
         val h = prefs.heightCm
-        val first = db.firstDay() ?: return
+        val first = db.firstDay() ?: run { db.deleteSource(Sources.COMPUTED); return }
         val today = LocalDate.now(zone)
         val weights = series(Metric.WEIGHT, first, today)
+        val out = mutableListOf<Db.Daily>()
         if (h in 100.0..250.0) {
-            db.putDaily(weights.map { (day, w) -> Db.Daily(Metric.BMI, day, Sources.COMPUTED, w / ((h / 100) * (h / 100))) })
+            out += (weights.map { (day, w) -> Db.Daily(Metric.BMI, day, Sources.COMPUTED, w / ((h / 100) * (h / 100))) })
         }
-        computeEnergy(first, today, weights)
+        computeEnergy(first, today, weights, out)
         // Minutes de sport du jour : d'après les séances, toutes sources fusionnées
         val all = workouts(first, today)
-        db.putDaily(all.groupBy { it.start.atZone(zone).toLocalDate() }.map { (d, l) -> Db.Daily(Metric.EXERCISE_MIN, d, Sources.COMPUTED, l.sumOf { it.minutes }) })
+        out += all.groupBy { it.start.atZone(zone).toLocalDate() }.map { (d, l) -> Db.Daily(Metric.EXERCISE_MIN, d, Sources.COMPUTED, l.sumOf { it.minutes }) }
+        // Seules les valeurs qui changent sont écrites (des années de calculs étaient réécrites à chaque synchro)
+        db.replaceRange(Sources.COMPUTED, LocalDate.of(1900, 1, 1), LocalDate.of(2999, 12, 31), out, null)
     }
 
     // ------------------------------------------------------------------ Sport
@@ -182,23 +187,26 @@ class Repo(
     }
 
     /** Poids du jour, sinon le dernier connu avant (jusqu'à 1 an). */
-    private fun weightOn(weights: Map<LocalDate, Double>, day: LocalDate): Double? =
-        weights.entries.lastOrNull { !it.key.isAfter(day) && !it.key.isBefore(day.minusYears(1)) }?.value
+    private fun weightOn(weights: java.util.TreeMap<LocalDate, Double>, day: LocalDate): Double? =
+        weights.floorEntry(day)?.takeIf { !it.key.isBefore(day.minusYears(1)) }?.value
+
+    /** Valeurs mesurées par un appareil ou une appli (sans celles calculées ici). */
+    private fun measured(metric: Metric, from: LocalDate, to: LocalDate): Map<LocalDate, Double> =
+        db.daily(metric, from, to).mapNotNull { (d, m) -> resolve(m.filterKeys { it != Sources.COMPUTED }, metric)?.let { d to it } }.toMap()
 
     /**
      * Métabolisme de base, calories actives (d'après les pas) et calories totales estimés, source « calcul » :
      * ils ne servent que les jours où aucun appareil ne les mesure (priorité la plus basse).
      */
-    private fun computeEnergy(first: LocalDate, today: LocalDate, weights: Map<LocalDate, Double>) {
+    private fun computeEnergy(first: LocalDate, today: LocalDate, weights: Map<LocalDate, Double>, out: MutableList<Db.Daily>) {
         if (weights.isEmpty()) return
-        val sorted = weights.toSortedMap()
-        val out = mutableListOf<Db.Daily>()
+        val sorted = java.util.TreeMap(weights)
         val birth = prefs.birthDate
         val h = prefs.heightCm
         val profileOk = birth != null && h in 100.0..250.0
-        val realBmr = series(Metric.BMR, first, today)
+        val realBmr = measured(Metric.BMR, first, today)
         val steps = series(Metric.STEPS, first, today)
-        val realActive = series(Metric.ACTIVE_KCAL, first, today)
+        val realActive = measured(Metric.ACTIVE_KCAL, first, today)
         val start = maxOf(first, sorted.firstKey())
         var d = start
         while (!d.isAfter(today)) {
@@ -215,7 +223,6 @@ class Repo(
             }
             d = d.plusDays(1)
         }
-        db.putDaily(out)
     }
 
     /** Part de la journée écoulée (1 pour les jours passés) : la dépense de repos s'accumule heure par heure. */

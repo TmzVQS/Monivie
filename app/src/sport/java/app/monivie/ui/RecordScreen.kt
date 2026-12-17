@@ -11,10 +11,6 @@ import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -59,7 +55,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -70,10 +65,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -113,6 +108,7 @@ fun RecordScreen(routeId: String?) {
     var follow by remember { mutableStateOf(true) }
     var finishing by remember { mutableStateOf(false) }
     var map by remember { mutableStateOf<MapHandle?>(null) }
+    var centered by remember(map) { mutableStateOf<Pair<Double, Double>?>(null) }
 
     val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
@@ -135,7 +131,12 @@ fun RecordScreen(routeId: String?) {
         if (live.points.size >= 2) m.line("trace", live.points, accent, 5f)
         if (lat != null && lon != null) {
             m.me(lat, lon, acc, accent)
-            if (follow) m.center(lat, lon, if (m.zoom < 13) 16.0 else null)
+            // Carte recentrée seulement après un vrai déplacement : à l'arrêt, elle ne se redessine pas sans cesse
+            if (follow && (centered?.let { (a, b) -> Geo.distance(a, b, lat, lon) > 4 } != false || m.zoom < 13)) {
+                m.center(lat, lon, if (m.zoom < 13) 16.0 else null)
+                centered = lat to lon
+            }
+            if (!follow) centered = null
         }
     }
     LaunchedEffect(map, routePts) { if (routePts.isNotEmpty() && lat == null) map?.fit(routePts) }
@@ -312,10 +313,13 @@ fun SportChip(s: Sport, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun StartButton(ready: Boolean, onClick: () -> Unit) {
     val c = Palette.colors
-    val pulse = rememberInfiniteTransition(label = "pulse")
-    val s by pulse.animateFloat(1f, if (ready) 1.12f else 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "s")
+    // Quelques battements quand le GPS est prêt, puis plus rien à redessiner
+    val pulse = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(ready) {
+        if (ready) repeat(4) { pulse.animateTo(1.12f, tween(1100)); pulse.animateTo(1f, tween(1100)) } else pulse.snapTo(1f)
+    }
     Box(contentAlignment = Alignment.Center) {
-        Box(Modifier.size(96.dp).scale(s).clip(CircleShape).background(c.accent.copy(alpha = 0.18f)))
+        Box(Modifier.size(96.dp).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }.clip(CircleShape).background(c.accent.copy(alpha = 0.18f)))
         Box(
             Modifier.size(84.dp).shadow(12.dp, CircleShape).clip(CircleShape)
                 .background(Brush.linearGradient(listOf(c.accent, Color(0xFFFF8A4C))))
@@ -371,14 +375,15 @@ private fun GpsPill(granted: Boolean, acc: Double?) {
 @Composable
 private fun GpsPreview(onFix: (Location) -> Unit) {
     val context = LocalContext.current
-    DisposableEffect(Unit) {
+    // Seulement écran affiché : appli quittée ou téléphone verrouillé avant le départ, le GPS s'éteint
+    androidx.lifecycle.compose.LifecycleStartEffect(Unit) {
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val l = LocationListener { onFix(it) }
         runCatching {
             lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { if (System.currentTimeMillis() - it.time < 120_000) onFix(it) }
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, l, Looper.getMainLooper())
         }
-        onDispose { runCatching { lm.removeUpdates(l) } }
+        onStopOrDispose { runCatching { lm.removeUpdates(l) } }
     }
 }
 

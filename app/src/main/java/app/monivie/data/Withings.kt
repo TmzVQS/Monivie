@@ -135,8 +135,7 @@ class Withings(
                 daily += fetchActivity(from, to)
                 from = to.plusDays(1)
             }
-            db.deleteRange(Sources.WITHINGS, start, end, SLEEP_ACTIVITY_METRICS, z)
-            db.putDaily(daily)
+            db.replaceRange(Sources.WITHINGS, start, end, daily, emptyList(), SLEEP_ACTIVITY_METRICS, z)
         } catch (e: AuthException) {
             ok = false; errors += e.message ?: "Connexion Withings refusée"
         } catch (t: Throwable) {
@@ -151,8 +150,7 @@ class Withings(
                 list += fetchWorkouts(from, to)
                 from = to.plusDays(1)
             }
-            db.deleteWorkouts(Sources.WITHINGS, start.atStartOfDay(z).toInstant().toEpochMilli(), end.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli())
-            db.putWorkouts(list)
+            db.replaceWorkouts(Sources.WITHINGS, start.atStartOfDay(z).toInstant().toEpochMilli(), end.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli(), list)
         } catch (e: AuthException) {
             ok = false; errors += e.message ?: "Connexion Withings refusée"
         } catch (t: Throwable) {

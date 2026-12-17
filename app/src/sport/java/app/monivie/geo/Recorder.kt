@@ -162,7 +162,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private val handler = Handler(Looper.getMainLooper())
     private var lastNotif = 0L
     private val tick = object : Runnable {
-        override fun run() { publish(); handler.postDelayed(this, 1000) }
+        override fun run() { publish(); handler.postDelayed(this, if (screenOn()) 1000 else 5000) }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -173,7 +173,8 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startInForeground()
+        // Relancé par Android en arrière-plan, le service peut ne plus avoir droit au GPS : l'enregistrement reste « à reprendre »
+        if (runCatching { startInForeground() }.isFailure) { stopSelf(); return START_NOT_STICKY }
         val p = Recorder.prefs(this)
         when (intent?.action) {
             START -> if (builder == null) {
@@ -190,12 +191,14 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 status = LiveRecording.Status.PAUSED
                 builder?.pause()
                 p.edit { putLong("elapsed", elapsedBefore); putBoolean("paused", true) }
+                gps()
                 publish()
             }
             RESUME -> if (status == LiveRecording.Status.PAUSED) {
                 activeSince = System.currentTimeMillis()
                 status = LiveRecording.Status.RUNNING
                 p.edit { putBoolean("paused", false) }
+                gps()
                 publish()
             }
             SPORT -> {
@@ -211,30 +214,39 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             RESTORE, null -> if (builder == null) {
                 val id = p.getString("track", null)
                 if (id == null) { stopSelf(); return START_NOT_STICKY }
-                begin(id, Sport.of(p.getString("sport", null)), p.getLong("elapsed", 0), app.db.track(id))
+                // Relancé par Android pendant une pause demandée : on reste en pause
+                val paused = intent == null && p.getBoolean("paused", false)
+                if (!paused) p.edit { putBoolean("paused", false) }
+                begin(id, Sport.of(p.getString("sport", null)), p.getLong("elapsed", 0), app.db.track(id), paused)
             }
         }
         return START_STICKY
     }
 
-    private fun begin(id: String, sport: Sport, elapsed: Long, saved: List<GeoPoint>) {
+    private fun begin(id: String, sport: Sport, elapsed: Long, saved: List<GeoPoint>, paused: Boolean = false) {
         track = id
         index = saved.size
         builder = TrackBuilder(sport).also { if (saved.isNotEmpty()) { it.restore(saved); it.pause() } }
         elapsedBefore = elapsed
         activeSince = System.currentTimeMillis()
-        status = LiveRecording.Status.RUNNING
+        status = if (paused) LiveRecording.Status.PAUSED else LiveRecording.Status.RUNNING
         listen()
         if (hub == null && Sensors.paired(this).isNotEmpty()) hub = SensorHub(this).also { it.start() }
         handler.removeCallbacks(tick); handler.post(tick)
     }
 
-    @SuppressLint("MissingPermission", "WakelockTimeout")
-    private fun listen() {
+    /** Une position par seconde pendant l'activité, une toutes les 10 s pendant une pause (batterie). */
+    @SuppressLint("MissingPermission")
+    private fun gps() {
         val lm = getSystemService(LOCATION_SERVICE) as LocationManager
         if (Recorder.hasPermission(this)) runCatching {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper())
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, if (status == LiveRecording.Status.PAUSED) 10_000L else 1000L, 0f, this, Looper.getMainLooper())
         }
+    }
+
+    @SuppressLint("WakelockTimeout")
+    private fun listen() {
+        gps()
         val sm = getSystemService(SENSOR_SERVICE) as SensorManager
         sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
         if (wake == null) wake = (getSystemService(POWER_SERVICE) as PowerManager)
@@ -257,7 +269,8 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         }
         val kept = b.add(fix)
         if (kept != null) track?.let { app.db.appendTrackPoint(it, index++, kept) }
-        publish()
+        // Écran éteint : personne ne regarde les chiffres, la notification est mise à jour toutes les 5 s
+        if (screenOn() || System.currentTimeMillis() - lastNotif > 5000) publish()
     }
 
     override fun onSensorChanged(e: SensorEvent) {
@@ -267,6 +280,8 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     @Deprecated("Android < 10") override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
     override fun onProviderEnabled(provider: String) = Unit
     override fun onProviderDisabled(provider: String) = Unit
+
+    private fun screenOn() = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
 
     private fun publish() {
         val b = builder ?: return

@@ -61,6 +61,8 @@ class Nav {
     val stack = mutableStateListOf<Route>()
     /** Jour affiché sur « Aujourd'hui » (garde le jour choisi en revenant d'un détail). */
     var day by androidx.compose.runtime.mutableStateOf(LocalDate.now())
+    /** Date du jour à la dernière ouverture de l'appli (pour passer au jour suivant après minuit). */
+    var openedOn: LocalDate = LocalDate.now()
     /** Formulaire de saisie manuelle ouvert (mesure proposée par défaut). */
     var manualEntry by androidx.compose.runtime.mutableStateOf<Metric?>(null)
     var manualOpen by androidx.compose.runtime.mutableStateOf(false)

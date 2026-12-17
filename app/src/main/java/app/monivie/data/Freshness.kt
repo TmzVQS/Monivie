@@ -31,10 +31,20 @@ object Freshness {
     }
 
     /** Les données ont-elles changé depuis la dernière sauvegarde ? */
-    fun changed(context: Context): Boolean = mark(context).let { !it.exists() || it.readText().trim().toLongOrNull() != signature(context) }
+    fun changed(context: Context): Boolean {
+        val lines = runCatching { mark(context).readLines() }.getOrDefault(emptyList())
+        val at = signature(context)
+        if (lines.firstOrNull()?.trim()?.toLongOrNull() == at) return false
+        // Fichier touché sans que les données aient changé (valeurs calculées…) : pas de nouvelle sauvegarde
+        if (lines.size < 2 || runCatching { db(context).fingerprint() }.getOrNull() != lines[1]) return true
+        runCatching { mark(context).writeText("$at\n${lines[1]}") }
+        return false
+    }
+
+    private fun db(context: Context) = (context.applicationContext as app.monivie.MonivieApp).db
 
     /** À appeler juste après une sauvegarde réussie (et après avoir noté sa date dans les réglages). */
-    fun saved(context: Context) = runCatching { mark(context).writeText(signature(context).toString()) }
+    fun saved(context: Context) = runCatching { mark(context).writeText("${signature(context)}\n${db(context).fingerprint()}") }
 
     private fun prefs(context: Context) = context.getSharedPreferences("sauvegarde-soir", Context.MODE_PRIVATE)
 

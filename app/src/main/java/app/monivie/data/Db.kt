@@ -153,8 +153,14 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
 
     fun putWorkouts(list: List<Workout>) {
         if (list.isEmpty()) return
+        // Séances déjà en base à l'identique : rien à réécrire
+        val known = workouts(list.minOf { it.start.toEpochMilli() }, list.maxOf { it.start.toEpochMilli() } + 1).associateBy { it.id }
+        val fresh = list.filter { w ->
+            known[w.id] != w.copy(start = Instant.ofEpochMilli(w.start.toEpochMilli()), end = Instant.ofEpochMilli(w.end.toEpochMilli()))
+        }
+        if (fresh.isEmpty()) return
         writableDatabase.transaction {
-            for (w in list) insertWithOnConflict("workouts", null, ContentValues().apply {
+            for (w in fresh) insertWithOnConflict("workouts", null, ContentValues().apply {
                 put("id", w.id); put("source", w.source); put("sport", w.sport.key)
                 put("start", w.start.toEpochMilli()); put("end_time", w.end.toEpochMilli())
                 put("distance", w.distanceM); put("kcal", w.activeKcal); put("avg_hr", w.avgHr); put("max_hr", w.maxHr); put("title", w.title)
@@ -184,6 +190,16 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     fun deleteWorkouts(sourcePrefix: String, fromMs: Long = Long.MIN_VALUE, toMs: Long = Long.MAX_VALUE) {
         writableDatabase.delete("workouts", "(source = ? OR source LIKE ?) AND start >= ? AND start < ?",
             arrayOf(sourcePrefix, "$sourcePrefix:%", fromMs.toString(), toMs.toString()))
+    }
+
+    /** Remplace les séances d'une source sur une période, sans toucher à celles qui n'ont pas changé. */
+    fun replaceWorkouts(sourcePrefix: String, fromMs: Long, toMs: Long, list: List<Workout>) {
+        val keep = list.mapTo(HashSet()) { it.id }
+        writableDatabase.transaction {
+            workouts(fromMs, toMs).filter { (it.source == sourcePrefix || it.source.startsWith("$sourcePrefix:")) && it.id !in keep }
+                .forEach { delete("workouts", "id = ?", arrayOf(it.id)) }
+            putWorkouts(list)
+        }
     }
 
     fun deleteWorkout(id: String) { writableDatabase.delete("workouts", "id = ?", arrayOf(id)) }
@@ -277,12 +293,12 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     fun putDaily(values: Collection<Daily>) {
         if (values.isEmpty()) return
         writableDatabase.transaction {
-            values.forEach { d ->
-                if (!d.value.isFinite()) return@forEach
-                insertWithOnConflict("daily", null, ContentValues().apply {
-                    put("metric", d.metric.key); put("day", d.day.toString())
-                    put("source", d.source); put("value", d.value)
-                }, SQLiteDatabase.CONFLICT_REPLACE)
+            compileStatement(upsert("daily", "day")).use { st ->
+                values.forEach { d ->
+                    if (!d.value.isFinite()) return@forEach
+                    st.bindString(1, d.metric.key); st.bindString(2, d.day.toString()); st.bindString(3, d.source); st.bindDouble(4, d.value)
+                    st.execute()
+                }
             }
         }
     }
@@ -291,14 +307,65 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     fun putSamples(values: Collection<Sample>) {
         if (values.isEmpty()) return
         writableDatabase.transaction {
-            values.forEach { s ->
-                if (!s.value.isFinite()) return@forEach
-                insertWithOnConflict("samples", null, ContentValues().apply {
-                    put("metric", s.metric.key); put("time", s.time)
-                    put("source", s.source); put("value", s.value)
-                }, SQLiteDatabase.CONFLICT_REPLACE)
+            compileStatement(upsert("samples", "time")).use { st ->
+                values.forEach { s ->
+                    if (!s.value.isFinite()) return@forEach
+                    st.bindString(1, s.metric.key); st.bindLong(2, s.time); st.bindString(3, s.source); st.bindDouble(4, s.value)
+                    st.execute()
+                }
             }
         }
+    }
+
+    /** Écrit une valeur seulement si elle est nouvelle ou différente : une synchro sans nouveauté n'écrit rien sur le téléphone. */
+    private fun upsert(table: String, at: String) = "INSERT OR REPLACE INTO $table (metric, $at, source, value) SELECT ?1, ?2, ?3, ?4 " +
+        "WHERE NOT EXISTS (SELECT 1 FROM $table WHERE metric = ?1 AND $at = ?2 AND source = ?3 AND value = ?4)"
+
+    /**
+     * Remplace les données d'une source sur une période par celles qu'on vient de relire : seules les lignes disparues,
+     * nouvelles ou modifiées sont touchées. [samples] nul : mesures ponctuelles laissées telles quelles.
+     */
+    fun replaceRange(sourcePrefix: String, from: LocalDate, to: LocalDate, daily: List<Daily>, samples: List<Sample>?,
+                     metrics: Collection<Metric>? = null, zone: ZoneId = ZoneId.systemDefault()) {
+        val metricClause = metrics?.joinToString(",", " AND metric IN (", ")") { "'${it.key}'" } ?: ""
+        /** Lignes déjà en base sur la période ; celles qui ne sont plus dans [keep] sont effacées. */
+        fun known(table: String, at: String, lo: String, hi: String, keep: Set<Triple<String, String, String>>): Map<Triple<String, String, String>, Double> {
+            val old = HashMap<Triple<String, String, String>, Double>()
+            readableDatabase.rawQuery("SELECT metric, $at, source, value FROM $table WHERE (source = ? OR source LIKE ?) AND $at >= ? AND $at <= ?$metricClause",
+                arrayOf(sourcePrefix, "$sourcePrefix:%", lo, hi)).use { c ->
+                while (c.moveToNext()) old[Triple(c.getString(0), c.getString(1), c.getString(2))] = c.getDouble(3)
+            }
+            old.keys.filter { it !in keep }.forEach { (m, t, src) -> writableDatabase.delete(table, "metric = ? AND $at = ? AND source = ?", arrayOf(m, t, src)) }
+            return old
+        }
+        writableDatabase.transaction {
+            val days = daily.filter { it.value.isFinite() }.associateBy { Triple(it.metric.key, it.day.toString(), it.source) }
+            val oldDays = known("daily", "day", from.toString(), to.toString(), days.keys)
+            putDaily(days.filter { (k, d) -> oldDays[k] != d.value }.values)
+            if (samples != null) {
+                val points = samples.filter { it.value.isFinite() }.associateBy { Triple(it.metric.key, it.time.toString(), it.source) }
+                val oldPoints = known("samples", "time", from.atStartOfDay(zone).toInstant().toEpochMilli().toString(),
+                    (to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1).toString(), points.keys)
+                putSamples(points.filter { (k, p) -> oldPoints[k] != p.value }.values)
+            }
+        }
+    }
+
+    /** Empreinte des données (hors valeurs calculées, qui bougent d'elles-mêmes) : dit si une sauvegarde est à refaire. */
+    fun fingerprint(): String {
+        val crc = java.util.zip.CRC32()
+        fun add(sql: String) = readableDatabase.rawQuery(sql, null).use { c ->
+            while (c.moveToNext()) {
+                for (i in 0 until c.columnCount) { crc.update((c.getString(i) ?: "-").toByteArray()); crc.update(31) }
+            }
+        }
+        add("SELECT metric, day, source, value FROM daily WHERE source <> '${Sources.COMPUTED}' ORDER BY metric, day, source")
+        add("SELECT metric, time, source, value FROM samples ORDER BY metric, time, source")
+        add("SELECT * FROM workouts ORDER BY id")
+        add("SELECT * FROM routes ORDER BY id")
+        add("SELECT track, COUNT(*), MAX(t) FROM track_points GROUP BY track ORDER BY track")
+        add("SELECT route, COUNT(*) FROM route_points GROUP BY route ORDER BY route")
+        return crc.value.toString()
     }
 
     /** Efface les données d'une source sur une période (avant de les relire à jour). */
@@ -400,9 +467,9 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
             "SELECT MAX(day) FROM daily WHERE metric = ? AND day <= ?", arrayOf(metric.key, upTo.toString())
         ).use { c -> if (c.moveToFirst() && !c.isNull(0)) LocalDate.parse(c.getString(0)) else null }
 
-    /** Premier jour avec des données (toutes mesures). */
+    /** Premier jour avec des données (toutes mesures, hors valeurs calculées). */
     fun firstDay(): LocalDate? =
-        readableDatabase.rawQuery("SELECT MIN(day) FROM daily", null).use { c ->
+        readableDatabase.rawQuery("SELECT MIN(day) FROM daily WHERE source <> '${Sources.COMPUTED}'", null).use { c ->
             if (c.moveToFirst() && !c.isNull(0)) LocalDate.parse(c.getString(0)) else null
         }
 

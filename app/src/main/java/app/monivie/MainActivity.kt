@@ -11,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -68,7 +69,10 @@ import app.monivie.iphone.IphoneLink
 
 class MainActivity : ComponentActivity() {
 
-    private val nav = Nav()
+    /** Gardée quand Android recrée l'écran (thème clair/sombre, téléphone tourné) : on reste où l'on était. */
+    class NavHolder : androidx.lifecycle.ViewModel() { val nav = Nav() }
+    private val holder: NavHolder by viewModels()
+    private val nav get() = holder.nav
     private lateinit var hcLauncher: ActivityResultLauncher<Set<String>>
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,7 +87,7 @@ class MainActivity : ComponentActivity() {
             }
             app.repo.changed()
         }
-        handleIntent(intent)
+        if (savedInstanceState == null) handleIntent(intent)
 
         setContent {
             val theme by app.prefs.theme.collectAsState()
@@ -119,6 +123,11 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         val app = application as MonivieApp
         app.updater.onAppVisible()
+        if (app.prefs.autoCheckUpdates) app.updater.checkIfDue()
+        // Appli gardée ouverte depuis la veille : « Aujourd'hui » montre bien aujourd'hui
+        val today = java.time.LocalDate.now()
+        if (nav.day == nav.openedOn) nav.day = today
+        nav.openedOn = today
         // Moni-vie ouvert : prêt à recevoir les envois de l'iPhone jumelé
         IphoneLink.acquire(this)
         // Synchronisation à l'ouverture (pas plus d'une fois toutes les 2 minutes)
