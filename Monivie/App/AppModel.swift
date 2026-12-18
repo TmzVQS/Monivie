@@ -48,9 +48,18 @@ final class AppModel {
     func backgroundSend() async {
         guard anyPaired, !sending else { return }
         if let d = lastSent, Date().timeIntervalSince(d) < 15 * 60 { return }
-        let id = UIApplication.shared.beginBackgroundTask(withName: "envoi-sante")
-        await send(quietlyIfAbsent: true)
-        UIApplication.shared.endBackgroundTask(id)
+        // Sans gestionnaire d'expiration, iOS tue l'appli si l'envoi dépasse le temps accordé en arrière-plan :
+        // l'envoi est alors annulé proprement (on réessaiera à la prochaine occasion) et la tâche rendue une seule fois
+        var id = UIBackgroundTaskIdentifier.invalid
+        let work = Task { await send(quietlyIfAbsent: true) }
+        id = UIApplication.shared.beginBackgroundTask(withName: "envoi-sante") {
+            work.cancel()
+            MainActor.assumeIsolated {
+                if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid }
+            }
+        }
+        await work.value
+        if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid }
     }
 
     /// Jumelage réussi (code vérifié sur les deux écrans).
@@ -126,8 +135,8 @@ final class AppModel {
             lastSent = Date(); lastSummary = parts.joined(separator: " · ")
             UserDefaults.standard.set(lastSent, forKey: "dernierEnvoi"); UserDefaults.standard.set(lastSummary, forKey: "resume")
         }
-        // Envoi automatique et Android absent : pas d'alerte, on réessaiera
-        if quietlyIfAbsent && absent == problems.count { return }
+        // Envoi automatique et Android absent, ou envoi coupé par iOS (arrière-plan) : pas d'alerte, on réessaiera
+        if quietlyIfAbsent && (absent == problems.count || Task.isCancelled) { return }
         if !problems.isEmpty { error = problems.joined(separator: "\n") }
     }
 
