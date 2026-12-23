@@ -43,6 +43,20 @@ L'appli sport, à côté : **[télécharger Moni-sport](https://github.com/TmzVQ
 - **Me proposer un parcours** : choisissez rando, course, balade, vélo, VTT ou roller et une distance ; Moni-sport calcule trois **boucles** qui partent de là où vous êtes et y reviennent, par les chemins et petites routes (avec dénivelé et durée estimée), et montre les **itinéraires balisés** proches de cette longueur.
 - **Capteurs Bluetooth** : ceinture ou brassard **cardio**, capteur de **cadence**/vitesse vélo, capteur de **puissance**, capteur de **foulée** (norme Bluetooth : Polar, Garmin, Wahoo, Decathlon…). Pouls, cadence et puissance en direct et dans la trace ; **zones cardio** de chaque sortie.
 - **Cartes hors ligne** : gardez sur le téléphone la zone de votre choix (fond clair et sombre, jusqu'aux chemins).
+- **Coach vocal** : dans les écouteurs, tous les 500 m à 5 km ou toutes les 5 à 30 minutes : distance, temps, allure ou vitesse, dernier kilomètre, pouls ; la musique baisse le temps de la phrase. Voix du téléphone, hors ligne.
+- **Fractionné guidé** : 30/30, 4 × 4 min, 6 × 400 m, marche/course pour débuter… ou votre propre séance ; chaque étape est annoncée et le téléphone vibre. **Bouton Tour** pendant l'enregistrement, et tableau des tours ensuite.
+- **Progrès** : **objectifs** par semaine, mois ou année (distance, durée, dénivelé, sorties, pour un sport ou tous), **série** de semaines actives, courbe **forme et fatigue** (charge d'entraînement d'après le pouls, ou le sport et la vitesse), **effort** de chaque sortie, **calendrier** du mois, **records** de tous les temps, **temps possibles** sur 5 km, 10 km, semi et marathon, et **VO₂max** estimée.
+- **Segments** : choisissez un morceau d'une sortie (une côte, un tour de lac) ; chaque passage, passé ou à venir, est chronométré et classé. Votre classement personnel, sans serveur.
+- **Matériel** : chaussures et vélos, km cumulés, alerte d'usure, choisis d'office selon le sport.
+- **Carte de chaleur** de toutes vos traces, **rogner** une sortie (GPS oublié en route), et **export GPX sans le début ni la fin** pour ne pas montrer d'où vous partez.
+
+Pourquoi ces fonctions, et ce qui a été laissé de côté : [audit face à Strava et aux autres](docs/AUDIT-MONISPORT.md).
+
+<p>
+<img src="docs/screenshots/18-fractionne-tours.png" width="200" alt="Fractionné guidé et tours pendant l'enregistrement" />
+<img src="docs/screenshots/19-progres.png" width="200" alt="Objectifs, forme et fatigue, calendrier" />
+<img src="docs/screenshots/20-coach.png" width="200" alt="Réglages du coach vocal" />
+</p>
 
 ## D'où viennent les données
 

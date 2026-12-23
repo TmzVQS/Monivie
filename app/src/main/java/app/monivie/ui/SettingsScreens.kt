@@ -9,6 +9,8 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PhoneIphone
 import app.monivie.iphone.IphoneLink
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -177,6 +179,14 @@ fun SettingsScreen(padding: PaddingValues) {
                     SettingRow("Capteurs Bluetooth", "Cardio, cadence, puissance, foulée", Icons.Default.Bluetooth, c.category(Category.HEART)) {
                         nav.push(Route.Sub(Page.SENSORS))
                     }
+                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
+                    SettingRow("Coach et fractionné", "Annonces vocales, séances guidées, confidentialité", Icons.Default.RecordVoiceOver, c.category(Category.ACTIVITY)) {
+                        nav.push(Route.Sub(Page.COACH))
+                    }
+                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
+                    SettingRow("Matériel", "Chaussures et vélos, usure", Icons.AutoMirrored.Filled.DirectionsRun, c.category(Category.BODY)) {
+                        nav.push(Route.Sub(Page.GEAR))
+                    }
                 } else {
                     HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                     SettingRow("Écran Aujourd'hui", "Blocs affichés, ordre, mesures", Icons.Default.Dashboard, c.category(Category.HEART)) {
@@ -211,7 +221,7 @@ fun SubScreen(page: Page, padding: PaddingValues) {
                 Page.APPEARANCE -> AppearancePage()
                 Page.TODAY_LAYOUT -> TodayLayoutPage()
                 Page.UPDATES -> UpdatesPage()
-                Page.OFFLINE, Page.SENSORS, Page.LEADERBOARD -> Flavor.PageContent(page)
+                Page.OFFLINE, Page.SENSORS, Page.LEADERBOARD, Page.PROGRESS, Page.GEAR, Page.COACH, Page.SEGMENTS, Page.HEATMAP -> Flavor.PageContent(page)
                 Page.IPHONE -> IphonePage()
                 Page.ABOUT -> AboutPage()
             }

@@ -1,0 +1,204 @@
+package app.monivie.geo
+
+import app.monivie.MonivieApp
+import app.monivie.data.Db
+import app.monivie.data.Energy
+import app.monivie.data.Metric
+import app.monivie.data.Repo
+import app.monivie.data.Sport
+import app.monivie.data.Workout
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+
+/**
+ * Objectifs, matériel, segments, tours, coach vocal, records : tout est rangé dans la base
+ * (table sport_kv), donc gardé dans les sauvegardes. Les calculs lourds (meilleurs efforts,
+ * passages sur les segments) sont faits une fois par sortie puis gardés.
+ */
+class SportData(private val db: Db, private val repo: Repo) {
+    private val zone: ZoneId get() = ZoneId.systemDefault()
+
+    // ------------------------------------------------------------ Réglages
+
+    var voice: Voice.Settings
+        get() = Voice.fromJson(db.kv("coach"))
+        set(v) { db.putKv("coach", Voice.toJson(v)); repo.changed() }
+
+    /** Début et fin des traces cachés à l'export (m, 0 : rien). */
+    var privacyMeters: Int
+        get() = db.kv("confidentialite")?.toIntOrNull() ?: 0
+        set(v) { db.putKv("confidentialite", v.toString()); repo.changed() }
+
+    // ------------------------------------------------------------ Objectifs
+
+    var goals: List<Goal>
+        get() = Goal.listFromJson(db.kv("objectifs"))
+        set(v) { db.putKv("objectifs", Goal.listToJson(v)); repo.changed() }
+
+    fun newId(prefix: String) = prefix + ":" + UUID.randomUUID().toString().take(8)
+
+    // ------------------------------------------------------------ Matériel
+
+    var gear: List<Gear>
+        get() = Gear.listFromJson(db.kv("materiel"))
+        set(v) { db.putKv("materiel", Gear.listToJson(v)); repo.changed() }
+
+    fun gearOf(workoutId: String): String? = db.kv("materiel-de:$workoutId")
+    fun setGear(workoutId: String, gearId: String?) { db.putKv("materiel-de:$workoutId", gearId); repo.changed() }
+
+    /** Km de chaque matériel (identifiant → km). */
+    fun gearKm(): Map<String, Double> {
+        val list = gear
+        if (list.isEmpty()) return emptyMap()
+        val byWorkout = db.kvPrefix("materiel-de:").mapKeys { it.key.removePrefix("materiel-de:") }
+        val all = allWorkouts().associateBy { it.id }
+        return list.associate { g -> g.id to g.km(byWorkout.filterValues { it == g.id }.keys.mapNotNull { all[it] }) }
+    }
+
+    // ------------------------------------------------------------ Tours
+
+    fun laps(trackId: String): List<Long> = Laps.fromJson(db.kv("tours:$trackId"))
+    fun setLaps(trackId: String, marks: List<Long>) = db.putKv("tours:$trackId", marks.takeIf { it.isNotEmpty() }?.let { Laps.toJson(it) })
+
+    // ------------------------------------------------------------ Fractionné
+
+    var intervalPlans: List<IntervalPlan>
+        get() = intervalPlansFromJson(db.kv("fractionnes"))
+        set(v) { db.putKv("fractionnes", intervalPlansToJson(v)); repo.changed() }
+
+    // ------------------------------------------------------------ Segments
+
+    fun segments(): List<Segment> = db.kvPrefix("segment:").values.mapNotNull { runCatching { Segment.fromJson(JSONObject(it)) }.getOrNull() }
+        .sortedByDescending { it.created }
+
+    fun efforts(segmentId: String): List<SegmentEffort> = SegmentEffort.listFromJson(db.kv("passages:$segmentId")).sortedBy { it.seconds }
+
+    /** Nouveau segment tiré d'une sortie : il est aussitôt cherché dans toutes les sorties du même genre. */
+    suspend fun createSegment(name: String, sport: Sport, points: List<GeoPoint>): Segment = withContext(Dispatchers.IO) {
+        val s = Segment(newId("segment"), name.ifBlank { "Segment" }, sport, points, System.currentTimeMillis())
+        db.putKv(s.id, s.toJson().toString())
+        val found = allWorkouts().filter { it.trackId != null && it.sport in sport.family() }
+            .flatMap { w -> Segments.efforts(s.points, w.trackId!!, db.track(w.trackId)) }
+        db.putKv("passages:${s.id}", SegmentEffort.listToJson(found))
+        repo.changed()
+        s
+    }
+
+    fun deleteSegment(id: String) { db.putKv(id, null); db.putKv("passages:$id", null); repo.changed() }
+
+    fun renameSegment(s: Segment, name: String) { db.putKv(s.id, s.copy(name = name).toJson().toString()); repo.changed() }
+
+    /** Passages de cette sortie sur les segments déjà faits (après l'enregistrement ou l'import). */
+    fun matchSegments(w: Workout, points: List<GeoPoint>): List<Pair<Segment, SegmentEffort>> {
+        val trackId = w.trackId ?: return emptyList()
+        val out = ArrayList<Pair<Segment, SegmentEffort>>()
+        for (s in segments()) {
+            if (w.sport !in s.sport.family()) continue
+            val mine = Segments.efforts(s.points, trackId, points)
+            val others = efforts(s.id).filter { it.trackId != trackId }
+            db.putKv("passages:${s.id}", SegmentEffort.listToJson(others + mine))
+            mine.forEach { out += s to it }
+        }
+        return out
+    }
+
+    /** Passages de cette sortie, avec le rang parmi tous les passages du segment. */
+    data class SegmentResult(val segment: Segment, val effort: SegmentEffort, val rank: Int, val count: Int, val best: Double)
+
+    fun segmentResults(trackId: String): List<SegmentResult> = segments().flatMap { s ->
+        val all = efforts(s.id)
+        all.filter { it.trackId == trackId }.map { e -> SegmentResult(s, e, all.indexOf(e) + 1, all.size, all.first().seconds) }
+    }
+
+    /** Une sortie supprimée : ses passages et son matériel s'en vont avec elle. */
+    fun forget(w: Workout) {
+        db.putKv("materiel-de:${w.id}", null)
+        w.trackId?.let { t ->
+            db.putKv("tours:$t", null); db.putKv("records:$t", null)
+            for (s in segments()) {
+                val all = efforts(s.id)
+                if (all.any { it.trackId == t }) db.putKv("passages:${s.id}", SegmentEffort.listToJson(all.filter { it.trackId != t }))
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ Records et forme
+
+    fun allWorkouts(): List<Workout> = repo.workouts(LocalDate.of(2000, 1, 1), LocalDate.now().plusDays(1))
+
+    /** Distances des meilleurs efforts selon le sport. */
+    fun recordDistances(sport: Sport): List<Pair<Double, String>> = when (sport) {
+        Sport.RUNNING, Sport.TRAIL, Sport.TREADMILL -> listOf(400.0 to "400 m", 1000.0 to "1 km", 5000.0 to "5 km", 10_000.0 to "10 km", 21_097.5 to "Semi-marathon", 42_195.0 to "Marathon")
+        Sport.CYCLING, Sport.MTB -> listOf(5000.0 to "5 km", 10_000.0 to "10 km", 20_000.0 to "20 km", 40_000.0 to "40 km", 100_000.0 to "100 km")
+        Sport.WALKING, Sport.HIKING -> listOf(1000.0 to "1 km", 5000.0 to "5 km", 10_000.0 to "10 km")
+        else -> emptyList()
+    }
+
+    /**
+     * Meilleurs temps de cette sortie (mètres → secondes), calculés une fois puis gardés :
+     * ouvrir une sortie ne relit plus toutes les traces.
+     */
+    fun bestOf(w: Workout, points: List<GeoPoint>? = null): Map<Double, Double> {
+        val t = w.trackId ?: return emptyMap()
+        val wanted = recordDistances(w.sport).map { it.first }
+        db.kv("records:$t")?.let { j ->
+            runCatching { JSONObject(j).let { o -> o.keys().asSequence().associate { it.toDouble() to o.getDouble(it) } } }.getOrNull()?.let { return it }
+        }
+        val pts = points ?: db.track(t)
+        val best = wanted.mapNotNull { m -> Geo.bestEffort(pts, m)?.let { m to it } }.toMap()
+        db.putKv("records:$t", JSONObject().apply { best.forEach { (m, s) -> put(m.toString(), s) } }.toString())
+        return best
+    }
+
+    data class Record(val meters: Double, val label: String, val seconds: Double, val trackId: String, val day: LocalDate)
+
+    /** Records de tous les temps pour une famille de sports. */
+    fun records(sport: Sport, workouts: List<Workout> = allWorkouts()): List<Record> {
+        val fam = sport.family()
+        val labels = recordDistances(sport).toMap()
+        val best = HashMap<Double, Record>()
+        for (w in workouts) {
+            if (w.sport !in fam || w.trackId == null) continue
+            for ((m, s) in bestOf(w)) {
+                val label = labels[m] ?: continue
+                if (s < (best[m]?.seconds ?: Double.MAX_VALUE)) best[m] = Record(m, label, s, w.trackId, w.start.atZone(zone).toLocalDate())
+            }
+        }
+        return best.values.sortedBy { it.meters }
+    }
+
+    /** Pouls de repos et maximum pour l'effort : mesures du profil, sinon estimations. */
+    fun heartRange(day: LocalDate, birth: LocalDate?): Pair<Double?, Double?> {
+        val rest = repo.latest(Metric.HR_RESTING, day)?.second
+        val max = birth?.let { 208 - 0.7 * Energy.age(it, day) }
+        return rest to max
+    }
+
+    fun effortOf(w: Workout, birth: LocalDate?): Double {
+        val day = w.start.atZone(zone).toLocalDate()
+        val (rest, max) = heartRange(day, birth)
+        return Training.effort(w.minutes, w.sport, w.avgHr, rest, max ?: w.maxHr?.let { it / 0.95 }, w.speedKmh)
+    }
+
+    /** Effort de chaque jour (pour la courbe de forme). */
+    fun dailyEfforts(workouts: List<Workout>, birth: LocalDate?): Map<LocalDate, Double> =
+        workouts.groupBy { it.start.atZone(zone).toLocalDate() }.mapValues { (_, l) -> l.sumOf { effortOf(it, birth) } }
+
+    /** Après l'enregistrement ou l'import d'une sortie : matériel d'office, records, segments. */
+    fun afterNewWorkout(w: Workout, points: List<GeoPoint>): List<Pair<Segment, SegmentEffort>> {
+        if (gearOf(w.id) == null) Gear.defaultFor(gear, w.sport)?.let { db.putKv("materiel-de:${w.id}", it.id) }
+        bestOf(w, points)
+        val seg = matchSegments(w, points)
+        repo.changed()
+        return seg
+    }
+}
+
+private var data: SportData? = null
+
+val MonivieApp.sportData: SportData
+    get() = data ?: synchronized(SportData::class.java) { data ?: SportData(db, repo).also { data = it } }

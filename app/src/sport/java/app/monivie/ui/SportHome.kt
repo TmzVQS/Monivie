@@ -33,6 +33,8 @@ fun SportHeader() {
     if (live.active) LiveBanner(live) { nav.push(Route.Record()) }
     else if (app.monivie.geo.Recorder.pending(context)) PendingBanner()
     else StartHero { nav.push(Route.Record()) }
+    Spacer(Modifier.height(10.dp))
+    ProgressCard()
     if (Podium.available) {
         Spacer(Modifier.height(10.dp))
         MvCard(onClick = { nav.push(Route.Sub(Page.LEADERBOARD)) }) {

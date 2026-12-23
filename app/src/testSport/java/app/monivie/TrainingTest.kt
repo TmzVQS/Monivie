@@ -1,0 +1,212 @@
+package app.monivie
+
+import app.monivie.data.Sport
+import app.monivie.data.Workout
+import app.monivie.geo.Announcer
+import app.monivie.geo.Gear
+import app.monivie.geo.GeoPoint
+import app.monivie.geo.Goal
+import app.monivie.geo.IntervalPlan
+import app.monivie.geo.Intervals
+import app.monivie.geo.Laps
+import app.monivie.geo.Privacy
+import app.monivie.geo.Segment
+import app.monivie.geo.SegmentEffort
+import app.monivie.geo.Segments
+import app.monivie.geo.Step
+import app.monivie.geo.Training
+import app.monivie.geo.Voice
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+class TrainingTest {
+
+    /** Ligne droite vers l'est : un point par seconde à [speed] m/s, [n] points. */
+    private fun line(n: Int, speed: Double = 3.0, lat: Double = 45.0, lon0: Double = 5.0, t0: Long = 1_000_000L, hr: Double? = null): List<GeoPoint> {
+        val dLon = speed / (111_320.0 * Math.cos(Math.toRadians(lat)))
+        return (0 until n).map { GeoPoint(lat, lon0 + it * dLon, t = t0 + it * 1000L, hr = hr) }
+    }
+
+    private fun workout(day: LocalDate, sport: Sport = Sport.RUNNING, km: Double = 10.0, minutes: Long = 60, ascent: Double = 100.0): Workout {
+        val start = day.atTime(8, 0).toInstant(ZoneOffset.UTC)
+        return Workout("w$day$sport$km", "gps", sport, start, start.plusSeconds(minutes * 60), distanceM = km * 1000, ascentM = ascent)
+    }
+
+    @Test fun effortGrowsWithIntensityAndDuration() {
+        val easy = Training.effort(60.0, Sport.RUNNING, 130.0, 55.0, 190.0)
+        val hard = Training.effort(60.0, Sport.RUNNING, 170.0, 55.0, 190.0)
+        val short = Training.effort(30.0, Sport.RUNNING, 170.0, 55.0, 190.0)
+        assertTrue(hard > easy)
+        assertEquals(hard / 2, short, 0.01)
+        // Sans pouls : un footing d'une heure à 10 km/h vaut ~100 points, une marche bien moins
+        val run = Training.effort(60.0, Sport.RUNNING, null, null, null, 10.0)
+        val walk = Training.effort(60.0, Sport.WALKING, null, null, null, 5.0)
+        assertTrue("footing $run", run in 70.0..140.0)
+        assertTrue(walk < run / 2)
+        assertEquals(0.0, Training.effort(0.0, Sport.RUNNING, 150.0, 60.0, 190.0), 0.0)
+    }
+
+    @Test fun fitnessRisesSlowlyFatigueFast() {
+        val start = LocalDate.of(2026, 1, 1)
+        val efforts = (0 until 28).associate { start.plusDays(it.toLong()) to 80.0 }
+        val load = Training.load(efforts, start, start.plusDays(40))
+        val day27 = load[27]; val day40 = load[40]
+        assertTrue(day27.fatigue > day27.fitness)   // plus fatigué que en forme après 4 semaines chargées
+        assertTrue(day27.form < 0)
+        assertTrue(day40.form > 0)                   // 13 jours de repos : frais
+        assertTrue(day40.fitness < day27.fitness)
+        assertEquals(41, load.size)
+    }
+
+    @Test fun predictionsAndVo2max() {
+        // 20 min au 5 km : ~41,5 min au 10 km (Riegel), VO₂max ~49-50 (tables de Daniels)
+        val p = Training.predictions(mapOf(5000.0 to 1200.0))
+        assertEquals(2501.0, p[10_000.0]!!, 5.0)
+        assertTrue(p[42_195.0]!! > 3 * 3600)
+        val v = Training.vo2max(5000.0, 1200.0)!!
+        assertEquals(49.8, v, 1.0)
+        assertNull(Training.vo2max(400.0, 70.0))
+        // L'effort le plus proche de la cible sert de base
+        val p2 = Training.predictions(mapOf(1000.0 to 200.0, 10_000.0 to 2700.0))
+        assertEquals(Training.riegel(2700.0, 10_000.0, 21_097.5), p2[21_097.5]!!, 0.1)
+    }
+
+    @Test fun weekStreak() {
+        val today = LocalDate.of(2026, 12, 23) // mercredi
+        val days = listOf(today.minusDays(1), today.minusWeeks(1), today.minusWeeks(2), today.minusWeeks(4))
+        assertEquals(3, Training.weekStreak(days, today))
+        // Rien cette semaine : la série court jusqu'à la semaine dernière
+        assertEquals(2, Training.weekStreak(listOf(today.minusWeeks(1), today.minusWeeks(2)), today))
+        assertEquals(0, Training.weekStreak(listOf(today.minusWeeks(3)), today))
+    }
+
+    @Test fun goals() {
+        val day = LocalDate.of(2026, 12, 23)
+        val ws = listOf(workout(day), workout(day.minusDays(1), km = 5.0), workout(day.minusDays(10), km = 30.0), workout(day, Sport.CYCLING, km = 40.0))
+        val g = Goal("g", Goal.Period.WEEK, Goal.Metric.DISTANCE, 30.0, Sport.RUNNING)
+        val (done, part) = g.progress(ws, day, ZoneOffset.UTC)
+        assertEquals(15.0, done, 0.001)
+        assertEquals(0.5, part, 0.001)
+        assertEquals(4.0, Goal("a", Goal.Period.MONTH, Goal.Metric.COUNT, 10.0).progress(ws, day, ZoneOffset.UTC).first, 0.0)
+        assertEquals("30 km · course à pied par semaine", g.title())
+        // Mercredi = 3e jour sur 7
+        assertEquals(30.0 * 3 / 7, g.expectedBy(day), 0.001)
+        val back = Goal.listFromJson(Goal.listToJson(listOf(g, Goal("b", Goal.Period.YEAR, Goal.Metric.DURATION, 100.0))))
+        assertEquals(listOf(g, Goal("b", Goal.Period.YEAR, Goal.Metric.DURATION, 100.0)), back)
+    }
+
+    @Test fun gear() {
+        val shoes = Gear("s", "Trail X", Gear.Kind.SHOES, setOf(Sport.RUNNING, Sport.TRAIL), startKm = 100.0, limitKm = 700.0)
+        val ws = (1..6).map { workout(LocalDate.of(2026, 1, it), km = 100.0) }
+        val km = shoes.km(ws)
+        assertEquals(700.0, km, 0.001)
+        assertTrue(shoes.worn(km))
+        assertEquals(shoes, Gear.defaultFor(listOf(shoes.copy(id = "x", retired = true, defaultFor = setOf(Sport.RUNNING)), shoes), Sport.RUNNING))
+        assertNull(Gear.defaultFor(listOf(shoes), Sport.CYCLING))
+        assertEquals(listOf(shoes), Gear.listFromJson(Gear.listToJson(listOf(shoes))))
+    }
+
+    @Test fun laps() {
+        val pts = line(601, speed = 3.0)                       // 10 min à 3 m/s
+        val t0 = pts.first().t!!
+        val laps = Laps.of(pts, listOf(t0 + 120_000, t0 + 420_000))
+        assertEquals(3, laps.size)
+        assertEquals(360.0, laps[0].meters, 6.0)
+        assertEquals(120.0, laps[0].seconds, 1.5)
+        assertEquals(300.0, laps[1].seconds, 1.5)
+        assertEquals(180.0, laps[2].seconds, 1.5)
+        assertEquals(listOf(5L, 6L), Laps.fromJson(Laps.toJson(listOf(5L, 6L))))
+        assertTrue(Laps.of(pts, emptyList()).isEmpty())
+    }
+
+    @Test fun segmentsMatchOnlyRealPassages() {
+        val ride = line(1200, speed = 5.0)                      // 6 km vers l'est
+        val segment = Segments.cut(ride, 200, 500)              // de 1 à 2,5 km
+        assertTrue(segment.size >= 2)
+        val efforts = Segments.efforts(segment, "t", ride)
+        assertEquals(1, efforts.size)
+        assertEquals(300.0, efforts[0].seconds, 3.0)
+        // Une autre sortie qui passe deux fois au même endroit (aller-retour)
+        val out = line(600, speed = 5.0)
+        val back = out.reversed().mapIndexed { i, p -> p.copy(t = out.last().t!! + (i + 1) * 1000L) }
+        val twice = Segments.efforts(segment, "t2", out + back)
+        assertEquals(1, twice.size)                              // le retour est dans l'autre sens : pas compté
+        // Une sortie ailleurs (à 5 km au nord) : rien
+        assertTrue(Segments.efforts(segment, "t3", line(1200, lat = 45.05)).isEmpty())
+        // Un raccourci : départ et arrivée bons, mais écart de 200 m au milieu
+        val detour = ride.mapIndexed { i, p -> if (i in 300..400) p.copy(lat = p.lat + 0.002) else p }
+        assertTrue(Segments.efforts(segment, "t4", detour).isEmpty())
+        val s = Segment("s", "Côte", Sport.CYCLING, segment, 1)
+        val back2 = Segment.fromJson(s.toJson())
+        assertEquals(s.points.size, back2.points.size)
+        assertEquals(s.meters, back2.meters, 0.5)
+        assertEquals(efforts, SegmentEffort.listFromJson(SegmentEffort.listToJson(efforts)))
+    }
+
+    @Test fun privacyHidesStartAndEnd() {
+        val pts = line(1000, speed = 2.0)                        // 2 km
+        val hidden = Privacy.hideEnds(pts, 200.0)
+        assertTrue(hidden.size < pts.size)
+        assertTrue(app.monivie.geo.Geo.distance(pts.first(), hidden.first()) >= 199)
+        assertTrue(app.monivie.geo.Geo.distance(pts.last(), hidden.last()) >= 199)
+        assertEquals(pts.take(100), Privacy.hideEnds(pts.take(100), 200.0)) // trop court : rien n'est coupé
+    }
+
+    @Test fun intervalsFollowRealBoundaries() {
+        val plan = IntervalPlan("t", Step(Step.Kind.WARMUP, seconds = 60), Step(Step.Kind.WORK, meters = 400), Step(Step.Kind.REST, seconds = 60), 2, null)
+        assertEquals(4, plan.steps.size)                        // échauffement, effort, récup, effort
+        val r = Intervals(plan)
+        assertFalse(r.update(30.0, 100.0).second)
+        val (a1, ch1) = r.update(61.0, 200.0)
+        assertTrue(ch1); assertEquals(Step.Kind.WORK, a1.step!!.kind); assertEquals(1, a1.repeat)
+        assertEquals(400.0 - 0.0, a1.left, 0.1)                 // l'effort commence à 200 m
+        val (a2, _) = r.update(120.0, 400.0)
+        assertEquals(200.0, a2.left, 0.1)
+        val (a3, ch3) = r.update(130.0, 601.0)
+        assertTrue(ch3); assertEquals(Step.Kind.REST, a3.step!!.kind); assertEquals(60.0, a3.left, 0.1)
+        val (a4, _) = r.update(191.0, 700.0)
+        assertEquals(Step.Kind.WORK, a4.step!!.kind); assertEquals(2, a4.repeat)
+        val (a5, _) = r.update(300.0, 1101.0)
+        assertTrue(a5.done)
+        assertEquals("Séance de fractionné terminée. Bravo !", Voice.step(plan, a5))
+        // Reprise : l'état tient en trois nombres
+        val again = Intervals(plan, 1, 61.0, 200.0)
+        assertEquals(Step.Kind.WORK, again.at(100.0, 300.0).step!!.kind)
+        val json = IntervalPlan.fromJson(plan.toJson())
+        assertEquals(plan, json)
+        assertTrue(IntervalPlan.PRESETS.all { it.steps.isNotEmpty() })
+    }
+
+    @Test fun voicePhrases() {
+        val s = Voice.Settings(enabled = true)
+        val text = Voice.update(s, Sport.RUNNING, true, 5000.0, 1650.0, 320.0, 152.4)
+        assertEquals("5 kilomètres. Temps 27 minutes 30 secondes. Allure moyenne 5 minutes 30 au kilomètre. Dernier kilomètre 5 minutes 20 secondes. Pouls 152.", text)
+        val bike = Voice.update(s.copy(sayHr = false), Sport.CYCLING, false, 20_500.0, 2700.0, null, null)
+        assertEquals("20,5 kilomètres. Temps 45 minutes. Vitesse moyenne 27 kilomètres heure.", bike)
+        assertEquals("1 heure 5 minutes", Voice.duration(3900.0))
+        assertEquals("500 mètres", Voice.distance(500.0))
+        assertEquals(s, Voice.fromJson(Voice.toJson(s)))
+        assertFalse(Voice.fromJson(null).enabled)
+    }
+
+    @Test fun announcerOncePerStep() {
+        val a = Announcer(Voice.Settings(enabled = true, everyKm = 1.0, everyMin = 5))
+        assertFalse(a.due(900.0, 200.0))
+        assertTrue(a.due(1001.0, 250.0))
+        assertFalse(a.due(1500.0, 280.0))
+        assertTrue(a.due(1600.0, 301.0))                        // 5 minutes
+        assertFalse(a.due(1700.0, 320.0))
+        val resumed = Announcer(Voice.Settings(enabled = true, everyKm = 1.0)).apply { resumeAt(4200.0, 1000.0) }
+        assertFalse(resumed.due(4300.0, 1030.0))
+        assertTrue(resumed.due(5001.0, 1200.0))
+    }
+
+    @Suppress("unused") private val unusedInstant = Instant.EPOCH
+}

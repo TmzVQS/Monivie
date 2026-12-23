@@ -11,6 +11,7 @@ import java.util.UUID
 
 /** Séances avec trace et parcours : import, enregistrement, records. */
 class GeoStore(private val db: Db, private val repo: Repo) {
+    private val data = SportData(db, repo)
 
     /** Garde un parcours (altitude ajoutée d'après le relief si le fichier n'en a pas). */
     suspend fun saveRoute(
@@ -36,7 +37,31 @@ class GeoStore(private val db: Db, private val repo: Repo) {
         db.putTrack(id, t.points)
         val w = app.monivie.geo.Recorder.workoutOf(id, sport, t.points, t.name, source = Sources.IMPORT)
         repo.addWorkout(w, false)
+        runCatching { data.afterNewWorkout(w, t.points) }
         w
+    }
+
+    /**
+     * Rogne une sortie (GPS oublié en route, trajet en voiture à la fin…) : la trace ne garde que
+     * les points [from]..[to], et la séance est recalculée (distance, durée, D+, pouls, records, segments).
+     */
+    suspend fun trim(w: Workout, from: Int, to: Int): Workout? = withContext(Dispatchers.IO) {
+        val id = w.trackId ?: return@withContext null
+        val pts = db.track(id)
+        if (from < 0 || to > pts.lastIndex || to - from < 1) return@withContext null
+        val kept = pts.subList(from, to + 1).toList()
+        db.putTrack(id, kept)
+        val fresh = app.monivie.geo.Recorder.workoutOf(id, w.sport, kept, w.title, source = w.source)
+        val updated = w.copy(start = fresh.start, end = fresh.end, distanceM = fresh.distanceM, ascentM = fresh.ascentM,
+            avgHr = fresh.avgHr ?: w.avgHr, maxHr = fresh.maxHr ?: w.maxHr, activeKcal = null)
+        db.deleteWorkout(w.id)
+        db.putWorkouts(listOf(updated))
+        db.putKv("records:$id", null)
+        val t0 = kept.first().t; val t1 = kept.last().t
+        if (t0 != null && t1 != null) data.setLaps(id, data.laps(id).filter { it in t0..t1 })
+        data.afterNewWorkout(updated, kept)
+        repo.computeDerived(); repo.changed()
+        updated
     }
 
     suspend fun routeFromActivity(w: Workout): SavedRoute? = withContext(Dispatchers.IO) {
@@ -62,15 +87,15 @@ class GeoStore(private val db: Db, private val repo: Repo) {
             Sport.WALKING, Sport.HIKING -> listOf(1000.0 to "1 km", 5000.0 to "5 km", 10_000.0 to "10 km")
             else -> return@withContext emptyList()
         }
-        val mine = distances.mapNotNull { (m, l) -> Geo.bestEffort(points, m)?.let { Triple(m, l, it) } }
+        // Chaque sortie garde ses meilleurs temps : ouvrir une activité ne relit plus toutes les traces
+        val own = data.bestOf(w, points)
+        val mine = distances.mapNotNull { (m, l) -> own[m]?.let { Triple(m, l, it) } }
         if (mine.isEmpty()) return@withContext emptyList()
-        // Les autres séances du même sport, avant celle-ci
         val others = db.workouts(0, w.start.toEpochMilli()).filter { it.sport == w.sport && it.trackId != null && it.trackId != w.trackId }
         val bestBefore = HashMap<Double, Double>()
         for (o in others) {
             if ((o.distanceM ?: 0.0) < mine.first().first) continue
-            val pts = db.track(o.trackId!!)
-            for ((m, _, _) in mine) Geo.bestEffort(pts, m)?.let { s -> if (s < (bestBefore[m] ?: Double.MAX_VALUE)) bestBefore[m] = s }
+            for ((m, s) in data.bestOf(o)) if (s < (bestBefore[m] ?: Double.MAX_VALUE)) bestBefore[m] = s
         }
         mine.map { (m, l, s) -> Best(m, l, s, bestBefore[m]?.let { s < it } ?: others.isNotEmpty(), bestBefore[m]) }
     }

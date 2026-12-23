@@ -77,6 +77,11 @@ object Flavor {
             Page.OFFLINE -> app.monivie.ui.OfflinePage()
             Page.SENSORS -> app.monivie.ui.SensorsPage()
             Page.LEADERBOARD -> app.monivie.ui.LeaderboardPage()
+            Page.PROGRESS -> app.monivie.ui.ProgressPage()
+            Page.GEAR -> app.monivie.ui.GearPage()
+            Page.COACH -> app.monivie.ui.CoachPage()
+            Page.SEGMENTS -> app.monivie.ui.SegmentsPage()
+            Page.HEATMAP -> app.monivie.ui.HeatmapPage()
             else -> Unit
         }
     }

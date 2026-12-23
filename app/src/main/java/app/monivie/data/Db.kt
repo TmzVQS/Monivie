@@ -34,6 +34,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
         }
         // Avant la version 2, la table des séances vient d'être créée avec toutes ses colonnes
         if (oldVersion in 2..4) db.execSQL("ALTER TABLE workouts ADD COLUMN extra TEXT")
+        if (oldVersion < 6) createKv(db)
     }
 
     // ------------------------------------------------------------------ Sauvegarde
@@ -100,13 +101,13 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     }
 
     companion object {
-        const val VERSION = 5
+        const val VERSION = 6
 
         /** Moyenne par jour de mesures ponctuelles (une valeur par mesure, jour et source). */
         fun dailyFromSamples(samples: Collection<Sample>, zone: ZoneId = ZoneId.systemDefault()): List<Daily> =
             samples.groupBy { Triple(it.metric, Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate(), it.source) }
                 .map { (k, v) -> Daily(k.first, k.second, k.third, v.map { it.value }.average()) }
-        private val TABLES = listOf("daily", "samples", "workouts", "track_points", "routes", "route_points")
+        private val TABLES = listOf("daily", "samples", "workouts", "track_points", "routes", "route_points", "sport_kv")
 
         fun createSchema(db: SQLiteDatabase) {
             db.execSQL(
@@ -121,6 +122,12 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
             db.execSQL("CREATE INDEX daily_day ON daily (day)")
             createWorkouts(db)
             createGeo(db)
+            createKv(db)
+        }
+
+        /** Données du sport rangées en JSON : objectifs, matériel, segments, tours d'une sortie… (sauvegardées avec le reste). */
+        private fun createKv(db: SQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS sport_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)")
         }
 
         /** Traces GPS des séances, parcours enregistrés (importés, OpenStreetMap, tirés d'une séance). */
@@ -147,6 +154,23 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
             )
             db.execSQL("CREATE INDEX IF NOT EXISTS workouts_start ON workouts (start)")
         }
+    }
+
+    // ------------------------------------------------------------------ Données du sport (JSON)
+
+    fun kv(key: String): String? = readableDatabase.rawQuery("SELECT v FROM sport_kv WHERE k = ?", arrayOf(key)).use { c ->
+        if (c.moveToFirst()) c.getString(0) else null
+    }
+
+    /** Toutes les valeurs dont la clé commence par [prefix] (clé → JSON). */
+    fun kvPrefix(prefix: String): Map<String, String> =
+        readableDatabase.rawQuery("SELECT k, v FROM sport_kv WHERE k >= ? AND k < ?", arrayOf(prefix, prefix + "\uFFFF")).use { c ->
+            buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) }
+        }
+
+    fun putKv(key: String, value: String?) {
+        if (value == null) writableDatabase.delete("sport_kv", "k = ?", arrayOf(key))
+        else writableDatabase.insertWithOnConflict("sport_kv", null, ContentValues().apply { put("k", key); put("v", value) }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     // ------------------------------------------------------------------ Séances

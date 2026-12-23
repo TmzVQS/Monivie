@@ -37,6 +37,11 @@ enum class Page(val title: String) {
     OFFLINE("Cartes hors ligne"),
     SENSORS("Capteurs Bluetooth"),
     LEADERBOARD("Classement public"),
+    PROGRESS("Progrès"),
+    GEAR("Matériel"),
+    COACH("Coach et fractionné"),
+    SEGMENTS("Segments"),
+    HEATMAP("Carte de chaleur"),
     IPHONE("iPhone et Apple Watch"),
     ABOUT("À propos et confidentialité"),
 }

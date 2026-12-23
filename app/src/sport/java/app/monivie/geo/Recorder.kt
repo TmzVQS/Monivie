@@ -33,6 +33,7 @@ import app.monivie.data.Fmt
 import app.monivie.data.Sources
 import app.monivie.data.Sport
 import app.monivie.data.Workout
+import app.monivie.ui.usesPace
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
@@ -64,6 +65,11 @@ data class LiveRecording(
     val kmTimes: List<Long> = emptyList(),
     /** Capteurs Bluetooth : dernières valeurs, et nombre de capteurs connectés. */
     val sensors: SensorValues = SensorValues(),
+    /** Instants (ms) où le bouton « Tour » a été touché. */
+    val laps: List<Long> = emptyList(),
+    /** Fractionné guidé en cours, et où on en est. */
+    val plan: IntervalPlan? = null,
+    val step: Intervals.At? = null,
 ) {
     enum class Status { IDLE, RUNNING, PAUSED }
     val active get() = status != Status.IDLE
@@ -78,9 +84,11 @@ object Recorder {
 
     fun hasPermission(c: Context) = ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    fun start(c: Context, sport: Sport, routeId: String?) = send(c, RecordService.START) {
-        putExtra("sport", sport.key); putExtra("route", routeId)
+    fun start(c: Context, sport: Sport, routeId: String?, plan: IntervalPlan? = null) = send(c, RecordService.START) {
+        putExtra("sport", sport.key); putExtra("route", routeId); putExtra("plan", plan?.toJson()?.toString())
     }
+    /** Nouveau tour (bouton « Tour »). */
+    fun lap(c: Context) = send(c, RecordService.LAP)
     fun pause(c: Context) = send(c, RecordService.PAUSE)
     fun resume(c: Context) = send(c, RecordService.RESUME)
     fun setSport(c: Context, sport: Sport) = send(c, RecordService.SPORT) { putExtra("sport", sport.key) }
@@ -105,6 +113,7 @@ object Recorder {
         val track = p.getString("track", null) ?: _state.value.trackId
         val sport = Sport.of(p.getString("sport", null) ?: _state.value.sport.key)
         val routeId = p.getString("route", null)
+        val laps = Laps.fromJson(p.getString("laps", null))
         c.stopService(Intent(c, RecordService::class.java))
         _state.value = LiveRecording()
         p.edit(commit = true) { clear() }
@@ -113,7 +122,9 @@ object Recorder {
         if (!save || points.size < 2) { app.db.deleteTrack(track); return null }
         val w = workoutOf(track, sport, points, title, routeId?.let { app.db.route(it)?.name })
         val toHc = runCatching { (app.hc.workoutWritePermissions - app.hc.grantedPermissions()).isEmpty() }.getOrDefault(false)
+        app.sportData.setLaps(track, laps)
         app.repo.addWorkout(w, toHc)
+        runCatching { app.sportData.afterNewWorkout(w, points) }
         app.scope.launch { Podium.syncQuietly(app) }
         return w
     }
@@ -161,6 +172,11 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private var hub: SensorHub? = null
     private val handler = Handler(Looper.getMainLooper())
     private var lastNotif = 0L
+    private var speaker: Speaker? = null
+    private var voice = Voice.Settings()
+    private var announcer: Announcer? = null
+    private var laps = ArrayList<Long>()
+    private var intervals: Intervals? = null
     private val tick = object : Runnable {
         override fun run() { publish(); handler.postDelayed(this, if (screenOn()) 1000 else 5000) }
     }
@@ -183,6 +199,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 p.edit(commit = true) {
                     putString("track", id); putString("sport", sport.key); putString("route", intent.getStringExtra("route"))
                     putLong("start", System.currentTimeMillis()); putLong("elapsed", 0)
+                    putString("plan", intent.getStringExtra("plan")); remove("laps"); remove("etape")
                 }
                 begin(id, sport, 0L, emptyList())
             }
@@ -192,6 +209,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 builder?.pause()
                 p.edit { putLong("elapsed", elapsedBefore); putBoolean("paused", true) }
                 gps()
+                if (voice.enabled && voice.sayPause) speaker?.say("Pause.")
                 publish()
             }
             RESUME -> if (status == LiveRecording.Status.PAUSED) {
@@ -199,6 +217,17 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 status = LiveRecording.Status.RUNNING
                 p.edit { putBoolean("paused", false) }
                 gps()
+                if (voice.enabled && voice.sayPause) speaker?.say("Reprise.")
+                publish()
+            }
+            LAP -> if (status != LiveRecording.Status.IDLE) builder?.let { b ->
+                val now = System.currentTimeMillis()
+                laps += now
+                p.edit { putString("laps", Laps.toJson(laps)) }
+                if (voice.enabled) {
+                    val l = Laps.of(b.points, laps).getOrNull(laps.size - 1)
+                    speaker?.say("Tour ${laps.size}" + (l?.let { ". " + Voice.duration(it.seconds) + ", " + Voice.distance(it.meters) } ?: "") + ".")
+                }
                 publish()
             }
             SPORT -> {
@@ -230,6 +259,17 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         elapsedBefore = elapsed
         activeSince = System.currentTimeMillis()
         status = if (paused) LiveRecording.Status.PAUSED else LiveRecording.Status.RUNNING
+        val p = Recorder.prefs(this)
+        laps = ArrayList(Laps.fromJson(p.getString("laps", null)))
+        voice = app.sportData.voice
+        intervals = p.getString("plan", null)?.let { j -> runCatching { IntervalPlan.fromJson(org.json.JSONObject(j)) }.getOrNull() }?.let { plan ->
+            val e = p.getString("etape", null)?.split(";")
+            Intervals(plan, e?.getOrNull(0)?.toIntOrNull() ?: 0, e?.getOrNull(1)?.toDoubleOrNull() ?: 0.0, e?.getOrNull(2)?.toDoubleOrNull() ?: 0.0)
+        }
+        val b = builder!!
+        announcer = Announcer(voice).also { it.resumeAt(b.distance, b.movingMs / 1000.0) }
+        if (speaker == null && (voice.enabled || intervals != null)) speaker = Speaker(this)
+        if (saved.isEmpty()) intervals?.let { iv -> speaker?.say(Voice.step(iv.plan, iv.at(0.0, 0.0))) }
         listen()
         if (hub == null && Sensors.paired(this).isNotEmpty()) hub = SensorHub(this).also { it.start() }
         handler.removeCallbacks(tick); handler.post(tick)
@@ -269,6 +309,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         }
         val kept = b.add(fix)
         if (kept != null) track?.let { app.db.appendTrackPoint(it, index++, kept) }
+        coach(b)
         // Écran éteint : personne ne regarde les chiffres, la notification est mise à jour toutes les 5 s
         if (screenOn() || System.currentTimeMillis() - lastNotif > 5000) publish()
     }
@@ -280,6 +321,22 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     @Deprecated("Android < 10") override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
     override fun onProviderEnabled(provider: String) = Unit
     override fun onProviderDisabled(provider: String) = Unit
+
+    /** Annonces du coach et étapes du fractionné, d'après le temps en mouvement et la distance. */
+    private fun coach(b: TrackBuilder) {
+        val moving = b.movingMs / 1000.0
+        intervals?.let { iv ->
+            val (at, changed) = iv.update(moving, b.distance)
+            if (changed) {
+                Recorder.prefs(this).edit { putString("etape", "${iv.index};${iv.startSeconds};${iv.startMeters}") }
+                speaker?.say(Voice.step(iv.plan, at)); speaker?.buzz()
+            }
+        }
+        if (voice.enabled && announcer?.due(b.distance, moving) == true) {
+            val split = b.kmTimes.takeIf { it.isNotEmpty() }?.let { k -> (k.last() - (k.getOrNull(k.size - 2) ?: 0L)) / 1000.0 }
+            speaker?.say(Voice.update(voice, b.sport, b.sport.usesPace, b.distance, moving, split, hub?.now()?.hr))
+        }
+    }
 
     private fun screenOn() = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
 
@@ -296,6 +353,9 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             points = if (Recorder._state.value.points.size == b.points.size) Recorder._state.value.points else b.points.toList(),
             kmTimes = b.kmTimes.toList(),
             sensors = hub?.now() ?: SensorValues(),
+            laps = laps.toList(),
+            plan = intervals?.plan,
+            step = intervals?.at(b.movingMs / 1000.0, b.distance),
         )
         if (System.currentTimeMillis() - lastNotif > 5000) {
             lastNotif = System.currentTimeMillis()
@@ -340,6 +400,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         runCatching { (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this) }
         runCatching { wake?.release() }
         runCatching { hub?.stop() }
+        speaker?.shutdown(); speaker = null
         super.onDestroy()
     }
 
@@ -349,6 +410,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         const val RESUME = "app.monivie.enregistrement.REPRENDRE"
         const val RESTORE = "app.monivie.enregistrement.RESTAURER"
         const val SPORT = "app.monivie.enregistrement.SPORT"
+        const val LAP = "app.monivie.enregistrement.TOUR"
         const val OPEN = "app.monivie.enregistrement.OUVRIR"
         private const val CHANNEL = "enregistrement"
         private const val NOTIF_ID = 42

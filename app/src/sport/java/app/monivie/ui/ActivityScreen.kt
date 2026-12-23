@@ -1,6 +1,29 @@
 package app.monivie.ui
 
 import app.monivie.geo.geoStore
+import app.monivie.geo.sportData
+import app.monivie.geo.Gear
+import app.monivie.geo.Lap
+import app.monivie.geo.Laps
+import app.monivie.geo.Privacy
+import app.monivie.geo.Segments
+import app.monivie.geo.SportData
+import app.monivie.ui.map.MapHandle
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.clickable
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +89,10 @@ import java.io.File
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private class ActivityModel(val row: WorkoutRow, val points: List<GeoPoint>)
+private class ActivityModel(
+    val row: WorkoutRow, val points: List<GeoPoint>, val laps: List<Lap>, val effort: Double,
+    val segments: List<SportData.SegmentResult>, val gear: List<Gear>, val gearId: String?,
+)
 
 /** Une séance avec sa trace : carte, chiffres, profil, kilomètres, records. */
 @Composable
@@ -78,11 +104,16 @@ fun ActivityScreen(trackId: String) {
     val scope = rememberCoroutineScope()
     val model by load(trackId) {
         val w = repo.workoutByTrack(trackId) ?: return@load null
-        ActivityModel(WorkoutRow(w, repo.workoutEnergy(w)), db.track(trackId))
+        val pts = db.track(trackId)
+        val sd = sportData
+        ActivityModel(WorkoutRow(w, repo.workoutEnergy(w)), pts, Laps.of(pts, sd.laps(trackId)), sd.effortOf(w, prefs.birthDate),
+            sd.segmentResults(trackId), sd.gear.filter { !it.retired || it.id == sd.gearOf(w.id) }, sd.gearOf(w.id))
     }
     val m = model
     var confirmDelete by remember { mutableStateOf(false) }
     var savedRoute by remember { mutableStateOf<String?>(null) }
+    var handle by remember { mutableStateOf<MapHandle?>(null) }
+    var picking by remember { mutableStateOf<Pick?>(null) }
 
     Box(Modifier.fillMaxSize().background(c.background)) {
         if (m == null) return@Box
@@ -95,6 +126,7 @@ fun ActivityScreen(trackId: String) {
             item {
                 Box(Modifier.fillMaxWidth().height(380.dp)) {
                     MvMap(Modifier.fillMaxSize(), dark = mapDark(), compassTopDp = 64, onReady = { h ->
+                        handle = h
                         h.line("trace", pts, c.accent, 5f)
                         if (pts.isNotEmpty()) h.markers("ends", listOf(
                             Marker("start", pts.first().lat, pts.first().lon, Color(0xFF30A46C)),
@@ -137,9 +169,19 @@ fun ActivityScreen(trackId: String) {
                     Row(Modifier.fillMaxWidth()) {
                         BigStat(Fmt.num(m.row.energy.activeKcal, 0), "kcal", "Calories actives", Modifier.weight(1f), align = Alignment.Start)
                         w.avgHr?.let { BigStat(Fmt.num(it, 0), "bpm", "FC moyenne", Modifier.weight(1f), align = Alignment.Start) }
-                            ?: Spacer(Modifier.weight(1f))
+                            ?: BigStat(Fmt.num(m.effort, 0), null, "Effort", Modifier.weight(1f), align = Alignment.Start)
                     }
+                    if (w.avgHr != null) {
+                        Spacer(Modifier.height(14.dp))
+                        Row(Modifier.fillMaxWidth()) {
+                            BigStat(Fmt.num(m.effort, 0), null, "Effort", Modifier.weight(1f), align = Alignment.Start)
+                            w.maxHr?.let { BigStat(Fmt.num(it, 0), "bpm", "FC max.", Modifier.weight(1f), align = Alignment.Start) } ?: Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    Text(effortWord(m.effort) + (if (w.avgHr != null) " (d'après le pouls)." else " (estimé d'après le sport et la vitesse)."),
+                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
                     Text(m.row.energy.method.text, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp))
+                    if (m.gear.isNotEmpty()) GearPicker(m.gear, m.gearId) { id -> scope.launch(Dispatchers.IO) { app.sportData.setGear(w.id, id) } }
                 }
             }
             if (pts.any { it.ele != null }) item {
@@ -194,6 +236,41 @@ fun ActivityScreen(trackId: String) {
                     SplitsTable(splits, w.sport, c.accent)
                 }
             }
+            if (m.laps.size >= 2) item {
+                MvCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
+                    Text("Tours", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(bottom = 8.dp))
+                    m.laps.forEach { l ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${l.number}", style = MaterialTheme.typography.labelLarge, color = c.textSecondary, modifier = Modifier.width(28.dp))
+                            Text(kmText(l.meters) + " km", style = MaterialTheme.typography.bodyMedium.merge(TabularNums), color = c.text, modifier = Modifier.weight(1f))
+                            val (v, u) = speedOrPace(w.sport, l.speed)
+                            Text("$v $u", style = MaterialTheme.typography.bodyMedium.merge(TabularNums), color = c.textSecondary, modifier = Modifier.weight(1f))
+                            l.avgHr?.let { Text(Fmt.num(it, 0) + " bpm", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(end = 10.dp)) }
+                            Text(durationText(l.seconds), style = MaterialTheme.typography.titleSmall.merge(TabularNums), color = c.text)
+                        }
+                    }
+                }
+            }
+            if (m.segments.isNotEmpty()) item {
+                MvCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
+                    Text("Segments", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(bottom = 8.dp))
+                    m.segments.forEach { r ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { nav.push(Route.Sub(Page.SEGMENTS)) }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.EmojiEvents, null, tint = if (r.rank == 1) Color(0xFFF5A524) else c.separator, modifier = Modifier.size(20.dp))
+                            Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                                Text(r.segment.name, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1)
+                                Text(kmText(r.segment.meters) + " km · " + when {
+                                    r.count == 1 -> "premier passage"
+                                    r.rank == 1 -> "record personnel !"
+                                    else -> "${r.rank}e sur ${r.count} · record " + durationText(r.best)
+                                }, style = MaterialTheme.typography.labelSmall, color = if (r.rank == 1 && r.count > 1) Color(0xFFF5A524) else c.textSecondary)
+                            }
+                            Text(durationText(r.effort.seconds), style = MaterialTheme.typography.titleMedium.merge(TabularNums), color = c.text)
+                        }
+                    }
+                }
+            }
             bests?.takeIf { it.isNotEmpty() }?.let { list -> item {
                 MvCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
                     Text("Meilleurs efforts", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(bottom = 10.dp))
@@ -218,21 +295,106 @@ fun ActivityScreen(trackId: String) {
                 Column(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ActionButton(Icons.Default.IosShare, "Exporter (GPX)", Modifier.weight(1f)) {
-                            scope.launch { share(context, writeGpx(context, w.title ?: w.sport.label, pts, w.sport), "application/gpx+xml") }
+                            scope.launch {
+                                val hide = withContext(Dispatchers.IO) { app.sportData.privacyMeters }
+                                share(context, writeGpx(context, w.title ?: w.sport.label, Privacy.hideEnds(pts, hide.toDouble()), w.sport), "application/gpx+xml")
+                            }
                         }
                         ActionButton(Icons.Default.BookmarkAdd, savedRoute ?: "Garder le parcours", Modifier.weight(1f)) {
                             scope.launch { app.geoStore.routeFromActivity(w)?.let { savedRoute = "Parcours gardé" } }
                         }
+                    }
+                    if (pts.size >= 10) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ActionButton(Icons.Default.Timeline, "Créer un segment", Modifier.weight(1f)) { picking = Pick.SEGMENT }
+                        if (w.source == Sources.GPS || w.source == Sources.IMPORT)
+                            ActionButton(Icons.Default.ContentCut, "Rogner", Modifier.weight(1f)) { picking = Pick.TRIM }
                     }
                     ActionButton(Icons.Default.Map, "Ouvrir dans une appli de cartes (Organic Maps…)", Modifier.fillMaxWidth()) {
                         scope.launch { open(context, writeGpx(context, w.title ?: w.sport.label, pts, w.sport), "application/gpx+xml") }
                     }
                     Text("Source : " + Sources.label(w.source), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
                     if (!confirmDelete) ActionButton(Icons.Default.DeleteOutline, "Supprimer l'activité", Modifier.fillMaxWidth(), c.bad) { confirmDelete = true }
-                    else OutlinedButton(onClick = { scope.launch { app.repo.deleteWorkout(w); app.scope.launch { Podium.syncQuietly(app) }; nav.pop() } }, modifier = Modifier.fillMaxWidth()) {
+                    else OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { app.sportData.forget(w) }; app.repo.deleteWorkout(w); app.scope.launch { Podium.syncQuietly(app) }; nav.pop() } }, modifier = Modifier.fillMaxWidth()) {
                         Text("Confirmer la suppression (trace comprise)", color = c.bad)
                     }
                 }
+            }
+        }
+        picking?.let { kind ->
+            RangeSheet(kind, w.sport, pts, onPreview = { a, b -> handle?.line("choix", pts.subList(a, b + 1), Color(0xFF3E9BEA), 7f) },
+                onDismiss = { picking = null; handle?.line("choix", emptyList(), Color(0xFF3E9BEA), 7f) }) { a, b, name ->
+                scope.launch {
+                    if (kind == Pick.SEGMENT) app.sportData.createSegment(name, w.sport, Segments.cut(pts, a, b))
+                    else app.geoStore.trim(w, a, b)
+                    picking = null
+                    handle?.line("choix", emptyList(), Color(0xFF3E9BEA), 7f)
+                    if (kind == Pick.TRIM) { nav.pop(); nav.push(Route.Activity(trackId)) }
+                }
+            }
+        }
+    }
+}
+
+private enum class Pick { SEGMENT, TRIM }
+
+private fun effortWord(e: Double) = when {
+    e < 25 -> "Effort léger"
+    e < 75 -> "Effort modéré"
+    e < 150 -> "Gros effort"
+    e < 250 -> "Effort très dur"
+    else -> "Effort extrême"
+}
+
+/** Matériel de cette sortie (chaussures, vélo) : les km s'ajoutent à son compteur. */
+@Composable
+private fun GearPicker(list: List<Gear>, current: String?, onPick: (String?) -> Unit) {
+    val c = Palette.colors
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(top = 10.dp)) {
+        Row(Modifier.clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = 0.6f)).clickable { open = true }
+            .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Filled.DirectionsRun, null, tint = c.accent, modifier = Modifier.size(18.dp))
+            Text("  " + (list.firstOrNull { it.id == current }?.name ?: "Choisir le matériel"), style = MaterialTheme.typography.labelLarge, color = c.text)
+        }
+        DropdownMenu(open, { open = false }) {
+            list.forEach { g -> DropdownMenuItem({ Text(g.name) }, onClick = { open = false; onPick(g.id) }) }
+            DropdownMenuItem({ Text("Aucun") }, onClick = { open = false; onPick(null) })
+        }
+    }
+}
+
+/** Choix d'un morceau de la trace (segment à créer, ou partie à garder), vu en bleu sur la carte. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RangeSheet(kind: Pick, sport: Sport, pts: List<GeoPoint>, onPreview: (Int, Int) -> Unit, onDismiss: () -> Unit, onDone: (Int, Int, String) -> Unit) {
+    val c = Palette.colors
+    val cum = remember(pts) { Geo.cumulative(pts) }
+    val total = cum.last()
+    var range by remember { mutableStateOf(if (kind == Pick.TRIM) 0f..total.toFloat() else (total * 0.2).toFloat()..(total * 0.6).toFloat()) }
+    var name by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    fun index(m: Float) = cum.indexOfFirst { it >= m }.let { if (it < 0) pts.lastIndex else it }
+    val a = index(range.start); val b = index(range.endInclusive).coerceAtLeast(a + 1).coerceAtMost(pts.lastIndex)
+    LaunchedEffect(a, b) { onPreview(a, b) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+            Text(if (kind == Pick.SEGMENT) "Créer un segment" else "Rogner l'activité", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            Text(if (kind == Pick.SEGMENT) "Choisissez le début et la fin (en bleu sur la carte). Chaque passage, dans vos sorties passées et à venir, sera chronométré."
+                else "Gardez seulement la partie en bleu : la distance, le temps, le dénivelé et les records sont recalculés. Le reste de la trace est effacé.",
+                style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+            RangeSlider(range, { range = it }, valueRange = 0f..total.toFloat())
+            Row(Modifier.fillMaxWidth()) {
+                Text("De " + kmText(cum[a]) + " km", style = MaterialTheme.typography.labelLarge, color = c.text, modifier = Modifier.weight(1f))
+                Text("à " + kmText(cum[b]) + " km · " + kmText(cum[b] - cum[a]) + " km", style = MaterialTheme.typography.labelLarge, color = c.text)
+            }
+            if (kind == Pick.SEGMENT) OutlinedTextField(name, { name = it }, label = { Text("Nom (la côte, le tour du lac…)") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            val tooShort = kind == Pick.SEGMENT && cum[b] - cum[a] < 200
+            if (tooShort) Text("Un segment fait au moins 200 m.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
+            Button(onClick = { busy = true; onDone(a, b, name.ifBlank { "Segment · " + sport.label.lowercase() }) },
+                enabled = !busy && !tooShort, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(52.dp), shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
+                Text(if (busy) "Un instant…" else if (kind == Pick.SEGMENT) "Créer le segment" else "Garder cette partie")
             }
         }
     }

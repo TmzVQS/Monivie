@@ -1,0 +1,136 @@
+package app.monivie.geo
+
+import app.monivie.data.Sport
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.pow
+
+/**
+ * Calculs d'entraînement, tous faits sur le téléphone : effort d'une sortie, forme et fatigue,
+ * prédictions de course, VO₂max, séries de semaines actives. Sans pouls, on estime l'intensité
+ * d'après le sport et la vitesse ; avec, on prend le TRIMP de Banister, la base de ce que font
+ * Strava (« Effort relatif ») et les montres.
+ */
+object Training {
+
+    /**
+     * Effort d'une sortie, en points (≈ 1 point par minute d'effort modéré, ~100 pour une heure
+     * soutenue). [hrRest] et [hrMax] : pouls de repos et maximum ; sans pouls moyen, l'intensité
+     * vient du sport et de la vitesse ([kmh]).
+     */
+    fun effort(minutes: Double, sport: Sport, avgHr: Double?, hrRest: Double?, hrMax: Double?, kmh: Double? = null): Double {
+        if (minutes <= 0) return 0.0
+        if (avgHr != null && hrMax != null) {
+            val rest = hrRest ?: 60.0
+            if (hrMax > rest + 20) {
+                // TRIMP de Banister : minutes × réserve cardiaque × 0,64 × e^(1,92 × réserve)
+                val hrr = ((avgHr - rest) / (hrMax - rest)).coerceIn(0.0, 1.0)
+                return minutes * hrr * 0.64 * exp(1.92 * hrr)
+            }
+        }
+        return minutes * perMinute(met(sport, kmh))
+    }
+
+    /** MET d'après le sport, et la vitesse quand elle en dit plus (course, marche, vélo). */
+    fun met(sport: Sport, kmh: Double?): Double {
+        val v = kmh?.takeIf { it > 0 } ?: return sport.met
+        return when (sport) {
+            Sport.RUNNING, Sport.TREADMILL, Sport.TRAIL -> (3.5 + 0.2 * v * 1000 / 60) / 3.5
+            Sport.WALKING, Sport.HIKING -> (3.5 + 0.1 * v * 1000 / 60) / 3.5 + (if (sport == Sport.HIKING) 1.5 else 0.0)
+            Sport.CYCLING, Sport.MTB -> when { v < 16 -> 4.0; v < 19 -> 6.8; v < 22 -> 8.0; v < 25 -> 10.0; v < 30 -> 12.0; else -> 15.8 } +
+                (if (sport == Sport.MTB) 1.0 else 0.0)
+            else -> sport.met
+        }.coerceIn(1.5, 18.0)
+    }
+
+    /**
+     * Points d'effort par minute pour un MET donné, calés sur le TRIMP : un footing à 10 km/h
+     * (≈ 10,5 MET, ~70 % de la réserve cardiaque) vaut ~1,7 point par minute.
+     */
+    private fun perMinute(met: Double): Double {
+        val hrr = ((met - 1) / 14).coerceIn(0.05, 1.0)
+        return hrr * 0.64 * exp(1.92 * hrr)
+    }
+
+    /** Une journée de la courbe de forme. */
+    data class LoadDay(val day: LocalDate, val effort: Double, val fitness: Double, val fatigue: Double) {
+        /** Fraîcheur : positive = reposé, négative = fatigué. */
+        val form get() = fitness - fatigue
+    }
+
+    /**
+     * Forme (moyenne de l'effort sur ~6 semaines) et fatigue (sur ~1 semaine), jour par jour,
+     * du [from] au [to] ; [efforts] : effort total de chaque jour (tout l'historique utile).
+     */
+    fun load(efforts: Map<LocalDate, Double>, from: LocalDate, to: LocalDate): List<LoadDay> {
+        val first = efforts.keys.minOrNull()?.let { minOf(it, from) } ?: from
+        var ctl = 0.0; var atl = 0.0
+        val kc = 1 - exp(-1.0 / 42); val ka = 1 - exp(-1.0 / 7)
+        val out = ArrayList<LoadDay>()
+        var d = first
+        while (!d.isAfter(to)) {
+            val e = efforts[d] ?: 0.0
+            ctl += (e - ctl) * kc
+            atl += (e - atl) * ka
+            if (!d.isBefore(from)) out += LoadDay(d, e, ctl, atl)
+            d = d.plusDays(1)
+        }
+        return out
+    }
+
+    /** Ce que dit la fraîcheur, en mots simples. */
+    fun formText(day: LoadDay): String {
+        val f = day.form
+        val base = day.fitness.coerceAtLeast(1.0)
+        return when {
+            // La forme se construit sur des semaines : avant, la comparer à la fatigue ne veut rien dire
+            day.fitness < 8 -> "Pas encore assez de recul : la forme se mesure sur plusieurs semaines de sorties."
+            f > 0.25 * base -> "Bien reposé : bon moment pour une sortie difficile ou une course."
+            f > -0.1 * base -> "En forme : vous pouvez suivre votre rythme habituel."
+            f > -0.3 * base -> "Entraînement soutenu : vous progressez, gardez des jours faciles."
+            else -> "Fatigue élevée : prévoyez du repos ou des sorties légères."
+        }
+    }
+
+    /** Temps prédit (s) sur [toMeters] d'après un temps [seconds] sur [meters] (formule de Riegel). */
+    fun riegel(seconds: Double, meters: Double, toMeters: Double): Double = seconds * (toMeters / meters).pow(1.06)
+
+    /**
+     * Prédictions de course à pied d'après les meilleurs efforts ([best] : mètres → secondes) :
+     * pour chaque distance cible, la prédiction partie de l'effort le plus proche (≥ 1 km).
+     */
+    fun predictions(best: Map<Double, Double>, targets: List<Double> = listOf(5000.0, 10_000.0, 21_097.5, 42_195.0)): Map<Double, Double> {
+        val sources = best.filterKeys { it >= 1000 }
+        if (sources.isEmpty()) return emptyMap()
+        return targets.associateWith { t ->
+            val (m, s) = sources.entries.minBy { kotlin.math.abs(ln(it.key / t)) }
+            riegel(s, m, t)
+        }
+    }
+
+    /** VO₂max estimée (ml/kg/min) d'après une course de [meters] en [seconds] (formule de Daniels et Gilbert). */
+    fun vo2max(meters: Double, seconds: Double): Double? {
+        val min = seconds / 60
+        if (meters < 1500 || min < 3.5) return null
+        val v = meters / min
+        val vo2 = -4.60 + 0.182258 * v + 0.000104 * v * v
+        val pct = 0.8 + 0.1894393 * exp(-0.012778 * min) + 0.2989558 * exp(-0.1932605 * min)
+        return (vo2 / pct).takeIf { it in 15.0..90.0 }
+    }
+
+    /** Meilleure VO₂max parmi les meilleurs efforts de course (mètres → secondes). */
+    fun bestVo2max(best: Map<Double, Double>): Double? = best.mapNotNull { (m, s) -> vo2max(m, s) }.maxOrNull()
+
+    /** Semaines d'affilée (lundi-dimanche) avec au moins une sortie, jusqu'à cette semaine (si elle en a une) ou la précédente. */
+    fun weekStreak(days: Collection<LocalDate>, today: LocalDate): Int {
+        val weeks = days.map { it.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }.toSet()
+        var w = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        if (w !in weeks) w = w.minusWeeks(1)
+        var n = 0
+        while (w in weeks) { n++; w = w.minusWeeks(1) }
+        return n
+    }
+}

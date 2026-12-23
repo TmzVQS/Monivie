@@ -1,0 +1,72 @@
+# Audit de Moni-sport face à Strava et aux autres applis de sport
+
+*Décembre 2026 — Moni-sport 1.2.0*
+
+Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
+
+## Où en sont les autres (fin 2026)
+
+- **Strava** a remplacé son abonnement Summit par un abonnement unique avec des « packs ». Le créateur de parcours est désormais payant. En 2026 sont arrivés des outils de randonnée (juin), des séances de renforcement guidées (octobre) et le bilan « Year in Sport ». Les segments, les objectifs, la courbe de forme et la carte de chaleur personnelle sont presque tous réservés aux abonnés, et tout passe par un compte et des serveurs.
+  Sources : t3.com (Strava en 2026), 9to5mac (Year in Sport), the5krunner (outils de randonnée).
+- **Komoot** : planification de parcours et navigation ; les cartes hors ligne sont payantes par région.
+- **Runkeeper et Nike Run Club** : coach vocal, fractionnés guidés, objectifs ; un compte est obligatoire.
+- **Garmin Connect** : charge d'entraînement, VO₂max, prédictions de course, suivi du matériel ; il faut une montre Garmin.
+- **OpenTracks et FitoTrack** : libres et hors ligne, avec un coach vocal et des intervalles (FitoTrack), mais sans segments ni objectifs ni courbe de forme.
+  Source : alternativeto.net.
+
+## Ce que Moni-sport avait déjà
+
+- Enregistrement GPS écran éteint, avec pause automatique et baromètre.
+- Capteurs Bluetooth : cardio, cadence, puissance et foulée.
+- Kilomètre par kilomètre, meilleurs efforts et records, zones cardio.
+- Import de GPX, KML, KMZ, TCX, FIT et GeoJSON ; suivi d'un parcours avec alerte hors parcours.
+- Boucles proposées, itinéraires et lieux OpenStreetMap, cartes hors ligne.
+- Guides pour débuter, sauvegarde chiffrée, classement facultatif.
+
+## Ce qui manquait, et qui est maintenant là
+
+| Fonction | Chez les autres | Dans Moni-sport |
+|---|---|---|
+| **Coach vocal** | Runkeeper, NRC, Strava (Android), FitoTrack | Annonces tous les 500 m à 5 km ou toutes les 5 à 30 min : distance, temps, allure ou vitesse, dernier km, pouls, pause et reprise. Synthèse vocale du téléphone, hors ligne ; la musique baisse le temps de la phrase. |
+| **Fractionné guidé** | Runkeeper, NRC, Garmin, FitoTrack | 6 séances classiques (30/30, 1 min/1 min, 4 × 4 min, 6 × 400 m, 5 × 1 000 m, marche/course pour débuter) et les vôtres. Chaque étape est annoncée, avec deux vibrations. La séance reprend où elle en était si l'appli est relancée. |
+| **Tours** | Garmin, Strava, OpenTracks | Bouton « Tour » pendant l'enregistrement, et tableau des tours (distance, allure, pouls, temps). |
+| **Objectifs** | Strava (abonnés), Runkeeper, NRC | Par semaine, mois ou année ; en distance, durée, dénivelé ou nombre de sorties ; pour un sport ou pour tous. Indique si vous êtes en avance ou ce qu'il reste. |
+| **Série** | Strava, NRC | Nombre de semaines d'affilée avec au moins une sortie. |
+| **Effort d'une sortie** | Strava « Effort relatif » (abonnés), Garmin | TRIMP de Banister si le pouls est mesuré, sinon estimé d'après le sport et la vitesse (MET). |
+| **Forme et fatigue** | Strava « Forme » (abonnés), Garmin | Charge sur 42 jours (forme) et sur 7 jours (fatigue), avec la fraîcheur et un conseil simple. Aucun avis n'est donné tant qu'il n'y a pas assez de recul. |
+| **Calendrier** | Strava, Garmin | Le mois en cases, une pastille par jour de sport, plus grosse quand l'effort est grand. |
+| **Prédictions et VO₂max** | Garmin, Runkeeper | Temps possibles sur 5 km, 10 km, semi et marathon (formule de Riegel) et VO₂max (Daniels et Gilbert), d'après vos meilleurs temps de course. |
+| **Segments** | Strava (classements réservés aux abonnés) | Créés depuis une sortie. Un passage compte si le départ et l'arrivée sont à moins de 25 m, dans le bon sens, et que toute la trace reste à moins de 40 m du segment : un raccourci ne compte pas. Les sorties passées sont aussitôt parcourues ; vous avez votre classement et votre record. |
+| **Matériel** | Strava, Garmin | Chaussures et vélos : km cumulés, alerte d'usure (700 km par défaut pour des chaussures), choix d'office selon le sport, changement dans la sortie. |
+| **Carte de chaleur** | Strava (abonnés) | Toutes vos traces superposées, par sport, calculées sur le téléphone. |
+| **Rogner une sortie** | Strava | Garder une partie de la trace ; distance, temps, dénivelé, records et segments sont recalculés. |
+| **Zone privée** | Strava | À l'export GPX, le début et la fin de la trace sont retirés (200 m, 500 m ou 1 km). |
+
+Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
+
+## Fluidité
+
+- **Records** : chaque sortie garde ses meilleurs temps une fois calculés. Avant, ouvrir une sortie relisait toutes les traces de l'historique ; maintenant, elle ne lit que ces petits résultats.
+- **Segments** : une sortie loin du segment est écartée tout de suite, d'après le cadre du segment. La comparaison se fait sur une trace simplifiée, avec un point de contrôle tous les 25 m.
+- **Carte de chaleur** : les traces sont simplifiées (15 m) et mises dans une seule couche de la carte.
+- **Coach** : aucun calcul en plus pendant l'enregistrement, sauf quand une annonce est due ; il n'y a pas de minuterie à part.
+
+## Laissé de côté, exprès
+
+- **Classements publics de segments, fil d'actualité, clubs, défis** : il faudrait un serveur et des comptes. Le classement Podium, facultatif, reste limité à des totaux.
+- **Créateur de parcours à la main**, en touchant la carte : il faut un calcul d'itinéraire. Les boucles proposées utilisent déjà BRouter ; un vrai créateur hors ligne demanderait d'embarquer les données de routage.
+- **Plans d'entraînement sur plusieurs semaines** : l'onglet Débuter donne déjà quatre semaines par sport. Un plan adaptatif serait une autre appli.
+- **Analyse vidéo, nutrition, sommeil** : c'est le rôle de Moni-vie.
+- **Montres connectées** : Moni-sport lit les séances des montres par Health Connect, et les capteurs Bluetooth standards. Il n'y a pas d'appli pour montre.
+
+## Vérifié
+
+- **Tests JVM** : 12 tests pour ces calculs (effort, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 86 tests et Moni-vie 34 ; tous passent.
+- **Sur l'émulateur**, avec un GPS simulé :
+  - coach activé et voix française trouvée ;
+  - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;
+  - trois tours ;
+  - segment créé et passage chronométré aussitôt ;
+  - objectif et carte d'accueil, calendrier, carte de chaleur ;
+  - matériel ajouté et compté d'office ;
+  - rognage recalculé.
