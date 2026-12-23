@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -316,6 +317,12 @@ fun ActivityScreen(trackId: String) {
             } }
             item {
                 Column(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionButton(Icons.Default.Image, "Partager une image", Modifier.fillMaxWidth()) {
+                        scope.launch {
+                            val hide = withContext(Dispatchers.IO) { app.sportData.privacyMeters }
+                            share(context, writeShareCard(context, w, Privacy.hideEnds(pts, hide.toDouble()), moving), "image/png")
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ActionButton(Icons.Default.IosShare, "Exporter (GPX)", Modifier.weight(1f)) {
                             scope.launch {

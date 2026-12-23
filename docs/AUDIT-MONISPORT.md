@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.2.2*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.2.3*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -45,6 +45,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Chiffres au choix** | Garmin, Strava, OpenTracks | Les trois grands chiffres de l'écran d'enregistrement se choisissent : distance, allure ou vitesse, moyenne, D+, pouls, temps en mouvement, altitude, cadence, temps du tour. |
 | **Tour automatique** | Garmin, Strava | Un tour tous les 1, 5 ou 10 km, en plus du bouton. |
 | **Plans d'entraînement** | Runkeeper, Nike Run Club, Garmin Coach | « Courir 5 km » (du canapé aux 5 km en 8 semaines) et « Courir 10 km » (8 semaines : footing, fractionné, sortie longue). La séance du jour est en tête du choix du fractionné, la voix la guide, et le plan passe à la suivante quand la sortie est enregistrée. |
+| **Image à partager** | Strava, Nike Run Club | Une image carrée de la sortie (tracé, distance, temps, allure, D+), dessinée sur le téléphone sans fond de carte en ligne ; la zone privée cache le départ et l'arrivée. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
 
