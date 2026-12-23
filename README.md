@@ -12,6 +12,8 @@
 <img src="docs/screenshots/3-tendances.png" width="200" alt="Tendances de la semaine" />
 <img src="docs/screenshots/4-detail.png" width="200" alt="Détail d'une mesure sur un mois" />
 
+> 📱 **iPhone** : l'appli **Moni-vie pour iPhone** envoie Santé et l'Apple Watch à Moni-vie et Moni-sport par le Wi-Fi. Le fichier `.ipa` (non signé, à signer avec votre propre compte Apple, par exemple avec [Mac Wi-Fi Signer](https://github.com/TmzVQS/MacWiFiSigner)) et une capture sont sur la branche [`iOS`](https://github.com/TmzVQS/Monivie/tree/iOS).
+
 ## Ce que fait Moni-vie
 
 - **L'essentiel** : en haut de l'écran, les mesures que vous choisissez (poids, pas, sommeil…) avec leur dernière valeur et la courbe des 30 derniers jours ; un appui ouvre le détail.
