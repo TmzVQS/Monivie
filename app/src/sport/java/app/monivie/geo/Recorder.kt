@@ -177,6 +177,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private var announcer: Announcer? = null
     private var laps = ArrayList<Long>()
     private var intervals: Intervals? = null
+    private var autoLapKm = 0.0
     private val tick = object : Runnable {
         override fun run() { publish(); handler.postDelayed(this, if (screenOn()) 1000 else 5000) }
     }
@@ -199,7 +200,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 p.edit(commit = true) {
                     putString("track", id); putString("sport", sport.key); putString("route", intent.getStringExtra("route"))
                     putLong("start", System.currentTimeMillis()); putLong("elapsed", 0)
-                    putString("plan", intent.getStringExtra("plan")); remove("laps"); remove("etape")
+                    putString("plan", intent.getStringExtra("plan")); remove("laps"); remove("etape"); remove("tours-auto")
                 }
                 begin(id, sport, 0L, emptyList())
             }
@@ -262,6 +263,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         val p = Recorder.prefs(this)
         laps = ArrayList(Laps.fromJson(p.getString("laps", null)))
         voice = app.sportData.voice
+        autoLapKm = app.sportData.autoLapKm
         intervals = p.getString("plan", null)?.let { j -> runCatching { IntervalPlan.fromJson(org.json.JSONObject(j)) }.getOrNull() }?.let { plan ->
             val e = p.getString("etape", null)?.split(";")
             Intervals(plan, e?.getOrNull(0)?.toIntOrNull() ?: 0, e?.getOrNull(1)?.toDoubleOrNull() ?: 0.0, e?.getOrNull(2)?.toDoubleOrNull() ?: 0.0)
@@ -330,6 +332,15 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             if (changed) {
                 Recorder.prefs(this).edit { putString("etape", "${iv.index};${iv.startSeconds};${iv.startMeters}") }
                 speaker?.say(Voice.step(iv.plan, at)); speaker?.buzz()
+            }
+        }
+        // Tour automatique : une marque à chaque palier franchi (avec les tours manuels, ils se suivent)
+        if (autoLapKm > 0) {
+            val done = (b.distance / 1000 / autoLapKm).toInt()
+            val autos = Recorder.prefs(this).getInt("tours-auto", 0)
+            if (done > autos) {
+                laps += System.currentTimeMillis()
+                Recorder.prefs(this).edit { putString("laps", Laps.toJson(laps)); putInt("tours-auto", done) }
             }
         }
         if (voice.enabled && announcer?.due(b.distance, moving) == true) {

@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import app.monivie.data.Fmt
 import app.monivie.data.Sport
 import app.monivie.data.Workout
+import app.monivie.geo.LiveField
 import app.monivie.geo.Gear
 import app.monivie.geo.Geo
 import app.monivie.geo.GeoPoint
@@ -581,6 +582,7 @@ fun CoachPage() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val saved by load { Triple(sportData.voice, sportData.intervalPlans, sportData.privacyMeters) }
+    val screen by load { sportData.liveFields to sportData.autoLapKm }
     var speaker by remember { mutableStateOf<Speaker?>(null) }
     var ttsFailed by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { speaker?.shutdown() } }
@@ -636,6 +638,33 @@ fun CoachPage() {
                 }
             }
             TextButton(onClick = { creating = true }) { Icon(Icons.Default.Add, null, tint = c.accent); Text(" Créer une séance", color = c.accent) }
+        }
+
+        screen?.let { (fields, autoLap) ->
+            MvCard {
+                Text("Écran d'enregistrement", style = MaterialTheme.typography.titleMedium, color = c.text)
+                Text("Les trois grands chiffres sous la durée : touchez une case pour la changer.",
+                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+                var slot by remember { mutableStateOf<Int?>(null) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    fields.forEachIndexed { i, f -> Box(Modifier.weight(1f)) { Choice(f.label, slot == i) { slot = if (slot == i) null else i } } }
+                }
+                slot?.let { s ->
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+                        LiveField.entries.forEach { f ->
+                            Choice(f.label, fields[s] == f) {
+                                scope.launch(Dispatchers.IO) { app.sportData.liveFields = fields.toMutableList().also { it[s] = f } }; slot = null
+                            }
+                        }
+                    }
+                }
+                Text("Tour automatique", style = MaterialTheme.typography.labelLarge, color = c.textSecondary, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0.0 to "Non", 1.0 to "Chaque km", 5.0 to "Tous les 5 km", 10.0 to "Tous les 10 km").forEach { (k, l) ->
+                        Choice(l, autoLap == k) { scope.launch(Dispatchers.IO) { app.sportData.autoLapKm = k } }
+                    }
+                }
+            }
         }
 
         MvCard {

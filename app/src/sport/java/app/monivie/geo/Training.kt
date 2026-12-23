@@ -134,3 +134,51 @@ object Training {
         return n
     }
 }
+
+/** Une montée trouvée dans une trace : du point bas au point haut. */
+data class Climb(val from: Int, val to: Int, val meters: Double, val gain: Double, val seconds: Double?) {
+    /** Pente moyenne (%). */
+    val grade get() = if (meters > 0) gain / meters * 100 else 0.0
+    /** Catégorie à la façon du Tour de France (pente × distance), ou null pour une petite côte. */
+    val category: String? get() = (gain * grade).let { s ->
+        when { s >= 6400 -> "Hors catégorie"; s >= 3200 -> "1re catégorie"; s >= 1600 -> "2e catégorie"; s >= 800 -> "3e catégorie"; s >= 300 -> "4e catégorie"; else -> null }
+    }
+}
+
+object Climbs {
+    /**
+     * Montées d'au moins [minGain] m de dénivelé et [minGrade] % de pente moyenne. Une descente de
+     * moins de [tolerance] m ne coupe pas une montée (un replat, une petite bosse à l'envers).
+     */
+    fun of(points: List<GeoPoint>, minGain: Double = 30.0, minGrade: Double = 3.0, tolerance: Double = 10.0, plateau: Double = 400.0): List<Climb> {
+        if (points.size < 3) return emptyList()
+        val ele = Geo.smoothElevation(points.map { it.ele })
+        if (ele.count { it != null } < 3) return emptyList()
+        val cum = Geo.cumulative(points)
+        val out = ArrayList<Climb>()
+        var low = -1; var high = -1
+        fun close() {
+            if (low >= 0 && high > low) {
+                val gain = ele[high]!! - ele[low]!!
+                val dist = cum[high] - cum[low]
+                if (gain >= minGain && dist > 0 && gain / dist * 100 >= minGrade) {
+                    val t0 = points[low].t; val t1 = points[high].t
+                    out += Climb(low, high, dist, gain, if (t0 != null && t1 != null) (t1 - t0) / 1000.0 else null)
+                }
+            }
+        }
+        for (i in points.indices) {
+            val e = ele[i] ?: continue
+            if (low < 0) { low = i; high = i; continue }
+            when {
+                // Pas encore de montée : le point bas avance tant que ça ne monte pas
+                high == low && e <= ele[low]!! -> { low = i; high = i }
+                e > ele[high]!! -> high = i
+                // Descente franche, ou long replat (plus de [plateau] m sans monter) : la montée est finie
+                e < ele[high]!! - tolerance || cum[i] - cum[high] > plateau -> { close(); low = i; high = i }
+            }
+        }
+        close()
+        return out
+    }
+}

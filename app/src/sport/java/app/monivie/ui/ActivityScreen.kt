@@ -4,6 +4,7 @@ import app.monivie.geo.geoStore
 import app.monivie.geo.sportData
 import app.monivie.geo.Gear
 import app.monivie.geo.Lap
+import app.monivie.geo.Climbs
 import app.monivie.geo.Laps
 import app.monivie.geo.Privacy
 import app.monivie.geo.Segments
@@ -120,6 +121,7 @@ fun ActivityScreen(trackId: String) {
         val w = m.row.w
         val pts = m.points
         val splits = remember(pts) { Geo.splits(pts) }
+        val climbs = remember(pts) { Climbs.of(pts) }
         val moving = remember(pts) { Geo.movingSeconds(pts).takeIf { it > 0 } ?: (w.minutes * 60) }
         val bests by load(trackId, "records") { geoStore.bestEfforts(w, pts) }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
@@ -234,6 +236,27 @@ fun ActivityScreen(trackId: String) {
                 MvCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
                     Text("Kilomètre par kilomètre", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(bottom = 12.dp))
                     SplitsTable(splits, w.sport, c.accent)
+                }
+            }
+            if (climbs.isNotEmpty()) item {
+                val cum = remember(pts) { Geo.cumulative(pts) }
+                MvCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
+                    Text("Montées", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(bottom = 8.dp))
+                    climbs.forEach { cl ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .clickable { handle?.line("choix", pts.subList(cl.from, cl.to + 1), Color(0xFF3E9BEA), 7f) }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Au km " + kmText(cum[cl.from]) + " · " + kmText(cl.meters) + " km à " + Fmt.num(cl.grade, 1) + " %",
+                                    style = MaterialTheme.typography.bodyLarge, color = c.text)
+                                Text("+" + Fmt.num(cl.gain, 0) + " m" + (cl.category?.let { " · $it" } ?: "") +
+                                    (cl.seconds?.takeIf { it > 0 }?.let { s -> " · " + Fmt.num(cl.gain / s * 3600, 0) + " m/h" } ?: ""),
+                                    style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+                            }
+                            cl.seconds?.let { Text(durationText(it), style = MaterialTheme.typography.titleMedium.merge(TabularNums), color = c.text) }
+                        }
+                    }
+                    Text("Touchez une montée pour la voir sur la carte.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
                 }
             }
             if (m.laps.size >= 2) item {

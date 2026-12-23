@@ -28,6 +28,16 @@ class SportData(private val db: Db, private val repo: Repo) {
         get() = Voice.fromJson(db.kv("coach"))
         set(v) { db.putKv("coach", Voice.toJson(v)); repo.changed() }
 
+    /** Les trois grands chiffres de l'écran d'enregistrement, dans l'ordre. */
+    var liveFields: List<LiveField>
+        get() = db.kv("champs")?.split(",")?.mapNotNull { k -> LiveField.entries.firstOrNull { it.key == k } }?.takeIf { it.size == 3 } ?: LiveField.DEFAULT
+        set(v) { db.putKv("champs", v.joinToString(",") { it.key }); repo.changed() }
+
+    /** Tour automatique tous les N km (0 : non). */
+    var autoLapKm: Double
+        get() = db.kv("tour-auto")?.toDoubleOrNull() ?: 0.0
+        set(v) { db.putKv("tour-auto", v.toString()); repo.changed() }
+
     /** Début et fin des traces cachés à l'export (m, 0 : rien). */
     var privacyMeters: Int
         get() = db.kv("confidentialite")?.toIntOrNull() ?: 0
@@ -196,6 +206,14 @@ class SportData(private val db: Db, private val repo: Repo) {
         repo.changed()
         return seg
     }
+}
+
+/** Un chiffre affichable en grand pendant l'enregistrement. */
+enum class LiveField(val key: String, val label: String) {
+    DISTANCE("distance", "Distance"), SPEED("allure", "Allure ou vitesse"), AVG("moyenne", "Allure ou vitesse moyenne"),
+    ASCENT("denivele", "Dénivelé +"), HR("pouls", "Pouls"), MOVING("mouvement", "Temps en mouvement"),
+    ALTITUDE("altitude", "Altitude"), CADENCE("cadence", "Cadence"), LAP("tour", "Temps du tour");
+    companion object { val DEFAULT = listOf(DISTANCE, SPEED, ASCENT) }
 }
 
 private var data: SportData? = null

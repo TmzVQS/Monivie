@@ -78,6 +78,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.monivie.data.Fmt
 import app.monivie.data.Sport
+import app.monivie.geo.LiveField
 import app.monivie.geo.Geo
 import app.monivie.geo.GeoPoint
 import app.monivie.geo.IntervalPlan
@@ -118,6 +119,7 @@ fun RecordScreen(routeId: String?) {
     var plan by remember { mutableStateOf<IntervalPlan?>(null) }
     var choosePlan by remember { mutableStateOf(false) }
     val voiceOn by load { sportData.voice.enabled }
+    val fields by load { sportData.liveFields }
     var centered by remember(map) { mutableStateOf<Pair<Double, Double>?>(null) }
 
     val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -210,7 +212,7 @@ fun RecordScreen(routeId: String?) {
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             } else {
-                LivePanel(live, route?.name, routePts)
+                LivePanel(live, route?.name, routePts, fields ?: LiveField.DEFAULT)
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     if (live.status == LiveRecording.Status.RUNNING) {
@@ -241,7 +243,7 @@ fun RecordScreen(routeId: String?) {
 
 /** Chiffres en direct. */
 @Composable
-private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<GeoPoint>) {
+private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<GeoPoint>, fields: List<LiveField>) {
     val c = Palette.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val banner = when {
@@ -258,10 +260,7 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
         banner?.let { (t, col) -> Text(t, style = MaterialTheme.typography.labelLarge, color = col, modifier = Modifier.padding(bottom = 4.dp)) }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth()) {
-            BigStat(kmText(live.distance), "km", "Distance", Modifier.weight(1f))
-            val (v, u) = speedOrPace(live.sport, live.speed)
-            BigStat(v, u, if (live.sport.usesPace) "Allure" else "Vitesse", Modifier.weight(1f))
-            BigStat(Fmt.num(live.ascent, 0), "m", "Dénivelé +", Modifier.weight(1f))
+            fields.forEach { f -> val (v, u, l) = liveValue(f, live); BigStat(v, u, l, Modifier.weight(1f)) }
         }
         // Capteurs Bluetooth : pouls, cadence, puissance en direct
         val s = live.sensors
@@ -298,6 +297,23 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
                 }
             }
         }
+    }
+}
+
+/** Valeur, unité et nom d'un chiffre choisi pour l'écran d'enregistrement. */
+private fun liveValue(f: LiveField, live: LiveRecording): Triple<String, String?, String> = when (f) {
+    LiveField.DISTANCE -> Triple(kmText(live.distance), "km", "Distance")
+    LiveField.SPEED -> speedOrPace(live.sport, live.speed).let { (v, u) -> Triple(v, u, if (live.sport.usesPace) "Allure" else "Vitesse") }
+    LiveField.AVG -> speedOrPace(live.sport, live.avgSpeed).let { (v, u) -> Triple(v, u, "Moyenne") }
+    LiveField.ASCENT -> Triple(Fmt.num(live.ascent, 0), "m", "Dénivelé +")
+    LiveField.HR -> Triple(live.sensors.hr?.let { Fmt.num(it, 0) } ?: "–", "bpm", "Pouls")
+    LiveField.MOVING -> Triple(RecordService.chrono(live.movingMs), null, "En mouvement")
+    LiveField.ALTITUDE -> Triple(live.altitude?.let { Fmt.num(it, 0) } ?: "–", "m", "Altitude")
+    LiveField.CADENCE -> Triple(live.sensors.cadence?.let { Fmt.num(it, 0) } ?: "–", if (live.sport.usesPace) "pas/min" else "tr/min", "Cadence")
+    LiveField.LAP -> {
+        val now = live.points.lastOrNull()?.t
+        val start = live.laps.lastOrNull() ?: live.points.firstOrNull()?.t
+        Triple(if (now != null && start != null && now > start) durationText((now - start) / 1000.0) else "0:00", null, "Tour ${live.laps.size + 1}")
     }
 }
 

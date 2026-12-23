@@ -210,3 +210,30 @@ class TrainingTest {
 
     @Suppress("unused") private val unusedInstant = Instant.EPOCH
 }
+
+class ClimbsTest {
+    @org.junit.Test fun findsRealClimbsOnly() {
+        // 1 km plat, 1 km à 8 % (+80 m), 300 m de descente (-20 m), 1 km à 5 % (+50 m), puis petite bosse de 8 m
+        val pts = ArrayList<app.monivie.geo.GeoPoint>()
+        var ele = 100.0; var lon = 5.0; var t = 0L
+        val step = 10.0 / (111_320.0 * Math.cos(Math.toRadians(45.0)))
+        fun go(n: Int, de: Double) = repeat(n) { pts += app.monivie.geo.GeoPoint(45.0, lon, ele, t); lon += step; ele += de; t += 3000 }
+        go(100, 0.0); go(100, 0.8); go(30, -20.0 / 30); go(100, 0.5); go(20, 0.4); go(20, -0.4)
+        val c = app.monivie.geo.Climbs.of(pts)
+        org.junit.Assert.assertEquals(2, c.size)
+        org.junit.Assert.assertEquals(80.0, c[0].gain, 4.0)
+        org.junit.Assert.assertEquals(8.0, c[0].grade, 0.8)
+        org.junit.Assert.assertEquals("4e catégorie", c[0].category)
+        org.junit.Assert.assertTrue(c[1].gain >= 50.0)
+        org.junit.Assert.assertNotNull(c[0].seconds)
+        // Trace plate : aucune montée
+        org.junit.Assert.assertTrue(app.monivie.geo.Climbs.of(pts.map { it.copy(ele = 100.0) }).isEmpty())
+        // Deux montées séparées par 500 m de plat : deux montées, pas une
+        pts.clear(); ele = 100.0; lon = 5.0; t = 0L
+        go(50, 0.0); go(100, 0.7); go(50, 0.0); go(50, 1.0); go(20, 0.0)
+        val two = app.monivie.geo.Climbs.of(pts)
+        org.junit.Assert.assertEquals(2, two.size)
+        org.junit.Assert.assertEquals(7.0, two[0].grade, 0.8)
+        org.junit.Assert.assertEquals(10.0, two[1].grade, 1.2)
+    }
+}
