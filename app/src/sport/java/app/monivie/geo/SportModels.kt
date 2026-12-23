@@ -306,3 +306,53 @@ object Similar {
         return (1..7).all { k -> val p = a[(a.lastIndex * k) / 8]; b.any { Geo.distance(p, it) < 80 } }
     }
 }
+
+// ---------------------------------------------------------------- Partenaire virtuel
+
+/** Une sortie passée, réduite à « temps en mouvement à chaque distance », pour courir contre elle. */
+class Ghost(private val dist: DoubleArray, private val secs: DoubleArray, val total: Double) {
+    /** Temps (s) qu'il avait mis pour parcourir [meters], ou null au-delà de sa trace. */
+    fun at(meters: Double): Double? {
+        if (dist.isEmpty() || meters > dist.last()) return null
+        var lo = 0; var hi = dist.lastIndex
+        while (lo < hi) { val mid = (lo + hi) / 2; if (dist[mid] < meters) lo = mid + 1 else hi = mid }
+        if (lo == 0) return secs[0]
+        val d0 = dist[lo - 1]; val d1 = dist[lo]
+        val f = if (d1 > d0) (meters - d0) / (d1 - d0) else 0.0
+        return secs[lo - 1] + f * (secs[lo] - secs[lo - 1])
+    }
+
+    companion object {
+        /** Même règle de temps en mouvement que [Geo.movingSeconds]. */
+        fun of(points: List<GeoPoint>): Ghost? {
+            if (points.size < 2 || points.any { it.t == null }) return null
+            val d = DoubleArray(points.size); val s = DoubleArray(points.size)
+            for (i in 1 until points.size) {
+                val a = points[i - 1]; val b = points[i]
+                val step = Geo.distance(a, b); val dt = (b.t!! - a.t!!) / 1000.0
+                d[i] = d[i - 1] + if (a.seg == b.seg) step else 0.0
+                s[i] = s[i - 1] + if (dt > 0 && a.seg == b.seg && (dt <= 10 || step / dt > 0.5)) dt else 0.0
+            }
+            return Ghost(d, s, s.last())
+        }
+    }
+}
+
+/** Ajoute des points tous les [step] m au plus : un parcours simplifié n'a plus de longues lignes droites sans point
+ *  (sinon « hors parcours » à tort au milieu d'une ligne droite, et pas de comparaison possible). */
+fun densify(points: List<GeoPoint>, step: Double = 10.0): List<GeoPoint> {
+    if (points.size < 2) return points
+    val out = ArrayList<GeoPoint>(points.size * 2)
+    out += points[0]
+    for (i in 1 until points.size) {
+        val a = points[i - 1]; val b = points[i]
+        val n = if (a.seg == b.seg) (Geo.distance(a, b) / step).toInt() else 0
+        for (k in 1..n) {
+            val f = k.toDouble() / (n + 1)
+            out += GeoPoint(a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f,
+                if (a.ele != null && b.ele != null) a.ele + (b.ele - a.ele) * f else null, seg = b.seg)
+        }
+        out += b
+    }
+    return out
+}

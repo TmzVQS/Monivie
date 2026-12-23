@@ -267,3 +267,27 @@ class SimilarTest {
         org.junit.Assert.assertFalse(app.monivie.geo.Similar.same(a, a.take(120)))
     }
 }
+
+class GhostTest {
+    @org.junit.Test fun timeAtDistance() {
+        // 100 points tous les ~7,9 m (0,0001° de longitude à 45°), toutes les 2 s, avec un arrêt de 60 s au milieu
+        var t = 0L
+        val pts = (0 until 100).map { i -> if (i == 50) t += 60_000 else t += 2_000; app.monivie.geo.GeoPoint(45.0, 5.0 + i * 0.0001, t = t) }
+        val g = app.monivie.geo.Ghost.of(pts)!!
+        org.junit.Assert.assertEquals(196.0, g.total, 0.5)           // l'arrêt ne compte pas
+        val half = app.monivie.geo.Geo.length(pts.take(26))
+        org.junit.Assert.assertEquals(50.0, g.at(half)!!, 0.5)
+        org.junit.Assert.assertNull(g.at(10_000.0))
+    }
+}
+
+class DensifyTest {
+    @org.junit.Test fun straightRouteGetsPoints() {
+        val route = listOf(app.monivie.geo.GeoPoint(45.2, 5.0), app.monivie.geo.GeoPoint(45.2, 5.05))   // ~3,9 km tout droit
+        val d = app.monivie.geo.densify(route)
+        org.junit.Assert.assertTrue(d.size > 390)
+        org.junit.Assert.assertEquals(app.monivie.geo.Geo.length(route), app.monivie.geo.Geo.length(d), 1.0)
+        // Au milieu de la ligne droite, on est sur le parcours
+        org.junit.Assert.assertTrue(app.monivie.ui.routeProgress(d, 45.2, 5.025).first < 10)
+    }
+}

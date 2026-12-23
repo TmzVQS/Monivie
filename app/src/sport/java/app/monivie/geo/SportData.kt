@@ -169,6 +169,18 @@ class SportData(private val db: Db, private val repo: Repo) {
         return (others + SimilarRun(w, Geo.movingSeconds(points).takeIf { it > 0 } ?: (w.minutes * 60.0))).sortedBy { it.moving }
     }
 
+    /** Meilleure sortie passée sur ce parcours (même sport), pour la course contre soi-même. */
+    fun bestOnRoute(route: List<GeoPoint>, sport: Sport): Pair<Workout, Ghost>? {
+        if (route.size < 10) return null
+        val d = Geo.length(route)
+        return allWorkouts().filter { o ->
+            o.trackId != null && o.sport.family() == sport.family() && kotlin.math.abs((o.distanceM ?: 0.0) - d) <= 0.08 * d
+        }.take(200).mapNotNull { o ->
+            val pts = db.track(o.trackId!!)
+            if (Similar.same(route, pts, d, o.distanceM ?: 0.0)) Ghost.of(pts)?.let { o to it } else null
+        }.minByOrNull { it.second.total }
+    }
+
         fun allWorkouts(): List<Workout> = repo.workouts(LocalDate.of(2000, 1, 1), LocalDate.now().plusDays(1))
 
     /** Distances des meilleurs efforts selon le sport. */

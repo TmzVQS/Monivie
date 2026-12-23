@@ -65,6 +65,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.LinearProgressIndicator
 import app.monivie.geo.TrainingPlans
+import app.monivie.geo.Ghost
+import app.monivie.geo.densify
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -109,8 +111,10 @@ fun RecordScreen(routeId: String?) {
     val live by Recorder.state.collectAsState()
     val effectiveRoute = if (live.active) live.routeId else routeId
     val route by load(effectiveRoute) { effectiveRoute?.let { db.route(it) } }
-    val routeLoaded by load(effectiveRoute) { effectiveRoute?.let { db.routePoints(it) } ?: emptyList() }
+    val routeLoaded by load(effectiveRoute) { effectiveRoute?.let { densify(db.routePoints(it)) } ?: emptyList() }
     val routePts = routeLoaded ?: emptyList()
+    // Meilleure fois sur ce parcours : on court contre elle
+    val ghost by load(routeLoaded, live.sport) { routeLoaded?.takeIf { it.size >= 10 }?.let { sportData.bestOnRoute(it, live.sport) } }
     var sport by remember { mutableStateOf(Sport.RUNNING) }
     LaunchedEffect(route) { route?.let { if (!live.active) sport = it.kind.sport } }
     var granted by remember { mutableStateOf(Recorder.hasPermission(context)) }
@@ -214,7 +218,7 @@ fun RecordScreen(routeId: String?) {
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             } else {
-                LivePanel(live, route?.name, routePts, fields ?: LiveField.DEFAULT)
+                LivePanel(live, route?.name, routePts, fields ?: LiveField.DEFAULT, ghost?.second)
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     if (live.status == LiveRecording.Status.RUNNING) {
@@ -245,7 +249,7 @@ fun RecordScreen(routeId: String?) {
 
 /** Chiffres en direct. */
 @Composable
-private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<GeoPoint>, fields: List<LiveField>) {
+private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<GeoPoint>, fields: List<LiveField>, ghost: Ghost? = null) {
     val c = Palette.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val banner = when {
@@ -278,7 +282,11 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             val (avg, au) = speedOrPace(live.sport, live.avgSpeed)
             SmallFact("Moyenne", "$avg $au")
-            live.altitude?.let { SmallFact("Altitude", Fmt.num(it, 0) + " m") }
+            // Contre son record sur ce parcours : en avance (vert) ou en retard (orange)
+            val behind = if (live.distance > 50) ghost?.at(live.distance)?.let { live.movingMs / 1000.0 - it } else null
+            if (behind != null) SmallFact(if (behind <= 0) "Avance / record" else "Retard / record",
+                (if (behind <= 0) "−" else "+") + durationText(kotlin.math.abs(behind)), if (behind <= 0) Color(0xFF2ECC71) else Color(0xFFF5A524))
+            else live.altitude?.let { SmallFact("Altitude", Fmt.num(it, 0) + " m") }
             if (live.laps.isNotEmpty() && LiveField.LAP !in fields) {
                 val since = remember(live.points.size, live.laps.size) {
                     live.points.lastOrNull()?.t?.let { now -> Laps.of(live.points, live.laps).lastOrNull()?.takeIf { live.laps.last() < now } }
@@ -333,10 +341,10 @@ fun routeProgress(route: List<GeoPoint>, lat: Double, lon: Double, done: Double 
 }
 
 @Composable
-private fun SmallFact(label: String, value: String) {
+private fun SmallFact(label: String, value: String, tint: Color? = null) {
     val c = Palette.colors
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleSmall.merge(TabularNums), color = c.text)
+        Text(value, style = MaterialTheme.typography.titleSmall.merge(TabularNums), color = tint ?: c.text)
         Text(label, style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
     }
 }
