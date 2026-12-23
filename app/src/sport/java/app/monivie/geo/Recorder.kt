@@ -114,6 +114,7 @@ object Recorder {
         val sport = Sport.of(p.getString("sport", null) ?: _state.value.sport.key)
         val routeId = p.getString("route", null)
         val laps = Laps.fromJson(p.getString("laps", null))
+        val planName = p.getString("plan", null)?.let { runCatching { IntervalPlan.fromJson(org.json.JSONObject(it)).name }.getOrNull() }
         c.stopService(Intent(c, RecordService::class.java))
         _state.value = LiveRecording()
         p.edit(commit = true) { clear() }
@@ -125,6 +126,7 @@ object Recorder {
         app.sportData.setLaps(track, laps)
         app.repo.addWorkout(w, toHc)
         runCatching { app.sportData.afterNewWorkout(w, points) }
+        runCatching { app.sportData.sessionDone(planName) }
         app.scope.launch { Podium.syncQuietly(app) }
         return w
     }

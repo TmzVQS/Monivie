@@ -76,6 +76,20 @@ class SportData(private val db: Db, private val repo: Repo) {
 
     // ------------------------------------------------------------ Fractionné
 
+    /** Plan d'entraînement suivi et numéro de la prochaine séance, ou null. */
+    var trainingPlan: Pair<TrainingPlan, Int>?
+        get() = db.kv("plan-entrainement")?.split(";")?.let { (id, n) -> TrainingPlans.of(id)?.let { it to (n.toIntOrNull() ?: 0) } }
+        set(v) { db.putKv("plan-entrainement", v?.let { "${it.first.id};${it.second}" }); repo.changed() }
+
+    /** Prochaine séance du plan suivi, ou null (pas de plan, ou plan terminé). */
+    val nextSession: PlanSession? get() = trainingPlan?.let { (p, n) -> p.sessions.getOrNull(n) }
+
+    /** Une sortie faite avec la séance [planName] : le plan passe à la suivante. */
+    fun sessionDone(planName: String?) {
+        val (p, n) = trainingPlan ?: return
+        if (planName != null && p.sessions.getOrNull(n)?.plan?.name == planName) trainingPlan = p to n + 1
+    }
+
     var intervalPlans: List<IntervalPlan>
         get() = intervalPlansFromJson(db.kv("fractionnes"))
         set(v) { db.putKv("fractionnes", intervalPlansToJson(v)); repo.changed() }

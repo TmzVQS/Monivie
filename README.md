@@ -48,7 +48,7 @@ L'appli sport, à côté : **[télécharger Moni-sport](https://github.com/TmzVQ
 - **Progrès** : **objectifs** par semaine, mois ou année (distance, durée, dénivelé, sorties, pour un sport ou tous), **série** de semaines actives, courbe **forme et fatigue** (charge d'entraînement d'après le pouls, ou le sport et la vitesse), **effort** de chaque sortie, **calendrier** du mois, **records** de tous les temps, **temps possibles** sur 5 km, 10 km, semi et marathon, et **VO₂max** estimée.
 - **Segments** : choisissez un morceau d'une sortie (une côte, un tour de lac) ; chaque passage, passé ou à venir, est chronométré et classé. Votre classement personnel, sans serveur.
 - **Matériel** : chaussures et vélos, km cumulés, alerte d'usure, choisis d'office selon le sport.
-- **Montées** de chaque sortie (pente, dénivelé, catégorie, m/h), **chiffres au choix** sur l'écran d'enregistrement, **tour automatique** (1, 5 ou 10 km).
+- **Montées** de chaque sortie (pente, dénivelé, catégorie, m/h), **chiffres au choix** sur l'écran d'enregistrement, **tour automatique** (1, 5 ou 10 km), **plans d'entraînement** 5 km et 10 km en 8 semaines, guidés à la voix.
 - **Carte de chaleur** de toutes vos traces, **rogner** une sortie (GPS oublié en route), et **export GPX sans le début ni la fin** pour ne pas montrer d'où vous partez.
 
 Pourquoi ces fonctions, et ce qui a été laissé de côté : [audit face à Strava et aux autres](docs/AUDIT-MONISPORT.md).

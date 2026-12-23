@@ -63,6 +63,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.LinearProgressIndicator
+import app.monivie.geo.TrainingPlans
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -504,6 +506,7 @@ private fun PlanSheet(onDismiss: () -> Unit, onPick: (IntervalPlan?) -> Unit) {
             Text("Fractionné guidé", style = MaterialTheme.typography.headlineSmall, color = c.text)
             Text("La voix annonce chaque étape et le téléphone vibre (utile sans écouteurs).", style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            TrainingPlanBlock(onPick)
             PlanRow("Sans fractionné", "Sortie libre") { onPick(null) }
             (mine.orEmpty() + IntervalPlan.PRESETS).forEach { p -> PlanRow(p.name, p.summary()) { onPick(p) } }
             TextButton(onClick = { onDismiss(); nav.push(Route.Sub(Page.COACH)) }) { Text("Créer une séance…", color = c.accent) }
@@ -518,4 +521,33 @@ private fun PlanRow(title: String, sub: String, onClick: () -> Unit) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = c.text)
         Text(sub, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
     }
+}
+
+/** Plan d'entraînement : la séance du jour en tête, ou le choix d'un plan. */
+@Composable
+private fun TrainingPlanBlock(onPick: (IntervalPlan?) -> Unit) {
+    val c = Palette.colors
+    val data = (LocalContext.current.applicationContext as app.monivie.MonivieApp).sportData
+    var current by remember { mutableStateOf(data.trainingPlan) }
+    var choosing by remember { mutableStateOf(false) }
+    Text("PLAN D'ENTRAÎNEMENT", style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+    val cur = current
+    if (cur != null && !choosing) {
+        val (p, n) = cur
+        val s = p.sessions.getOrNull(n)
+        if (s != null) {
+            PlanRow("${p.name} · semaine ${s.week}/${p.weeks}, séance ${s.number}", s.title + " — touchez pour la faire") { onPick(s.plan) }
+            LinearProgressIndicator(progress = { n.toFloat() / p.sessions.size }, color = c.accent, trackColor = c.background,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp))
+        } else PlanRow("${p.name} : plan terminé, bravo !", "${p.sessions.size} séances faites") { }
+        Row {
+            TextButton(onClick = { choosing = true }) { Text("Changer de plan", color = c.accent) }
+            TextButton(onClick = { data.trainingPlan = null; current = null }) { Text("Arrêter le plan", color = c.textSecondary) }
+        }
+    } else {
+        TrainingPlans.ALL.forEach { p ->
+            PlanRow(p.name, p.summary) { data.trainingPlan = p to 0; current = p to 0; choosing = false }
+        }
+    }
+    Text("SÉANCES", style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.padding(top = 12.dp))
 }

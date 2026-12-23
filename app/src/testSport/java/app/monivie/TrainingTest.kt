@@ -237,3 +237,19 @@ class ClimbsTest {
         org.junit.Assert.assertEquals(10.0, two[1].grade, 1.2)
     }
 }
+
+class PlansTest {
+    @org.junit.Test fun plansAreProgressive() {
+        val p = app.monivie.geo.TrainingPlans.FIVE_K
+        org.junit.Assert.assertEquals(24, p.sessions.size)
+        org.junit.Assert.assertEquals(8, p.weeks)
+        // La course de chaque séance s'allonge (ou reste) de semaine en semaine
+        val runs = p.sessions.map { s -> s.plan.steps.filter { it.kind == app.monivie.geo.Step.Kind.WORK }.sumOf { it.seconds ?: 0 } }
+        org.junit.Assert.assertTrue(runs.zipWithNext().all { (a, b) -> b >= a })
+        org.junit.Assert.assertEquals(1800, runs.last())
+        val t = app.monivie.geo.TrainingPlans.TEN_K
+        org.junit.Assert.assertEquals(24, t.sessions.size)
+        org.junit.Assert.assertEquals(10_000, t.sessions.last().plan.work.meters)
+        org.junit.Assert.assertEquals(t, app.monivie.geo.TrainingPlans.of("10k"))
+    }
+}

@@ -199,3 +199,54 @@ class Announcer(private val settings: Voice.Settings) {
 
 internal fun intervalPlansToJson(l: List<IntervalPlan>) = JSONArray(l.map { it.toJson() }).toString()
 internal fun intervalPlansFromJson(s: String?): List<IntervalPlan> = s?.let { runCatching { JSONArray(it).objects().map(IntervalPlan::fromJson) }.getOrNull() } ?: emptyList()
+
+// ---------------------------------------------------------------- Plans d'entraînement
+
+/** Un plan sur plusieurs semaines : une suite de séances guidées, faites dans l'ordre. */
+data class TrainingPlan(val id: String, val name: String, val summary: String, val sessions: List<PlanSession>) {
+    val weeks get() = sessions.maxOfOrNull { it.week } ?: 0
+}
+
+data class PlanSession(val week: Int, val number: Int, val title: String, val plan: IntervalPlan)
+
+object TrainingPlans {
+    private fun run(min: Int) = Step(Step.Kind.WORK, seconds = min * 60)
+    private val warm5 = Step(Step.Kind.WARMUP, seconds = 300)
+    private val cool5 = Step(Step.Kind.COOLDOWN, seconds = 300)
+
+    /** Du canapé aux 5 km en 8 semaines, 3 séances par semaine (marche et course alternées, puis course continue). */
+    val FIVE_K: TrainingPlan = run {
+        // (course s, marche s, répétitions) pour chaque semaine
+        val weeks = listOf(Triple(60, 90, 8), Triple(90, 120, 6), Triple(180, 90, 5), Triple(300, 150, 4),
+            Triple(480, 180, 3), Triple(720, 120, 2), Triple(1500, 0, 1), Triple(1800, 0, 1))
+        val s = weeks.flatMapIndexed { w, (r, walk, n) ->
+            (1..3).map { k ->
+                val work = Step(Step.Kind.WORK, seconds = r)
+                val title = if (walk == 0) "${r / 60} min de course" else "$n × " + work.amount() + " de course"
+                PlanSession(w + 1, k, title, IntervalPlan("5 km · S${w + 1} J$k", warm5, work, if (walk > 0) Step(Step.Kind.REST, seconds = walk) else null, n, cool5))
+            }
+        }
+        TrainingPlan("5k", "Courir 5 km", "Du canapé aux 5 km en 8 semaines, 3 séances de 25 à 40 min par semaine.", s)
+    }
+
+    /** 10 km en 8 semaines, pour qui court déjà 30 minutes : footing, fractionné, sortie longue. */
+    val TEN_K: TrainingPlan = run {
+        val s = (1..8).flatMap { w ->
+            val easy = 30 + (w - 1) / 2 * 5
+            val long = 40 + w * 5
+            val reps = 3 + (w - 1) / 2
+            listOf(
+                PlanSession(w, 1, "Footing de $easy min", IntervalPlan("10 km · S$w footing", null, run(easy), null, 1, null)),
+                PlanSession(w, 2, "$reps × 4 min rapide", IntervalPlan("10 km · S$w fractionné", Step(Step.Kind.WARMUP, seconds = 600),
+                    Step(Step.Kind.WORK, seconds = 240), Step(Step.Kind.REST, seconds = 120), reps, Step(Step.Kind.COOLDOWN, seconds = 600))),
+                PlanSession(w, 3, if (w == 8) "Course : 10 km !" else "Sortie longue de $long min",
+                    if (w == 8) IntervalPlan("10 km · course", warm5, Step(Step.Kind.WORK, meters = 10_000), null, 1, null)
+                    else IntervalPlan("10 km · S$w sortie longue", null, run(long), null, 1, null)),
+            )
+        }
+        TrainingPlan("10k", "Courir 10 km", "8 semaines, 3 séances par semaine : footing, fractionné, sortie longue. Pour qui court déjà 30 min.", s)
+    }
+
+    val ALL = listOf(FIVE_K, TEN_K)
+    fun of(id: String?) = ALL.firstOrNull { it.id == id }
+}
