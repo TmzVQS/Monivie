@@ -290,3 +290,19 @@ object Privacy {
 }
 
 internal fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+
+// ---------------------------------------------------------------- Sorties similaires
+
+/** Deux traces du même parcours : distance à ±8 %, départ et arrivée proches, et le tracé de l'une suit l'autre (dans les deux sens). */
+object Similar {
+    fun same(a: List<GeoPoint>, b: List<GeoPoint>, da: Double = Geo.length(a), db: Double = Geo.length(b)): Boolean {
+        if (a.size < 10 || b.size < 10 || da < 500 || kotlin.math.abs(da - db) > 0.08 * da) return false
+        if (Geo.distance(a.first(), b.first()) > 150 || Geo.distance(a.last(), b.last()) > 150) return false
+        return follows(a, b) && follows(b, a)
+    }
+
+    /** Sept points répartis sur [a] sont chacun à moins de 80 m de [b]. */
+    private fun follows(a: List<GeoPoint>, b: List<GeoPoint>): Boolean {
+        return (1..7).all { k -> val p = a[(a.lastIndex * k) / 8]; b.any { Geo.distance(p, it) < 80 } }
+    }
+}

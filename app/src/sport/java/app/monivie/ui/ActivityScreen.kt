@@ -94,6 +94,7 @@ import java.time.format.DateTimeFormatter
 private class ActivityModel(
     val row: WorkoutRow, val points: List<GeoPoint>, val laps: List<Lap>, val effort: Double,
     val segments: List<SportData.SegmentResult>, val gear: List<Gear>, val gearId: String?,
+    val similar: List<SportData.SimilarRun> = emptyList(),
 )
 
 /** Une séance avec sa trace : carte, chiffres, profil, kilomètres, records. */
@@ -109,7 +110,8 @@ fun ActivityScreen(trackId: String) {
         val pts = db.track(trackId)
         val sd = sportData
         ActivityModel(WorkoutRow(w, repo.workoutEnergy(w)), pts, Laps.of(pts, sd.laps(trackId)), sd.effortOf(w, prefs.birthDate),
-            sd.segmentResults(trackId), sd.gear.filter { !it.retired || it.id == sd.gearOf(w.id) }, sd.gearOf(w.id))
+            sd.segmentResults(trackId), sd.gear.filter { !it.retired || it.id == sd.gearOf(w.id) }, sd.gearOf(w.id),
+            runCatching { sd.similar(w, pts) }.getOrDefault(emptyList()))
     }
     val m = model
     var confirmDelete by remember { mutableStateOf(false) }
@@ -271,6 +273,27 @@ fun ActivityScreen(trackId: String) {
                             Text("$v $u", style = MaterialTheme.typography.bodyMedium.merge(TabularNums), color = c.textSecondary, modifier = Modifier.weight(1f))
                             l.avgHr?.let { Text(Fmt.num(it, 0) + " bpm", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(end = 10.dp)) }
                             Text(durationText(l.seconds), style = MaterialTheme.typography.titleSmall.merge(TabularNums), color = c.text)
+                        }
+                    }
+                }
+            }
+            if (m.similar.size >= 2) item {
+                MvCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
+                    val mine = m.similar.first { it.w.id == w.id }.moving
+                    val rank = m.similar.count { it.moving < mine - 0.5 } + 1
+                    Text("Sur ce parcours", style = MaterialTheme.typography.titleMedium, color = c.text)
+                    Text("Fait ${m.similar.size} fois · " + if (rank == 1) "votre meilleur temps !" else "${rank}e temps sur ${m.similar.size}",
+                        style = MaterialTheme.typography.bodySmall, color = if (rank == 1) Color(0xFFF5A524) else c.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
+                    val fmt = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.FRENCH)
+                    m.similar.take(8).forEach { r ->
+                        val me = r.w.id == w.id
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = !me) { r.w.trackId?.let { nav.push(Route.Activity(it)) } }
+                            .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(fmt.format(r.w.start.atZone(java.time.ZoneId.systemDefault())) + if (me) " · celle-ci" else "",
+                                style = MaterialTheme.typography.bodyLarge, color = if (me) c.accent else c.text, modifier = Modifier.weight(1f))
+                            val (v, u) = speedOrPace(r.w.sport, (r.w.distanceM ?: 0.0) / r.moving)
+                            Text("$v $u", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(end = 12.dp))
+                            Text(durationText(r.moving), style = MaterialTheme.typography.titleMedium.merge(TabularNums), color = if (me) c.accent else c.text)
                         }
                     }
                 }

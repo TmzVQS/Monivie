@@ -152,7 +152,24 @@ class SportData(private val db: Db, private val repo: Repo) {
 
     // ------------------------------------------------------------ Records et forme
 
-    fun allWorkouts(): List<Workout> = repo.workouts(LocalDate.of(2000, 1, 1), LocalDate.now().plusDays(1))
+/** Une autre fois sur le même parcours. */
+    data class SimilarRun(val w: Workout, val moving: Double)
+
+    /** Les sorties faites sur le même parcours que [w] (celle-ci comprise), de la plus rapide à la plus lente. */
+    fun similar(w: Workout, points: List<GeoPoint>): List<SimilarRun> {
+        val d = w.distanceM ?: return emptyList()
+        val fam = w.sport.family()
+        val others = allWorkouts().filter { o ->
+            o.trackId != null && o.trackId != w.trackId && o.sport.family() == fam && kotlin.math.abs((o.distanceM ?: 0.0) - d) <= 0.08 * d
+        }.take(200).mapNotNull { o ->
+            val pts = db.track(o.trackId!!)
+            if (Similar.same(points, pts, d, o.distanceM ?: 0.0)) SimilarRun(o, Geo.movingSeconds(pts).takeIf { it > 0 } ?: (o.minutes * 60.0)) else null
+        }
+        if (others.isEmpty()) return emptyList()
+        return (others + SimilarRun(w, Geo.movingSeconds(points).takeIf { it > 0 } ?: (w.minutes * 60.0))).sortedBy { it.moving }
+    }
+
+        fun allWorkouts(): List<Workout> = repo.workouts(LocalDate.of(2000, 1, 1), LocalDate.now().plusDays(1))
 
     /** Distances des meilleurs efforts selon le sport. */
     fun recordDistances(sport: Sport): List<Pair<Double, String>> = when (sport) {

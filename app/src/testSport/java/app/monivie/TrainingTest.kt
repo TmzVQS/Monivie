@@ -253,3 +253,17 @@ class PlansTest {
         org.junit.Assert.assertEquals(t, app.monivie.geo.TrainingPlans.of("10k"))
     }
 }
+
+class SimilarTest {
+    private fun line(lat0: Double, lon0: Double, n: Int, dLat: Double, dLon: Double) =
+        (0 until n).map { app.monivie.geo.GeoPoint(lat0 + it * dLat, lon0 + it * dLon) }
+
+    @org.junit.Test fun sameRouteOnly() {
+        val a = line(45.0, 5.0, 200, 0.0, 0.0001)             // ~1,6 km vers l'est
+        val b = line(45.00003, 5.00002, 190, 0.0, 0.000105)   // le même, décalé de quelques mètres
+        val c = line(45.0, 5.0, 200, 0.0001, 0.0)             // même départ, mais vers le nord
+        org.junit.Assert.assertTrue(app.monivie.geo.Similar.same(a, b))
+        org.junit.Assert.assertFalse(app.monivie.geo.Similar.same(a, c))
+        org.junit.Assert.assertFalse(app.monivie.geo.Similar.same(a, a.take(120)))
+    }
+}
