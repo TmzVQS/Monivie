@@ -277,7 +277,7 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
             val (avg, au) = speedOrPace(live.sport, live.avgSpeed)
             SmallFact("Moyenne", "$avg $au")
             live.altitude?.let { SmallFact("Altitude", Fmt.num(it, 0) + " m") }
-            if (live.laps.isNotEmpty()) {
+            if (live.laps.isNotEmpty() && LiveField.LAP !in fields) {
                 val since = remember(live.points.size, live.laps.size) {
                     live.points.lastOrNull()?.t?.let { now -> Laps.of(live.points, live.laps).lastOrNull()?.takeIf { live.laps.last() < now } }
                 }
