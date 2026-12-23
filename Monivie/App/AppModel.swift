@@ -37,12 +37,19 @@ final class AppModel {
 
     init() {
         // Nouveaux entraînements ou mesures : Santé réveille l'appli, qui envoie (si Android est joignable)
-        health.watch { [weak self] in await self?.backgroundSend() }
+        health.watch { [weak self] in await self?.healthChanged() }
     }
 
     /// Dernier envoi complet (tout l'historique), par appli : un par mois, sinon seulement les 7 derniers jours.
     private static func fullKey(_ t: Target) -> String { t == .vie ? "dernierComplet" : "dernierCompletSport" }
     private func lastFull(_ t: Target) -> Date? { UserDefaults.standard.object(forKey: Self.fullKey(t)) as? Date }
+
+    /// Santé signale un changement. Elle le fait aussi à chaque ouverture de l'appli : appli ouverte,
+    /// on suit donc le réglage « Envoyer à l'ouverture » (au plus une fois par heure) ; appli fermée (réveillée par Santé), on envoie.
+    func healthChanged() async {
+        if UIApplication.shared.applicationState != .background { await sendIfDue(); return }
+        await backgroundSend()
+    }
 
     /// Envoi discret en arrière-plan (pas d'alerte : on réessaiera à la prochaine occasion).
     func backgroundSend() async {
