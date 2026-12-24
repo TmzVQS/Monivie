@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.13*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.14*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -93,6 +93,7 @@ Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche
 - **Carte de chaleur** : les traces sont simplifiées (15 m) et mises dans une seule couche de la carte. Chaque trace simplifiée est gardée dès l'enregistrement ou l'import : avec 405 sorties, la carte se calcule en 0,26 s au lieu de 3,1 s. Elle est cadrée sur là où vous sortez le plus, sans dézoomer pour une sortie lointaine.
 - **Sorties similaires et course contre son record** : avant de relire une trace, le départ et l'arrivée sont comparés d'après la trace simplifiée ; 158 ms → 43 ms avec 400 sorties.
 - **Grande police** (accessibilité, ×1,3) : les textes d'une ligne finissent par « … » au lieu d'être coupés net, le titre d'objectif de l'accueil passe sur deux lignes, et les boutons grandissent avec leur texte au lieu de le rogner.
+- **Capteurs économes** : le baromètre (1 mesure/s) et l'accéléromètre (cadence, sauts) livrent leurs mesures par paquets de 5 s et 2 s, gardés par la puce des capteurs : le processeur dort entre deux paquets au lieu d'être réveillé 5 à 50 fois par seconde. L'accéléromètre ne tourne que pour les sports qui s'en servent.
 - **Téléchargement plus léger** : la carte embarque du code natif pour chaque type de processeur (43 Mo en tout). Depuis la 1.3.13, chaque version publie aussi un APK par architecture ; la mise à jour intégrée prend celui du téléphone : 19,5 Mo sur un téléphone récent (arm64), 16 Mo sur un ancien (32 bits). Même signature, mise à jour vérifiée sur l'émulateur.
 - **Gros historique** : 400 sorties d'une archive Strava (8,9 Mo) importées en 28 s sur l'émulateur ; la page Progrès reste immédiate.
 - **Coach** : aucun calcul en plus pendant l'enregistrement, sauf quand une annonce est due ; il n'y a pas de minuterie à part.

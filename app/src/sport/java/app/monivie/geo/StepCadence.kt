@@ -28,7 +28,7 @@ class StepCadence(private val windowMs: Long = 10_000) {
         val recent = steps.filter { t - it <= windowMs }
         if (recent.size < 6) return null
         val span = (recent.last() - recent.first()) / 60_000.0
-        if (span <= 0 || t - recent.last() > 2000) return null
+        if (span <= 0 || t - recent.last() > 3500) return null  // mesures livrées par paquets de 2 s
         return (recent.size - 1) / span
     }
 

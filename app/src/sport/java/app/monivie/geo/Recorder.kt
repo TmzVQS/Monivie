@@ -358,9 +358,12 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private fun listen() {
         gps()
         val sm = getSystemService(SENSOR_SERVICE) as SensorManager
-        sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
-        // Sauts : l'accéléromètre seulement pour les sports où l'on saute (~50 mesures/s)
-        if (jumpDet != null || stepCad != null) sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        // Batterie : les mesures sont regroupées par la puce des capteurs (horodatage exact conservé),
+        // le processeur n'est réveillé qu'une fois par paquet au lieu de 5 à 50 fois par seconde.
+        // Baromètre : une mesure par seconde suffit (altitude, alerte orage), livrées par paquets de 5 s.
+        sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, 1_000_000, 5_000_000) }
+        // Cadence et sauts : l'accéléromètre seulement pour ces sports (~50 mesures/s), livrées par paquets de 2 s
+        if (jumpDet != null || stepCad != null) sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, 2_000_000) }
         if (wake == null) wake = (getSystemService(POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "monivie:enregistrement").apply { acquire() }
     }
