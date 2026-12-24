@@ -37,6 +37,8 @@ fun SportHeader() {
     LogbookCard()
     Spacer(Modifier.height(10.dp))
     ProgressCard()
+    Spacer(Modifier.height(10.dp))
+    TrophiesCard()
     if (Podium.available) {
         Spacer(Modifier.height(10.dp))
         MvCard(onClick = { nav.push(Route.Sub(Page.LEADERBOARD)) }) {

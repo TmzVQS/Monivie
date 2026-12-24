@@ -823,3 +823,31 @@ class MetronomeTest {
     @Test fun period() = assertEquals(352.9, app.monivie.geo.Metronome(170).periodMs, 0.1)
     @Test fun saved() = assertEquals(176, app.monivie.geo.Voice.fromJson(app.monivie.geo.Voice.toJson(app.monivie.geo.Voice.Settings(metronome = 176))).metronome)
 }
+
+class TrophiesTest {
+    private val z = java.time.ZoneOffset.UTC
+    private fun w(day: String, sport: app.monivie.data.Sport, km: Double, up: Double = 0.0, hour: Int = 10): app.monivie.data.Workout {
+        val s = java.time.LocalDate.parse(day).atTime(hour, 0).toInstant(z)
+        return app.monivie.data.Workout("w$day$hour", "test", sport, s, s.plusSeconds(3600), distanceM = km * 1000, ascentM = up)
+    }
+
+    @Test fun badgesEarnedInOrder() {
+        val R = app.monivie.data.Sport.RUNNING
+        val ws = listOf(w("2026-01-05", R, 5.2), w("2026-01-12", R, 10.5, 300.0), w("2026-01-19", R, 8.0, 800.0, hour = 6), w("2026-01-26", R, 7.0))
+        val b = app.monivie.geo.Trophies.badges(ws, emptyList(), z).associateBy { it.id }
+        assertEquals(java.time.LocalDate.parse("2026-01-05"), b["5k"]!!.earned)
+        assertEquals(java.time.LocalDate.parse("2026-01-12"), b["10k"]!!.earned)
+        assertEquals(null, b["semi"]!!.earned)
+        assertEquals(java.time.LocalDate.parse("2026-01-26"), b["regulier4"]!!.earned)
+        assertEquals(java.time.LocalDate.parse("2026-01-19"), b["aube"]!!.earned)
+        assertEquals(30.7, b["total100"]!!.value / 1000, 0.01)
+    }
+
+    @Test fun monthChallenges() {
+        val R = app.monivie.data.Sport.RUNNING
+        val ws = listOf(w("2026-12-01", R, 60.0, 600.0), w("2026-12-03", R, 45.0, 500.0), w("2026-11-30", R, 50.0))
+        val c = app.monivie.geo.Trophies.challenges(ws, java.time.LocalDate.parse("2026-12-24"), z)
+        assertTrue(c[0].done); assertEquals(105.0, c[0].value, 0.01)
+        assertEquals(2.0, c[1].value, 0.0); assertTrue(c[2].done); assertEquals(2.0, c[3].value, 0.0)
+    }
+}
