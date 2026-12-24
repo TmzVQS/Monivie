@@ -209,3 +209,14 @@ class GeoTest {
         assertTrue(app.monivie.ui.routeProgress(pts, 45.0, 5.0, 3990.0).second < 60)
     }
 }
+
+class OutdoorClimbingTest {
+    @org.junit.Test fun cragIsClimbingWithFacts() {
+        val t = mapOf("natural" to "cliff", "climbing" to "crag", "climbing:grade:french:min" to "5a", "climbing:grade:french:max" to "7b",
+            "climbing:routes" to "42", "climbing:rock" to "limestone")
+        org.junit.Assert.assertTrue(Overpass.matches(PlaceKind.CLIMB, t))
+        val f = Place("node:1", PlaceKind.CLIMB, 0.0, 0.0, "Falaise", t).facts().toMap()
+        org.junit.Assert.assertEquals("5a à 7b", f["Cotations"]); org.junit.Assert.assertEquals("calcaire", f["Rocher"])
+        org.junit.Assert.assertEquals("falaise", f["Type"]); org.junit.Assert.assertEquals("42", f["Voies"])
+    }
+}

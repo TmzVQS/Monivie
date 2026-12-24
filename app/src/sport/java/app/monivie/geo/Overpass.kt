@@ -17,7 +17,9 @@ enum class PlaceKind(val key: String, val label: String, val color: Long, val qu
         """nwr["leisure"="sports_centre"]["sport"~"skateboard|bmx|roller_skating"]""", """nwr["leisure"="track"]["sport"~"bmx|roller_skating"]""")),
     POOL("pool", "Piscines", 0xFF0090FF, listOf("""nwr["leisure"="sports_centre"]["sport"~"swimming"]""",
         """nwr["leisure"="swimming_pool"]["sport"~"swimming"]["access"!~"private|no"]""", """nwr["leisure"="water_park"]""", """nwr["leisure"="swimming_area"]""")),
-    CLIMB("climb", "Escalade", 0xFFAD7F58, listOf("""nwr["leisure"="sports_centre"]["sport"~"climbing"]""", """nwr["leisure"="pitch"]["sport"~"climbing"]""")),
+    CLIMB("climb", "Escalade", 0xFFAD7F58, listOf("""nwr["leisure"="sports_centre"]["sport"~"climbing"]""", """nwr["leisure"="pitch"]["sport"~"climbing"]""",
+        // Falaises et blocs en plein air (OpenStreetMap : climbing=crag/area/boulder)
+        """nwr["climbing"~"crag|area|boulder|route"]""")),
     FIELD("field", "Terrains", 0xFF30A46C, listOf("""nwr["leisure"="pitch"]["sport"~"soccer|basketball|tennis|multi|volleyball|beachvolleyball|table_tennis|padel|handball|rugby_union|athletics"]["access"!~"private|no|customers"]""")),
     TRACK("track", "Athlétisme", 0xFFD6409F, listOf("""nwr["leisure"="track"]["sport"~"running|athletics"]""", """nwr["leisure"="sports_centre"]["sport"="athletics"]""")),
     PARK("park", "Parcs", 0xFF46A758, listOf("""nwr["leisure"="park"]["name"]""")),
@@ -62,6 +64,13 @@ data class Place(
         tags["brand"]?.let { if (it != name) add("Enseigne" to it) }
         tags["fitness_station"]?.let { add("Agrès" to it.split(";").joinToString(", ") { s -> STATIONS[s.trim()] ?: s.trim() }) }
         tags["wheelchair"]?.let { add("Fauteuil roulant" to when (it) { "yes" -> "accessible"; "limited" -> "en partie"; "no" -> "non accessible"; else -> it }) }
+        // Escalade : ce qu'OpenStreetMap sait souvent d'un site (cotations, voies, hauteur, rocher)
+        val gMin = tags["climbing:grade:french:min"]; val gMax = tags["climbing:grade:french:max"]
+        if (gMin != null || gMax != null) add("Cotations" to listOfNotNull(gMin, gMax).joinToString(" à "))
+        tags["climbing:routes"]?.let { add("Voies" to it) }
+        tags["climbing:length:max"]?.let { add("Hauteur max." to "$it m") }
+        tags["climbing:rock"]?.let { add("Rocher" to (ROCKS[it] ?: it)) }
+        tags["climbing"]?.let { CLIMB_TYPES[it]?.let { t -> add("Type" to t) } }
         tags["description"]?.let { add("Description" to it) }
     }
 
@@ -69,6 +78,9 @@ data class Place(
     val phone get() = tags["phone"] ?: tags["contact:phone"]
 
     companion object {
+        val ROCKS = mapOf("limestone" to "calcaire", "granite" to "granite", "sandstone" to "grès", "gneiss" to "gneiss",
+            "basalt" to "basalte", "conglomerate" to "poudingue", "quartzite" to "quartzite", "volcanic" to "volcanique")
+        val CLIMB_TYPES = mapOf("crag" to "falaise", "area" to "site", "boulder" to "bloc", "route" to "voie")
         val SPORT_NAMES = mapOf(
             "fitness" to "fitness", "skateboard" to "skate", "bmx" to "BMX", "roller_skating" to "roller", "scooter" to "trottinette",
             "swimming" to "natation", "climbing" to "escalade", "soccer" to "football", "basketball" to "basket", "tennis" to "tennis",
@@ -195,7 +207,7 @@ object Overpass {
             PlaceKind.WORKOUT -> leisure == "fitness_station"
             PlaceKind.SKATE -> Regex("skateboard|bmx|roller_skating|scooter").containsMatchIn(sport)
             PlaceKind.POOL -> leisure == "swimming_area" || leisure == "water_park" || ("swimming" in sport && open)
-            PlaceKind.CLIMB -> "climbing" in sport
+            PlaceKind.CLIMB -> "climbing" in sport || t["climbing"] in setOf("crag", "area", "boulder", "route")
             PlaceKind.FIELD -> leisure == "pitch" && t["access"] !in setOf("private", "no", "customers")
             PlaceKind.TRACK -> leisure == "track" || sport == "athletics"
             PlaceKind.PARK -> leisure == "park"
