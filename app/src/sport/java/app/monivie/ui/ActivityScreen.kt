@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import app.monivie.geo.Weather
 import app.monivie.geo.TopSpeed
 import app.monivie.geo.Jumps
 import androidx.compose.foundation.layout.heightIn
@@ -104,6 +105,7 @@ private class ActivityModel(
     val feel: SportData.Feel = SportData.Feel(null, ""),
     val trophies: List<String> = emptyList(),
     val photos: List<String> = emptyList(),
+    val weather: String? = null,
 )
 
 /** Une séance avec sa trace : carte, chiffres, profil, kilomètres, records. */
@@ -120,7 +122,10 @@ fun ActivityScreen(trackId: String) {
         val sd = sportData
         ActivityModel(WorkoutRow(w, repo.workoutEnergy(w)), pts, Laps.of(pts, sd.laps(trackId)), sd.effortOf(w, prefs.birthDate),
             sd.segmentResults(trackId), sd.gear.filter { !it.retired || it.id == sd.gearOf(w.id) }, sd.gearOf(w.id),
-            runCatching { sd.similar(w, pts) }.getOrDefault(emptyList()), sd.feelOf(w.id), sd.newTrophies(w.id), sd.photosOf(w.id))
+            runCatching { sd.similar(w, pts) }.getOrDefault(emptyList()), sd.feelOf(w.id), sd.newTrophies(w.id), sd.photosOf(w.id),
+            if (pts.isEmpty()) null else sd.weatherOf(w.id) ?: sd.forecast?.let(Weather::parse)
+                ?.let { f -> Weather.at(f, (w.start.toEpochMilli() + w.end.toEpochMilli()) / 2) }
+                ?.let { h -> Weather.line(h).also { sd.setWeather(w.id, it) } })
     }
     val m = model
     var confirmDelete by remember { mutableStateOf(false) }
@@ -223,6 +228,7 @@ fun ActivityScreen(trackId: String) {
                         style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
                     Text(m.row.energy.method.text, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp))
                     if (m.gear.isNotEmpty()) GearPicker(m.gear, m.gearId, w.sport.icon()) { id -> scope.launch(Dispatchers.IO) { app.sportData.setGear(w.id, id) } }
+                    ActivityWeather(m, w)
                     PhotosRow(m.photos) { l -> scope.launch(Dispatchers.IO) { app.sportData.setPhotos(w.id, l) } }
                     FeelEditor(m.feel) { f -> scope.launch(Dispatchers.IO) { app.sportData.setFeel(w.id, f) } }
                 }
@@ -534,4 +540,26 @@ suspend fun writeGpx(context: Context, name: String, points: List<GeoPoint>, spo
     val dir = File(context.cacheDir, "exports").apply { mkdirs() }
     val safe = name.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "trace" }.take(60)
     File(dir, "$safe.gpx").apply { writeText(GeoFiles.toGpx(name, points, sport)) }
+}
+
+/** Le temps qu'il faisait : déjà noté, sinon cherché une fois (Open-Meteo garde deux jours en arrière). */
+@Composable
+private fun ActivityWeather(m: ActivityModel, w: app.monivie.data.Workout) {
+    val c = Palette.colors
+    val app = LocalApp.current
+    var line by remember(w.id) { mutableStateOf(m.weather) }
+    LaunchedEffect(w.id) {
+        val p = m.points.firstOrNull() ?: return@LaunchedEffect
+        if (line != null || w.start.isBefore(java.time.Instant.now().minus(java.time.Duration.ofDays(2)))) return@LaunchedEffect
+        runCatching {
+            val j = Weather.fetch(p.lat, p.lon)
+            val h = Weather.parse(j)?.let { Weather.at(it, (w.start.toEpochMilli() + w.end.toEpochMilli()) / 2) }
+            if (h != null) {
+                val l = Weather.line(h)
+                kotlinx.coroutines.withContext(Dispatchers.IO) { app.sportData.forecast = j; app.sportData.setWeather(w.id, l) }
+                line = l
+            }
+        }
+    }
+    line?.let { Text("Météo : $it", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp)) }
 }

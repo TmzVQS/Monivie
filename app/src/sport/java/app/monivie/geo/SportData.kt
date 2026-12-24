@@ -159,7 +159,7 @@ class SportData(private val db: Db, private val repo: Repo) {
 
     /** Une sortie supprimée : ses passages et son matériel s'en vont avec elle. */
     fun forget(w: Workout) {
-        db.putKv("materiel-de:${w.id}", null); db.putKv("ressenti:${w.id}", null); db.putKv("trophees:${w.id}", null); db.putKv("photos:${w.id}", null)
+        db.putKv("materiel-de:${w.id}", null); db.putKv("ressenti:${w.id}", null); db.putKv("trophees:${w.id}", null); db.putKv("photos:${w.id}", null); db.putKv("meteo-de:${w.id}", null)
         w.trackId?.let { t ->
             db.putKv("tours:$t", null); db.putKv("records:$t", null); db.putKv("chaleur:$t", null); db.putKv("sauts:$t", null)
             for (s in segments()) {
@@ -254,7 +254,7 @@ class SportData(private val db: Db, private val repo: Repo) {
         return w
     }
 
-    suspend fun deleteLog(w: Workout) { db.putKv("seance:${w.id}", null); db.putKv("trophees:${w.id}", null); repo.deleteWorkout(w) }
+    suspend fun deleteLog(w: Workout) { db.putKv("seance:${w.id}", null); db.putKv("trophees:${w.id}", null); db.putKv("meteo-de:${w.id}", null); repo.deleteWorkout(w) }
 
         fun allWorkouts(): List<Workout> = repo.workouts(LocalDate.of(2000, 1, 1), LocalDate.now().plusDays(1))
 
@@ -318,6 +318,15 @@ class SportData(private val db: Db, private val repo: Repo) {
     }
 
     fun newTrophies(workoutId: String): List<String> = db.kv("trophees:$workoutId")?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+
+    /** Dernière prévision météo gardée (JSON Open-Meteo), lisible hors ligne. */
+    var forecast: String?
+        get() = db.kv("meteo")
+        set(v) { db.putKv("meteo", v) }
+
+    /** Le temps qu'il faisait pendant une sortie (« 14 °C · nuageux · vent 18 km/h »). */
+    fun weatherOf(workoutId: String): String? = db.kv("meteo-de:$workoutId")
+    fun setWeather(workoutId: String, line: String) = db.putKv("meteo-de:$workoutId", line)
 
     /** Photos d'une sortie : liens vers la galerie (rien n'est copié, l'appli reste légère). */
     fun photosOf(workoutId: String): List<String> = db.kv("photos:$workoutId")?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()

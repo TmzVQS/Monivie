@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.27*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.28*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -77,6 +77,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Balise par SMS** | Strava Beacon (abonnés, internet), Garmin LiveTrack (internet) | Sans internet : le contact de sécurité reçoit un SMS au départ (« je pars, je suis ici ») puis toutes les 15 min, 30 min ou 1 h : distance, durée, lien de carte et batterie. Rien pendant les pauses. Vérifié sur l'émulateur (SMS de départ reçu). |
 | **Photos des sorties** | Strava (photos sur l'activité, envoyées sur ses serveurs) | Ajoutées depuis la galerie avec le sélecteur de photos d'Android (aucune permission, accès limité aux photos choisies). Rien n'est copié ni envoyé : l'appli garde un lien, la photo reste dans la galerie. Vignettes sur la fiche, ouverture dans la galerie, retrait. |
 | **Itinéraires sans réseau** | Komoot, OsmAnd, Locus (routage hors ligne) | Si l'appli libre BRouter (F-Droid, Google Play) est installée avec les données de la région, le créateur de parcours et les boucles proposées (rando, course, balade, vélo, VTT, roller) sont calculés sur le téléphone, sans réseau, avec les mêmes profils qu'en ligne (le profil course et balade est livré avec Moni-sport). Sinon, le serveur brouter.de prend le relais. Vérifié en mode avion : tracé de 1,45 km, boucles course de 8 km et VTT de 25 km. |
+| **Météo** | Strava (météo de la sortie), Garmin, Komoot | Carte « Météo » sur l'accueil : prochaines heures (température, pluie, vent), meilleur créneau de la journée et conseils (orage, pluie, rafales, chaleur, gel, UV). Open-Meteo, gratuit et sans compte ; la position envoyée est arrondie à 10 km. La prévision est gardée : elle reste lisible hors ligne et sert à noter le temps qu'il faisait sur chaque sortie (« 9 °C · nuageux · vent 11 km/h »), même sans réseau. |
 | **Vitesse max** | Strava, Garmin | Sur chaque sortie GPS : la meilleure moyenne sur 5 s (un saut du GPS ne compte pas). C'est le chiffre du skate, du BMX, du roller et du VTT en descente. Masquée si la trace ne colle pas à la distance annoncée par la montre. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
@@ -89,7 +90,7 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 | **VTT** | Itinéraires balisés, boucles proposées, cartes hors ligne, montées, dénivelé restant, vitesse max, capteurs de cadence et de puissance, segments, retour par le même chemin, avant la nuit | Calcul d'itinéraire sans réseau avec BRouter installé (1.3.27) |
 | **BMX** | Sport à part entière, jeu de B.I.K.E. entre amis : sorties GPS avec vitesse max, sauts comptés (temps en l'air, hauteur), carnet de figures (réussies, ratées, maîtrisées), skateparks proches | Reconnaissance des figures (il faudrait un capteur fixé à la planche ou au vélo) |
 | **Skate** | Jeu de S.K.A.T.E. entre amis, sorties GPS, vitesse max, sauts comptés, carnet de figures et progression, skateparks proches | Pareil : pas de reconnaissance des figures |
-| **Randonnée** | Itinéraires GR et PR, cartes hors ligne, dénivelé restant, temps estimé à votre rythme, avant la nuit, retour par le même chemin, hors parcours à la voix, alerte d'immobilité par SMS, balise par SMS, envoyer sa position, alerte orage au baromètre | Prévisions météo (il faudrait du réseau) ; l'alerte orage au baromètre, elle, marche hors ligne |
+| **Randonnée** | Itinéraires GR et PR, cartes hors ligne, dénivelé restant, temps estimé à votre rythme, avant la nuit, retour par le même chemin, hors parcours à la voix, alerte d'immobilité par SMS, balise par SMS, envoyer sa position, alerte orage au baromètre | Prévisions météo en direct sans aucun réseau (impossible) : la dernière prévision est gardée et lisible hors ligne (1.3.28), et l'alerte orage au baromètre marche hors ligne |
 | **Natation** | Séances guidées à la voix, piscine : compteur de longueurs, bassin 25, 33 ou 50 m, allure aux 100 m, progrès ; eau libre au GPS | Comptage automatique des longueurs (il faut une montre) |
 | **Street workout** | Séances guidées à la voix, séries, répétitions, secondes tenues, lest, records, minuteur de repos, courbe par exercice, parcs de street workout proches | Vidéos de démonstration (trop lourdes pour rester hors ligne et léger) ; les séances guidées sont là, à la voix |
 | **Roller** | Sorties GPS, vitesse max, boucles proposées, carnet de figures | Rien de notable |
@@ -120,7 +121,7 @@ Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 159 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 163 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;

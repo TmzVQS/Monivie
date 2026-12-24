@@ -36,6 +36,8 @@ fun SportHeader() {
     Spacer(Modifier.height(10.dp))
     LogbookCard()
     Spacer(Modifier.height(10.dp))
+    WeatherCard()
+    Spacer(Modifier.height(10.dp))
     ProgressCard()
     Spacer(Modifier.height(10.dp))
     TrophiesCard()

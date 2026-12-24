@@ -924,3 +924,51 @@ class BRouterLocalTest {
         app.monivie.geo.LoopSport.entries.forEach { org.junit.Assert.assertEquals(it.profile, b.profiles(it.profile).first()) }
     }
 }
+
+class WeatherTest {
+    private val W = app.monivie.geo.Weather
+    private fun h(t: Long, temp: Double = 15.0, rain: Int = 0, mm: Double = 0.0, code: Int = 1, gust: Double = 10.0, uv: Double = 2.0) =
+        app.monivie.geo.Weather.Hour(t, temp, temp, rain, mm, code, 8.0, gust, uv)
+    private val H = 3_600_000L
+
+    @org.junit.Test fun lecture() {
+        val j = """{"latitude":48.9,"longitude":2.3,"fetchedAt":5,"hourly":{"time":[0,3600,7200],"temperature_2m":[10,11.5,null],
+            "apparent_temperature":[9,10,11],"precipitation_probability":[0,40,80],"precipitation":[0,0,1.2],"weather_code":[0,3,61],
+            "wind_speed_10m":[5,10,15],"wind_gusts_10m":[10,20,30],"uv_index":[0,1,2]},"daily":{"sunrise":[0],"sunset":[7000]}}"""
+        val f = W.parse(j)!!
+        org.junit.Assert.assertEquals(3, f.hours.size)
+        org.junit.Assert.assertEquals(11.5, f.hours[1].temp, 0.0)
+        org.junit.Assert.assertEquals(0.0, f.hours[2].temp, 0.0)
+        org.junit.Assert.assertEquals("pluie", W.sky(f.hours[2].code))
+        org.junit.Assert.assertTrue(f.daylight(3_600_000) && !f.daylight(7_200_000_000))
+        org.junit.Assert.assertNull(W.parse("pas du json"))
+    }
+
+    @org.junit.Test fun heureProche() {
+        val f = app.monivie.geo.Weather.Forecast(0, 0.0, 0.0, listOf(h(0), h(H, temp = 20.0)))
+        org.junit.Assert.assertEquals(20.0, W.at(f, H + 10 * 60_000)!!.temp, 0.0)
+        org.junit.Assert.assertNull(W.at(f, 5 * H))
+        org.junit.Assert.assertEquals("−3 °C · couvert · vent 8 km/h · pluie 1,5 mm", W.line(h(0, temp = -3.0, mm = 1.5, code = 3)))
+    }
+
+    @org.junit.Test fun conseils() {
+        val calme = app.monivie.geo.Weather.Forecast(0, 0.0, 0.0, (0..5).map { h(it * H) })
+        org.junit.Assert.assertTrue(W.advice(calme, 0).isEmpty())
+        val f = app.monivie.geo.Weather.Forecast(0, 0.0, 0.0, listOf(h(0), h(H, rain = 70), h(2 * H, gust = 65.0), h(3 * H, temp = 33.0, uv = 8.0)))
+        val a = W.advice(f, 0)
+        org.junit.Assert.assertTrue(a.any { it.startsWith("Pluie probable") })
+        org.junit.Assert.assertTrue(a.any { it.startsWith("Rafales jusqu'à 65") })
+        org.junit.Assert.assertTrue(a.any { it.startsWith("Chaleur") })
+        org.junit.Assert.assertTrue(a.any { it.startsWith("UV forts (indice 8)") })
+        val orage = app.monivie.geo.Weather.Forecast(0, 0.0, 0.0, listOf(h(H, code = 95, rain = 90)))
+        org.junit.Assert.assertEquals(1, W.advice(orage, 0).size)
+        org.junit.Assert.assertTrue(W.advice(app.monivie.geo.Weather.Forecast(0, 0.0, 0.0, listOf(h(H, temp = -2.0))), 0).single().startsWith("Gel"))
+    }
+
+    @org.junit.Test fun meilleurCreneau() {
+        val f = app.monivie.geo.Weather.Forecast(0, 0.0, 0.0,
+            listOf(h(0, rain = 80), h(H, temp = 31.0), h(2 * H, temp = 16.0), h(3 * H, temp = 17.0, gust = 70.0), h(20 * H)),
+            sun = listOf(0L to 10 * H))
+        org.junit.Assert.assertEquals(2 * H, W.bestSlot(f, 0)!!.t)
+    }
+}
