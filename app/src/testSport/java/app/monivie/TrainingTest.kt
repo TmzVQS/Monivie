@@ -1004,3 +1004,36 @@ class RunDynamicsTest {
         org.junit.Assert.assertTrue(r.advice.any { it.startsWith("Votre foulée raccourcit") })
     }
 }
+
+class TechniqueTest {
+    private val T = app.monivie.geo.Technique
+
+    @org.junit.Test fun chaqueExerciceASaFiche() {
+        (app.monivie.geo.Logbook.STREET_EXERCISES + app.monivie.geo.Logbook.GYM_EXERCISES).forEach { e ->
+            val s = T.of(e.name)
+            org.junit.Assert.assertNotNull(e.name, s)
+            org.junit.Assert.assertTrue(e.name, s!!.cues.size >= 2 && s.mistakes.isNotEmpty() && s.easier.isNotBlank() && s.harder.isNotBlank())
+        }
+        org.junit.Assert.assertNull(T.of("Exercice inventé"))
+    }
+
+    @org.junit.Test fun animationAllerRetour() {
+        val s = T.of("Pompes")!!
+        org.junit.Assert.assertEquals(s.a, T.at(s, 0))
+        org.junit.Assert.assertEquals(s.b, T.at(s, 1300))          // pause en position basse
+        org.junit.Assert.assertEquals(s.a, T.at(s, 2400))          // cycle complet
+        val mid = T.at(s, 780)!!                                    // à mi-chemin de la descente
+        org.junit.Assert.assertTrue(mid.shoulder.y > s.a!!.shoulder.y && mid.shoulder.y < s.b!!.shoulder.y)
+        org.junit.Assert.assertNull(T.at(T.of("Planche")!!, 0))    // fiche sans dessin
+    }
+
+    @org.junit.Test fun silhouettesDansLeCadre() {
+        T.SHEETS.forEach { s ->
+            listOfNotNull(s.a, s.b).forEach { p ->
+                listOf(p.head, p.shoulder, p.elbow, p.hip, p.knee, p.foot, p.elbow2, p.knee2, p.foot2).forEach {
+                    org.junit.Assert.assertTrue(s.name, it.x in 0f..1f && it.y in -0.05f..1f)
+                }
+            }
+        }
+    }
+}

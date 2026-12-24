@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
@@ -471,6 +472,14 @@ private fun SetsPanel(s: Logbook.Session, bests: Logbook.Bests?, custom: List<St
             catalog.forEach { e -> FilterChip(e == ex, { ex = e; record = null }, { Text(e.name) },
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent.copy(alpha = 0.25f))) }
             FilterChip(false, { adding = true }, { Text("+ Autre") })
+        }
+        app.monivie.geo.Technique.of(ex.name)?.let { sh ->
+            var showTech by remember(ex) { mutableStateOf(false) }
+            TextButton(onClick = { showTech = true }) {
+                Icon(androidx.compose.material.icons.Icons.Default.Info, null, tint = c.accent, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text("Comment faire : " + ex.name.lowercase(), color = c.accent)
+            }
+            if (showTech) TechniqueDialog(sh) { showTech = false }
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Counter(if (ex.hold) "Secondes" else "Répétitions", reps.toString(), Modifier.weight(1f),
