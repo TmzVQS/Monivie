@@ -54,6 +54,18 @@ fun WeatherCard() {
         f = withContext(Dispatchers.IO) { app.sportData.forecast?.let(Weather::parse) }
         if ((f?.fetchedAt ?: 0) < System.currentTimeMillis() - 3_600_000) refresh()
     }
+    // Hors ligne au lancement : mise à jour dès que le réseau revient (sans réessayer en boucle)
+    DisposableEffect(Unit) {
+        val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                main.post { if ((f?.fetchedAt ?: 0) < System.currentTimeMillis() - 3_600_000 && !busy) refresh() }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb) }
+        onDispose { runCatching { cm.unregisterNetworkCallback(cb) } }
+    }
 
     val now = System.currentTimeMillis()
     val fc = f
