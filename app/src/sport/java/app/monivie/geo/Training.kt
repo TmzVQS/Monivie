@@ -34,6 +34,17 @@ object Training {
         return minutes * perMinute(met(sport, kmh))
     }
 
+    /**
+     * Effort d'après le ressenti (« RPE de séance » de Foster, repris par Strava) : minutes × ressenti (1 à 10),
+     * ramené à l'échelle des points : une heure à 6/10 (soutenu) ≈ 100 points, une heure facile à 3/10 ≈ 50.
+     */
+    fun effortFromFeel(minutes: Double, rpe: Int): Double = if (minutes <= 0) 0.0 else minutes * rpe.coerceIn(1, 10) / 3.5
+
+    /** Le mot d'un ressenti de 1 à 10. */
+    fun feelWord(rpe: Int) = when (rpe) {
+        1, 2 -> "Très facile"; 3, 4 -> "Facile"; 5, 6 -> "Modéré"; 7, 8 -> "Difficile"; 9 -> "Très difficile"; else -> "Maximal"
+    }
+
     /** MET d'après le sport, et la vitesse quand elle en dit plus (course, marche, vélo). */
     fun met(sport: Sport, kmh: Double?): Double {
         val v = kmh?.takeIf { it > 0 } ?: return sport.met

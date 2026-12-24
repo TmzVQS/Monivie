@@ -13,6 +13,7 @@ import app.monivie.geo.Laps
 import app.monivie.geo.Privacy
 import app.monivie.geo.Segments
 import app.monivie.geo.SportData
+import app.monivie.geo.Training
 import app.monivie.ui.map.MapHandle
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Flag
@@ -26,6 +27,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.clickable
@@ -99,6 +101,7 @@ private class ActivityModel(
     val row: WorkoutRow, val points: List<GeoPoint>, val laps: List<Lap>, val effort: Double,
     val segments: List<SportData.SegmentResult>, val gear: List<Gear>, val gearId: String?,
     val similar: List<SportData.SimilarRun> = emptyList(),
+    val feel: SportData.Feel = SportData.Feel(null, ""),
 )
 
 /** Une séance avec sa trace : carte, chiffres, profil, kilomètres, records. */
@@ -115,7 +118,7 @@ fun ActivityScreen(trackId: String) {
         val sd = sportData
         ActivityModel(WorkoutRow(w, repo.workoutEnergy(w)), pts, Laps.of(pts, sd.laps(trackId)), sd.effortOf(w, prefs.birthDate),
             sd.segmentResults(trackId), sd.gear.filter { !it.retired || it.id == sd.gearOf(w.id) }, sd.gearOf(w.id),
-            runCatching { sd.similar(w, pts) }.getOrDefault(emptyList()))
+            runCatching { sd.similar(w, pts) }.getOrDefault(emptyList()), sd.feelOf(w.id))
     }
     val m = model
     var confirmDelete by remember { mutableStateOf(false) }
@@ -204,10 +207,15 @@ fun ActivityScreen(trackId: String) {
                             w.maxHr?.let { BigStat(Fmt.num(it, 0), "bpm", "FC max.", Modifier.weight(1f), align = Alignment.Start) } ?: Spacer(Modifier.weight(1f))
                         }
                     }
-                    Text(effortWord(m.effort) + (if (w.avgHr != null) " (d'après le pouls)." else " (estimé d'après le sport et la vitesse)."),
+                    Text(effortWord(m.effort) + (when {
+                        w.avgHr != null -> " (d'après le pouls)."
+                        m.feel.rpe != null -> " (d'après votre ressenti)."
+                        else -> " (estimé d'après le sport et la vitesse ; notez votre ressenti pour l'affiner)."
+                    }),
                         style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
                     Text(m.row.energy.method.text, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp))
                     if (m.gear.isNotEmpty()) GearPicker(m.gear, m.gearId, w.sport.icon()) { id -> scope.launch(Dispatchers.IO) { app.sportData.setGear(w.id, id) } }
+                    FeelEditor(m.feel) { f -> scope.launch(Dispatchers.IO) { app.sportData.setFeel(w.id, f) } }
                 }
             }
             if (pts.any { it.ele != null }) item {
@@ -417,6 +425,33 @@ private fun effortWord(e: Double) = when {
     e < 150 -> "Gros effort"
     e < 250 -> "Effort très dur"
     else -> "Effort extrême"
+}
+
+/** Ressenti (1 à 10, comme Strava) et note personnelle : comment c'était, les sensations, la météo… */
+@Composable
+private fun FeelEditor(feel: SportData.Feel, onSave: (SportData.Feel) -> Unit) {
+    val c = Palette.colors
+    var rpe by remember(feel) { mutableStateOf(feel.rpe) }
+    var note by remember(feel) { mutableStateOf(feel.note) }
+    Column(Modifier.padding(top = 14.dp)) {
+        Text("Ressenti" + (rpe?.let { " · $it/10 · " + Training.feelWord(it) } ?: ""), style = MaterialTheme.typography.labelLarge, color = c.text)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (i in 1..10) {
+                val on = rpe != null && i <= rpe!!
+                Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(8.dp))
+                    .background(if (on) c.accent.copy(alpha = 0.35f + 0.065f * i) else c.field.copy(alpha = 0.6f))
+                    .clickable { rpe = if (rpe == i) null else i; onSave(SportData.Feel(rpe, note)) },
+                    contentAlignment = Alignment.Center) {
+                    Text(i.toString(), style = MaterialTheme.typography.labelMedium, color = if (on) c.onAccent else c.textSecondary)
+                }
+            }
+        }
+        OutlinedTextField(note, { note = it }, label = { Text("Note (sensations, météo, terrain…)") },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp), minLines = 1, maxLines = 5)
+        if (note.trim() != feel.note) TextButton(onClick = { onSave(SportData.Feel(rpe, note)) }, modifier = Modifier.align(Alignment.End)) {
+            Text("Enregistrer la note", color = c.accent)
+        }
+    }
 }
 
 /** Matériel de cette sortie (chaussures, vélo) : les km s'ajoutent à son compteur. */

@@ -789,3 +789,9 @@ class StormWatchTest {
     @Test fun climbingIsNotAStorm() = assertEquals(null, run(150, { 1015.0 }, { 500 + it * 8 })) // +1 200 m
     @Test fun slowDriftIsFine() = assertEquals(null, run(150, { 1015 - it / 60 * 0.8 }, { 300.0 }))
 }
+
+class FeelEffortTest {
+    @Test fun hourAtSixIsAboutHundred() = assertEquals(103.0, app.monivie.geo.Training.effortFromFeel(60.0, 6), 1.0)
+    @Test fun easierIsLess() = assertTrue(app.monivie.geo.Training.effortFromFeel(60.0, 3) < app.monivie.geo.Training.effortFromFeel(60.0, 8))
+    @Test fun words() = assertEquals("Difficile", app.monivie.geo.Training.feelWord(7))
+}

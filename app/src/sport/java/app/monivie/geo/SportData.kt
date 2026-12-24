@@ -159,7 +159,7 @@ class SportData(private val db: Db, private val repo: Repo) {
 
     /** Une sortie supprimée : ses passages et son matériel s'en vont avec elle. */
     fun forget(w: Workout) {
-        db.putKv("materiel-de:${w.id}", null)
+        db.putKv("materiel-de:${w.id}", null); db.putKv("ressenti:${w.id}", null)
         w.trackId?.let { t ->
             db.putKv("tours:$t", null); db.putKv("records:$t", null); db.putKv("chaleur:$t", null); db.putKv("sauts:$t", null)
             for (s in segments()) {
@@ -307,7 +307,22 @@ class SportData(private val db: Db, private val repo: Repo) {
         return rest to max
     }
 
+    /** Ressenti (1 à 10) et note personnelle d'une sortie. */
+    data class Feel(val rpe: Int?, val note: String)
+
+    fun feelOf(workoutId: String): Feel = db.kv("ressenti:$workoutId")?.let { s ->
+        runCatching { JSONObject(s).let { Feel(it.optInt("rpe", 0).takeIf { r -> r in 1..10 }, it.optString("note")) } }.getOrNull()
+    } ?: Feel(null, "")
+
+    fun setFeel(workoutId: String, feel: Feel) {
+        db.putKv("ressenti:$workoutId", if (feel.rpe == null && feel.note.isBlank()) null
+            else JSONObject().apply { feel.rpe?.let { put("rpe", it) }; put("note", feel.note.trim()) }.toString())
+        repo.changed()
+    }
+
+    /** Effort : d'après le pouls s'il y en a, sinon d'après le ressenti noté, sinon d'après le sport et la vitesse. */
     fun effortOf(w: Workout, birth: LocalDate?): Double {
+        if (w.avgHr == null) feelOf(w.id).rpe?.let { return Training.effortFromFeel(w.minutes, it) }
         val day = w.start.atZone(zone).toLocalDate()
         val (rest, max) = heartRange(day, birth)
         return Training.effort(w.minutes, w.sport, w.avgHr, rest, max ?: w.maxHr?.let { it / 0.95 }, w.speedKmh)
