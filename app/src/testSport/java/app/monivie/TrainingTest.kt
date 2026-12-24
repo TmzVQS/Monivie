@@ -1077,3 +1077,25 @@ class TurnDetectorTest {
         org.junit.Assert.assertEquals(10_000L, app.monivie.geo.TurnDetector.minLap(25))
     }
 }
+
+class TopoTest {
+    private fun pl(id: String, lat: Double, tags: Map<String, String>, name: String? = null) =
+        app.monivie.geo.Place(id, app.monivie.geo.PlaceKind.CLIMB, lat, 5.0, name, tags)
+
+    @org.junit.Test fun voiesDuSite() {
+        val site = pl("node:1", 45.0, mapOf("climbing" to "crag"), "Falaise")
+        val all = listOf(site,
+            pl("node:2", 45.0005, mapOf("climbing" to "route_bottom", "climbing:grade:french" to "6b", "climbing:length" to "25", "climbing:bolts" to "10"), "Pilier"),
+            pl("node:3", 45.0006, mapOf("climbing" to "route_bottom", "climbing:grade:french" to "5c"), "Dalle"),
+            pl("node:4", 45.0006, mapOf("climbing" to "route_bottom", "climbing:grade:french" to "5c"), "Dalle"),      // doublon
+            pl("node:5", 45.0007, mapOf("climbing" to "route", "climbing:grade:uiaa" to "VI"), null),
+            pl("node:6", 45.0100, mapOf("climbing" to "route_bottom", "climbing:grade:french" to "4a"), "Trop loin"),
+            pl("node:7", 45.0002, mapOf("climbing" to "route_top"), "Relais"))
+        val r = app.monivie.geo.Topo.routesNear(site, all)
+        org.junit.Assert.assertEquals(listOf("Dalle", "Pilier", "Voie sans nom"), r.map { it.name })
+        org.junit.Assert.assertEquals("VI (UIAA)", r[2].grade)
+        org.junit.Assert.assertEquals("25", r[1].lengthM)
+        org.junit.Assert.assertTrue(app.monivie.geo.Topo.isSite(site))
+        org.junit.Assert.assertFalse(app.monivie.geo.Topo.isSite(all[1]))
+    }
+}

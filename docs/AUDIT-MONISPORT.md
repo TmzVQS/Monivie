@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.33*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.34*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -81,6 +81,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Dynamique de course** | Garmin (longueur de foulée, analyse de la foulée), Coros | Sur chaque course : longueur de foulée (vitesse GPS ÷ cadence du capteur ou du téléphone), cadence en courant, tableau kilomètre par kilomètre (allure, cadence, foulée) et conseil : cadence basse, foulée qui raccourcit ou cadence qui baisse en fin de sortie (fatigue), ou endurance tenue. Les arrêts et la marche sont écartés. |
 | **Fiches technique** | Freeletics, Nike Training Club, Caliverse (vidéos de démonstration) | « Comment faire » sous chaque exercice de street workout et de musculation (23 fiches, toutes animées depuis 1.3.31, dont le muscle-up en trois temps) : silhouette animée dessinée par l'appli (aucune vidéo, rien à télécharger), muscles travaillés, points clés, erreurs fréquentes, version plus facile et plus dure. |
 | **Longueurs comptées toutes seules** | Garmin Swim, Apple Watch, FORM (montre ou lunettes) | « Compter tout seul (essai) » en natation : téléphone dans une pochette étanche à la ceinture ou dans le dos, le capteur d'orientation repère chaque demi-tour au mur (cap lissé pour effacer les mouvements de bras, virage confirmé 2,5 s, durée minimale par longueur selon le bassin). Marche écran éteint. Validé sur une nage simulée ; pas encore essayé dans l'eau. |
+| **Mini-topo d'escalade** | theCrag, 27 Crags, Vertical-Life (topos, souvent payants) | Sur la fiche d'une falaise ou d'un site de blocs : les voies d'OpenStreetMap à moins de 400 m, avec nom, cotation (française, sinon UIAA ou Font), longueur et nombre de dégaines, triées par difficulté. Données libres déjà gardées avec la carte : rien de plus à télécharger. Calcul testé ; écran pas encore vu sur l'émulateur. |
 | **Vitesse max** | Strava, Garmin | Sur chaque sortie GPS : la meilleure moyenne sur 5 s (un saut du GPS ne compte pas). C'est le chiffre du skate, du BMX, du roller et du VTT en descente. Masquée si la trace ne colle pas à la distance annoncée par la montre. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
@@ -97,7 +98,7 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 | **Natation** | Séances guidées à la voix, piscine : compteur de longueurs, bassin 25, 33 ou 50 m, allure aux 100 m, progrès ; eau libre au GPS | Comptage automatique fiable (il faut une montre) ; un comptage par le téléphone en pochette étanche est à l'essai depuis 1.3.32 |
 | **Street workout** | Séances guidées à la voix, séries, répétitions, secondes tenues, lest, records, minuteur de repos, courbe par exercice, parcs de street workout proches | Vidéos filmées (trop lourdes pour rester hors ligne et léger) : remplacées par des silhouettes animées et des fiches technique (1.3.30) |
 | **Roller** | Sorties GPS, vitesse max, boucles proposées, carnet de figures | Rien de notable |
-| **Escalade** | Minuteur de poutre guidé à la voix, voies et blocs, cotations 3 à 9c, style (à vue, flash, enchaînée), cotation max et progrès ; salles et sites naturels proches avec cotations, nombre de voies, hauteur et rocher | Topos détaillés voie par voie (données sous licence) |
+| **Escalade** | Minuteur de poutre guidé à la voix, voies et blocs, cotations 3 à 9c, style (à vue, flash, enchaînée), cotation max et progrès ; salles et sites naturels proches avec cotations, nombre de voies, hauteur et rocher | Topos complets avec schémas (données sous licence) : un mini-topo des voies d'OpenStreetMap est sur la fiche du site depuis 1.3.34 |
 
 Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche de lieux et d'itinéraires (OpenStreetMap), le suivi des chemins quand l'appli BRouter n'est pas installée et le téléchargement des cartes.
 
@@ -124,7 +125,7 @@ Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 172 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 173 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;

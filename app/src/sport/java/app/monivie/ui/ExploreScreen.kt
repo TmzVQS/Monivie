@@ -812,6 +812,30 @@ private fun PlaceCard(p: Place, onClose: () -> Unit) {
                 Text(v, style = MaterialTheme.typography.bodySmall, color = c.text, modifier = Modifier.weight(1f))
             }
         }
+        if (app.monivie.geo.Topo.isSite(p)) {
+            // Toutes les voies gardées autour du site (la carte n'en affiche qu'une partie)
+            val routes by androidx.compose.runtime.produceState(emptyList<app.monivie.geo.Topo.Route>(), p) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val cache = ExploreMemory.cache(context).also { it.load() }
+                    app.monivie.geo.Topo.routesNear(p, cache.places(listOf(PlaceKind.CLIMB), Overpass.around(p.lat, p.lon, 0.5), max = Int.MAX_VALUE))
+                }
+            }
+            if (routes.isNotEmpty()) {
+                var more by remember(p) { mutableStateOf(false) }
+                Text("Voies (${routes.size})", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.padding(top = 10.dp))
+                (if (more) routes else routes.take(10)).forEach { r ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                        Text(r.grade ?: "?", style = MaterialTheme.typography.bodySmall, color = c.accent, modifier = Modifier.width(64.dp))
+                        Text(r.name, style = MaterialTheme.typography.bodySmall, color = c.text, modifier = Modifier.weight(1f), maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(listOfNotNull(r.lengthM?.let { "$it m" }, r.bolts?.let { "$it dég." }).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    }
+                }
+                if (routes.size > 10 && !more) Text("Voir les ${routes.size - 10} autres", style = MaterialTheme.typography.labelLarge, color = c.accent,
+                    modifier = Modifier.clickable { more = true }.padding(vertical = 6.dp))
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton(Icons.Default.Directions, "Y aller", Modifier.weight(1f)) {
