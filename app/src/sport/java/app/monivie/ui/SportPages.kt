@@ -422,10 +422,14 @@ fun HeatmapPage() {
     var sport by remember { mutableStateOf<Sport?>(null) }
     val lines by load(sport) {
         withContext(Dispatchers.Default) {
+            val t0 = System.nanoTime()
             val ws = sportData.allWorkouts().filter { it.trackId != null && (sport == null || it.sport in sport!!.family()) }
             // Traces simplifiées (15 m) et mises bout à bout, une « partie » chacune : une seule couche sur la carte
             var seg = 0
-            ws.flatMap { w -> db.track(w.trackId!!).let { Geo.simplify(it, 15.0) }.let { pts -> seg++; pts.map { it.copy(seg = seg * 1000 + it.seg) } } } to ws.size
+            val cache = db.kvPrefix("chaleur:")
+            (ws.flatMap { w -> sportData.heatTrack(w.trackId!!, cached = cache["chaleur:" + w.trackId]).let { pts -> seg++; pts.map { it.copy(seg = seg * 1000 + it.seg) } } } to ws.size).also {
+                if (app.monivie.BuildConfig.DEBUG) android.util.Log.d("MoniPerf", "chaleur ${ws.size} traces, ${it.first.size} points : ${(System.nanoTime() - t0) / 1_000_000} ms")
+            }
         }
     }
     var handle by remember { mutableStateOf<app.monivie.ui.map.MapHandle?>(null) }
@@ -433,7 +437,8 @@ fun HeatmapPage() {
         val h = handle ?: return@LaunchedEffect
         val pts = lines?.first ?: return@LaunchedEffect
         h.line("chaleur", pts, c.accent, 3f, opacity = 0.35f)
-        if (pts.isNotEmpty()) h.fit(pts, intArrayOf(30, 30, 30, 30))
+        // Cadré sur là où vous sortez le plus : une sortie lointaine (vacances) ne dézoome pas toute la carte
+        app.monivie.geo.coreBounds(pts)?.let { h.fit(it, intArrayOf(30, 30, 30, 30)) }
     }
     @OptIn(ExperimentalLayoutApi::class)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

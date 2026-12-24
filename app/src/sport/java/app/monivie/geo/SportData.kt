@@ -138,11 +138,22 @@ class SportData(private val db: Db, private val repo: Repo) {
         all.filter { it.trackId == trackId }.map { e -> SegmentResult(s, e, all.indexOf(e) + 1, all.size, all.first().seconds) }
     }
 
+    /**
+     * La trace simplifiée (15 m) d'une sortie pour la carte de chaleur, gardée une fois calculée :
+     * la carte relit quelques dizaines de points par sortie au lieu de toute la trace.
+     */
+    fun heatTrack(trackId: String, points: List<GeoPoint>? = null, cached: String? = db.kv("chaleur:$trackId")): List<GeoPoint> {
+        cached?.let { HeatCache.decode(it) }?.let { return it }
+        val simple = Geo.simplify(points ?: db.track(trackId), 15.0)
+        db.putKv("chaleur:$trackId", HeatCache.encode(simple))
+        return simple
+    }
+
     /** Une sortie supprimée : ses passages et son matériel s'en vont avec elle. */
     fun forget(w: Workout) {
         db.putKv("materiel-de:${w.id}", null)
         w.trackId?.let { t ->
-            db.putKv("tours:$t", null); db.putKv("records:$t", null)
+            db.putKv("tours:$t", null); db.putKv("records:$t", null); db.putKv("chaleur:$t", null)
             for (s in segments()) {
                 val all = efforts(s.id)
                 if (all.any { it.trackId == t }) db.putKv("passages:${s.id}", SegmentEffort.listToJson(all.filter { it.trackId != t }))
@@ -159,23 +170,36 @@ class SportData(private val db: Db, private val repo: Repo) {
     fun similar(w: Workout, points: List<GeoPoint>): List<SimilarRun> {
         val d = w.distanceM ?: return emptyList()
         val fam = w.sport.family()
+        val t0 = System.nanoTime()
+        val heat = db.kvPrefix("chaleur:")
         val others = allWorkouts().filter { o ->
             o.trackId != null && o.trackId != w.trackId && o.sport.family() == fam && kotlin.math.abs((o.distanceM ?: 0.0) - d) <= 0.08 * d
-        }.take(200).mapNotNull { o ->
+        }.filter { o -> sameEnds(points, o.trackId!!, heat) }.take(200).mapNotNull { o ->
             val pts = db.track(o.trackId!!)
             if (Similar.same(points, pts, d, o.distanceM ?: 0.0)) SimilarRun(o, Geo.movingSeconds(pts).takeIf { it > 0 } ?: (o.minutes * 60.0)) else null
         }
+        if (app.monivie.BuildConfig.DEBUG) android.util.Log.d("MoniPerf", "similaires : ${others.size} en ${(System.nanoTime() - t0) / 1_000_000} ms")
         if (others.isEmpty()) return emptyList()
         return (others + SimilarRun(w, Geo.movingSeconds(points).takeIf { it > 0 } ?: (w.minutes * 60.0))).sortedBy { it.moving }
+    }
+
+    /**
+     * Tri rapide avant de relire une trace : départ et arrivée à moins de 150 m, d'après la trace
+     * simplifiée gardée pour la carte de chaleur (qui garde ses deux bouts). Sans elle, on ne sait pas : on garde.
+     */
+    private fun sameEnds(points: List<GeoPoint>, trackId: String, heat: Map<String, String>): Boolean {
+        val h = heat["chaleur:$trackId"]?.let { HeatCache.decode(it) }?.takeIf { it.size >= 2 } ?: return true
+        return Geo.distance(points.first(), h.first()) <= 150 && Geo.distance(points.last(), h.last()) <= 150
     }
 
     /** Meilleure sortie passée sur ce parcours (même sport), pour la course contre soi-même. */
     fun bestOnRoute(route: List<GeoPoint>, sport: Sport): Pair<Workout, Ghost>? {
         if (route.size < 10) return null
         val d = Geo.length(route)
+        val heat = db.kvPrefix("chaleur:")
         return allWorkouts().filter { o ->
             o.trackId != null && o.sport.family() == sport.family() && kotlin.math.abs((o.distanceM ?: 0.0) - d) <= 0.08 * d
-        }.take(200).mapNotNull { o ->
+        }.filter { o -> sameEnds(route, o.trackId!!, heat) }.take(200).mapNotNull { o ->
             val pts = db.track(o.trackId!!)
             if (Similar.same(route, pts, d, o.distanceM ?: 0.0)) Ghost.of(pts)?.let { o to it } else null
         }.minByOrNull { it.second.total }
@@ -247,6 +271,7 @@ class SportData(private val db: Db, private val repo: Repo) {
     fun afterNewWorkout(w: Workout, points: List<GeoPoint>, withGear: Boolean = true, notify: Boolean = true): List<Pair<Segment, SegmentEffort>> {
         if (withGear && gearOf(w.id) == null) Gear.defaultFor(gear, w.sport)?.let { db.putKv("materiel-de:${w.id}", it.id) }
         bestOf(w, points)
+        w.trackId?.let { heatTrack(it, points) }
         val seg = matchSegments(w, points)
         if (notify) repo.changed()
         return seg

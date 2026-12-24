@@ -422,3 +422,22 @@ data class WeekSummary(val meters: Double, val count: Int, val seconds: Double) 
         "$count sortie" + (if (count > 1) "s" else "") + " · " + (if (m < 60) "$m min" else "${m / 60} h " + (m % 60).toString().padStart(2, '0'))
     }
 }
+
+/** Le cadre de la carte de chaleur : là où sont la plupart des points, sans les [cut] plus excentrés de chaque côté. */
+fun coreBounds(points: List<GeoPoint>, cut: Double = 0.05): Bounds? {
+    if (points.isEmpty()) return null
+    val lats = points.map { it.lat }.sorted(); val lons = points.map { it.lon }.sorted()
+    fun q(l: List<Double>, f: Double) = l[((l.size - 1) * f).toInt().coerceIn(0, l.lastIndex)]
+    return Bounds(q(lats, cut), q(lons, cut), q(lats, 1 - cut), q(lons, 1 - cut))
+}
+
+/** Trace de carte de chaleur en texte compact : « lat,lon,tronçon;… » à 5 décimales (1 m près). */
+object HeatCache {
+    fun encode(points: List<GeoPoint>): String = points.joinToString(";") {
+        String.format(java.util.Locale.ROOT, "%.5f,%.5f,%d", it.lat, it.lon, it.seg)
+    }
+
+    fun decode(s: String): List<GeoPoint>? = runCatching {
+        if (s.isEmpty()) emptyList() else s.split(';').map { p -> val f = p.split(','); GeoPoint(f[0].toDouble(), f[1].toDouble(), seg = f[2].toInt()) }
+    }.getOrNull()
+}

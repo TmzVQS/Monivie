@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.2.10*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.2.11*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -61,7 +61,9 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 
 - **Records** : chaque sortie garde ses meilleurs temps une fois calculés. Avant, ouvrir une sortie relisait toutes les traces de l'historique ; maintenant, elle ne lit que ces petits résultats.
 - **Segments** : une sortie loin du segment est écartée tout de suite, d'après le cadre du segment. La comparaison se fait sur une trace simplifiée, avec un point de contrôle tous les 25 m.
-- **Carte de chaleur** : les traces sont simplifiées (15 m) et mises dans une seule couche de la carte.
+- **Carte de chaleur** : les traces sont simplifiées (15 m) et mises dans une seule couche de la carte. Chaque trace simplifiée est gardée dès l'enregistrement ou l'import : avec 405 sorties, la carte se calcule en 0,26 s au lieu de 3,1 s. Elle est cadrée sur là où vous sortez le plus, sans dézoomer pour une sortie lointaine.
+- **Sorties similaires et course contre son record** : avant de relire une trace, le départ et l'arrivée sont comparés d'après la trace simplifiée ; 158 ms → 43 ms avec 400 sorties.
+- **Gros historique** : 400 sorties d'une archive Strava (8,9 Mo) importées en 28 s sur l'émulateur ; la page Progrès reste immédiate.
 - **Coach** : aucun calcul en plus pendant l'enregistrement, sauf quand une annonce est due ; il n'y a pas de minuterie à part.
 
 - **Records vraisemblables** : un effort plus rapide que les records du monde (saut du GPS, fichier abîmé) n'est jamais retenu comme record ni pour les prédictions.
@@ -75,7 +77,7 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 102 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 104 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;

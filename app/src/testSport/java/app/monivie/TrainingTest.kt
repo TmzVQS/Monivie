@@ -461,3 +461,23 @@ class WeekSummaryTest {
         assertEquals("Aucune sortie : c'est le moment !", app.monivie.geo.WeekSummary(0.0, 0, 0.0).subtitle())
     }
 }
+
+class CoreBoundsTest {
+    @Test fun outlierIgnored() {
+        val home = (0 until 100).map { GeoPoint(48.85 + it * 0.0001, 2.35 + it * 0.0001) }
+        val far = listOf(GeoPoint(45.76, 4.83), GeoPoint(45.75, 4.84))   // Lyon, deux points
+        val b = app.monivie.geo.coreBounds(home + far)!!
+        assertTrue(b.south > 48.8 && b.east < 2.4)
+        assertEquals(null, app.monivie.geo.coreBounds(emptyList()))
+    }
+}
+
+class HeatCacheTest {
+    @Test fun roundTrip() {
+        val pts = listOf(GeoPoint(48.853412, 2.348765, seg = 0), GeoPoint(-33.9, 151.2, seg = 2))
+        val back = app.monivie.geo.HeatCache.decode(app.monivie.geo.HeatCache.encode(pts))!!
+        assertEquals(2, back.size); assertEquals(48.85341, back[0].lat, 1e-6); assertEquals(2, back[1].seg)
+        assertEquals(emptyList<GeoPoint>(), app.monivie.geo.HeatCache.decode(""))
+        assertEquals(null, app.monivie.geo.HeatCache.decode("abc"))
+    }
+}

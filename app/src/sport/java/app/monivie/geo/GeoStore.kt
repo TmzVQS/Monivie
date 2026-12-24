@@ -107,7 +107,7 @@ class GeoStore(private val db: Db, private val repo: Repo) {
             avgHr = fresh.avgHr ?: w.avgHr, maxHr = fresh.maxHr ?: w.maxHr, activeKcal = null)
         db.deleteWorkout(w.id)
         db.putWorkouts(listOf(updated))
-        db.putKv("records:$id", null)
+        db.putKv("records:$id", null); db.putKv("chaleur:$id", null)
         val t0 = kept.first().t; val t1 = kept.last().t
         if (t0 != null && t1 != null) data.setLaps(id, data.laps(id).filter { it in t0..t1 })
         data.afterNewWorkout(updated, kept)
