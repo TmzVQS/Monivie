@@ -159,7 +159,7 @@ class SportData(private val db: Db, private val repo: Repo) {
 
     /** Une sortie supprimée : ses passages et son matériel s'en vont avec elle. */
     fun forget(w: Workout) {
-        db.putKv("materiel-de:${w.id}", null); db.putKv("ressenti:${w.id}", null); db.putKv("trophees:${w.id}", null)
+        db.putKv("materiel-de:${w.id}", null); db.putKv("ressenti:${w.id}", null); db.putKv("trophees:${w.id}", null); db.putKv("photos:${w.id}", null)
         w.trackId?.let { t ->
             db.putKv("tours:$t", null); db.putKv("records:$t", null); db.putKv("chaleur:$t", null); db.putKv("sauts:$t", null)
             for (s in segments()) {
@@ -318,6 +318,13 @@ class SportData(private val db: Db, private val repo: Repo) {
     }
 
     fun newTrophies(workoutId: String): List<String> = db.kv("trophees:$workoutId")?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+
+    /** Photos d'une sortie : liens vers la galerie (rien n'est copié, l'appli reste légère). */
+    fun photosOf(workoutId: String): List<String> = db.kv("photos:$workoutId")?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+
+    fun setPhotos(workoutId: String, uris: List<String>) {
+        db.putKv("photos:$workoutId", uris.distinct().takeIf { it.isNotEmpty() }?.joinToString("\n")); repo.changed()
+    }
 
     /** Ressenti (1 à 10) et note personnelle d'une sortie. */
     data class Feel(val rpe: Int?, val note: String)

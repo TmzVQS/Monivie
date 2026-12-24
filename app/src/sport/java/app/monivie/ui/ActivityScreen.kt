@@ -103,6 +103,7 @@ private class ActivityModel(
     val similar: List<SportData.SimilarRun> = emptyList(),
     val feel: SportData.Feel = SportData.Feel(null, ""),
     val trophies: List<String> = emptyList(),
+    val photos: List<String> = emptyList(),
 )
 
 /** Une séance avec sa trace : carte, chiffres, profil, kilomètres, records. */
@@ -119,7 +120,7 @@ fun ActivityScreen(trackId: String) {
         val sd = sportData
         ActivityModel(WorkoutRow(w, repo.workoutEnergy(w)), pts, Laps.of(pts, sd.laps(trackId)), sd.effortOf(w, prefs.birthDate),
             sd.segmentResults(trackId), sd.gear.filter { !it.retired || it.id == sd.gearOf(w.id) }, sd.gearOf(w.id),
-            runCatching { sd.similar(w, pts) }.getOrDefault(emptyList()), sd.feelOf(w.id), sd.newTrophies(w.id))
+            runCatching { sd.similar(w, pts) }.getOrDefault(emptyList()), sd.feelOf(w.id), sd.newTrophies(w.id), sd.photosOf(w.id))
     }
     val m = model
     var confirmDelete by remember { mutableStateOf(false) }
@@ -222,6 +223,7 @@ fun ActivityScreen(trackId: String) {
                         style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
                     Text(m.row.energy.method.text, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp))
                     if (m.gear.isNotEmpty()) GearPicker(m.gear, m.gearId, w.sport.icon()) { id -> scope.launch(Dispatchers.IO) { app.sportData.setGear(w.id, id) } }
+                    PhotosRow(m.photos) { l -> scope.launch(Dispatchers.IO) { app.sportData.setPhotos(w.id, l) } }
                     FeelEditor(m.feel) { f -> scope.launch(Dispatchers.IO) { app.sportData.setFeel(w.id, f) } }
                 }
             }

@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.25*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.26*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -75,6 +75,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Natation guidée** | Garmin (séances de natation), MySwimPro (payant) | Avec le compteur de longueurs : 4 séances (« Découverte » 350 m, « Un kilomètre », « Vitesse » 1 300 m, « Fond 2 000 m »). À chaque répétition terminée, la voix annonce le repos et la suite, le repos est décompté, puis « C'est reparti ». Comptées en longueurs entières, aussi en bassin de 33 m. |
 | **Rappels d'entraînement** | Runna, Nike Run Club, Garmin Coach | Dans « Coach et sécurité » : jours (L à D) et heure. Une notification « C'est l'heure de bouger » avec la séance du plan en cours (« Courir 5 km : 8 × 1 min de course »), rien si une séance est déjà faite ce jour-là. Dans les 10 min qui suivent l'heure, reprogrammé au redémarrage du téléphone. Vérifié sur l'émulateur avec l'alarme réelle. |
 | **Balise par SMS** | Strava Beacon (abonnés, internet), Garmin LiveTrack (internet) | Sans internet : le contact de sécurité reçoit un SMS au départ (« je pars, je suis ici ») puis toutes les 15 min, 30 min ou 1 h : distance, durée, lien de carte et batterie. Rien pendant les pauses. Vérifié sur l'émulateur (SMS de départ reçu). |
+| **Photos des sorties** | Strava (photos sur l'activité, envoyées sur ses serveurs) | Ajoutées depuis la galerie avec le sélecteur de photos d'Android (aucune permission, accès limité aux photos choisies). Rien n'est copié ni envoyé : l'appli garde un lien, la photo reste dans la galerie. Vignettes sur la fiche, ouverture dans la galerie, retrait. |
 | **Vitesse max** | Strava, Garmin | Sur chaque sortie GPS : la meilleure moyenne sur 5 s (un saut du GPS ne compte pas). C'est le chiffre du skate, du BMX, du roller et du VTT en descente. Masquée si la trace ne colle pas à la distance annoncée par la montre. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
