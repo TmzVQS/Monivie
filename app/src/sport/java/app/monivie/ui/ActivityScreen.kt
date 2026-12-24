@@ -433,6 +433,7 @@ private fun FeelEditor(feel: SportData.Feel, onSave: (SportData.Feel) -> Unit) {
     val c = Palette.colors
     var rpe by remember(feel) { mutableStateOf(feel.rpe) }
     var note by remember(feel) { mutableStateOf(feel.note) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     Column(Modifier.padding(top = 14.dp)) {
         Text("Ressenti" + (rpe?.let { " · $it/10 · " + Training.feelWord(it) } ?: ""), style = MaterialTheme.typography.labelLarge, color = c.text)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -448,7 +449,7 @@ private fun FeelEditor(feel: SportData.Feel, onSave: (SportData.Feel) -> Unit) {
         }
         OutlinedTextField(note, { note = it }, label = { Text("Note (sensations, météo, terrain…)") },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp), minLines = 1, maxLines = 5)
-        if (note.trim() != feel.note) TextButton(onClick = { onSave(SportData.Feel(rpe, note)) }, modifier = Modifier.align(Alignment.End)) {
+        if (note.trim() != feel.note) TextButton(onClick = { focus.clearFocus(); onSave(SportData.Feel(rpe, note)) }, modifier = Modifier.align(Alignment.End)) {
             Text("Enregistrer la note", color = c.accent)
         }
     }
