@@ -1,5 +1,7 @@
 package app.monivie.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -397,12 +399,12 @@ fun ProgressCard() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Flag, null, tint = c.accent, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(first?.first?.title()?.replaceFirstChar { it.uppercase() } ?: "Progrès", style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 1)
+                Text(first?.first?.title()?.replaceFirstChar { it.uppercase() } ?: "Progrès", style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(when {
                     first != null -> Fmt.num(first.second.first, 1) + " / " + Fmt.num(first.first.target, 0) + " " + first.first.metric.unit +
                         (if (count > 1) " · ${count - 1} autre" + (if (count > 2) "s" else "") + " objectif" + (if (count > 2) "s" else "") else "")
                     else -> "Objectifs, forme, calendrier, records"
-                } + (if (streak > 1) " · $streak sem. d'affilée" else ""), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1)
+                } + (if (streak > 1) " · $streak sem. d'affilée" else ""), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.textSecondary)
         }
@@ -548,7 +550,7 @@ fun GearPage() {
                 }
             }
         }
-        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
+        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
             Icon(Icons.Default.Add, null, tint = c.accent); Text(" Ajouter du matériel", color = c.text)
         }
     }
@@ -790,7 +792,7 @@ private fun PlanEditor(onDismiss: () -> Unit, onSave: (IntervalPlan) -> Unit) {
 
 @Composable
 private fun NumField(value: String, label: String, modifier: Modifier, onChange: (String) -> Unit) {
-    OutlinedTextField(value, { onChange(it.filter(Char::isDigit).take(5)) }, label = { Text(label, maxLines = 1) }, singleLine = true,
+    OutlinedTextField(value, { onChange(it.filter(Char::isDigit).take(5)) }, label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = modifier)
 }
 
@@ -878,7 +880,7 @@ private fun YearReviewBlock(workouts: List<Workout>) {
             Icon(Icons.Default.EmojiEvents, null, tint = Gold, modifier = Modifier.size(18.dp))
             Column(Modifier.padding(start = 8.dp).weight(1f)) {
                 Text("Plus longue sortie", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-                Text(label, style = MaterialTheme.typography.bodyMedium, color = c.text, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

@@ -1,5 +1,7 @@
 package app.monivie.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextOverflow
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -259,7 +261,7 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(live.sport.icon(), null, tint = c.accent, modifier = Modifier.size(18.dp))
-            Text(" " + live.sport.label + (routeName?.let { " · $it" } ?: ""), style = MaterialTheme.typography.labelLarge, color = c.textSecondary, maxLines = 1)
+            Text(" " + live.sport.label + (routeName?.let { " · $it" } ?: ""), style = MaterialTheme.typography.labelLarge, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         BigStat(RecordService.chrono(live.elapsedMs), null, "Durée", big = true)
         live.step?.let { at -> IntervalBanner(live, at) }
@@ -361,7 +363,7 @@ fun SportChip(s: Sport, selected: Boolean, onClick: () -> Unit) {
     ) {
         Icon(s.icon(), null, tint = if (selected) c.accent else c.text, modifier = Modifier.size(26.dp))
         Spacer(Modifier.height(4.dp))
-        Text(s.label.substringBefore(" /").substringBefore(" à pied"), style = MaterialTheme.typography.labelSmall, color = if (selected) c.accent else c.textSecondary, maxLines = 1)
+        Text(s.label.substringBefore(" /").substringBefore(" à pied"), style = MaterialTheme.typography.labelSmall, color = if (selected) c.accent else c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -462,7 +464,7 @@ private fun FinishSheet(live: LiveRecording, onDismiss: () -> Unit, onDone: (sav
             if (tooShort) Text("Moins de 50 m parcourus : il n'y a presque rien à enregistrer.", style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))
-            Button(onClick = { onDone(true, title) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
+            Button(onClick = { onDone(true, title) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Enregistrer l'activité") }
             Spacer(Modifier.height(8.dp))
             if (!confirmDelete) TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Supprimer sans enregistrer", color = c.bad) }
@@ -498,7 +500,7 @@ private fun OptionChip(icon: ImageVector, label: String, on: Boolean, modifier: 
     Row(modifier.clip(RoundedCornerShape(14.dp)).background(if (on) c.accent.copy(alpha = 0.14f) else c.field.copy(alpha = 0.6f))
         .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = if (on) c.accent else c.textSecondary, modifier = Modifier.size(18.dp))
-        Text("  $label", style = MaterialTheme.typography.labelLarge, color = if (on) c.accent else c.text, maxLines = 1)
+        Text("  $label", style = MaterialTheme.typography.labelLarge, color = if (on) c.accent else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

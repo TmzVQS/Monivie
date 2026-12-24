@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -160,7 +161,7 @@ fun RouteBuilder(onDismiss: () -> Unit) {
                     Switch(follow, { follow = it }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
                 }
                 note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.bad, modifier = Modifier.padding(top = 4.dp)) }
-                Button(enabled = !busy && pts.size >= 2, onClick = { naming = true }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp),
+                Button(enabled = !busy && pts.size >= 2, onClick = { naming = true }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 52.dp),
                     shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
                     Text("Garder ce parcours")
                 }

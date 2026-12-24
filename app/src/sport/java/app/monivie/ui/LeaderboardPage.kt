@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -217,9 +218,9 @@ private fun Board(onLeft: () -> Unit) {
                             Text(l.rank.toString(), style = MaterialTheme.typography.labelLarge, color = if (medal != null) Color(0xFF1C2024) else c.text)
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(l.pseudo, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1)
+                            Text(l.pseudo, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val extra = listOfNotNull(l.zone.takeIf { it.isNotEmpty() && !local }?.let { Podium.zoneName(it) }, l.age.takeIf { it.isNotEmpty() && !byAge }?.let { bandLabel(it) })
-                            if (extra.isNotEmpty()) Text(extra.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1)
+                            if (extra.isNotEmpty()) Text(extra.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text(fmt(l.value), style = MaterialTheme.typography.titleSmall.merge(TabularNums), color = c.text, textAlign = TextAlign.End)
                     }

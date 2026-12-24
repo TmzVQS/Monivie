@@ -1,5 +1,7 @@
 package app.monivie.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextOverflow
 import app.monivie.geo.geoStore
 import android.content.Intent
 import android.net.Uri
@@ -131,17 +133,17 @@ fun RoutesView(bottomPadding: androidx.compose.ui.unit.Dp) {
             }
         }
         item {
-            OutlinedButton(onClick = { pick.launch(GeoFiles.mimeTypes) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+            OutlinedButton(onClick = { pick.launch(GeoFiles.mimeTypes) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.Default.FileOpen, null, tint = c.accent); Spacer(Modifier.width(8.dp)); Text("Importer un fichier (GPX, FIT, KML…)", color = c.text)
             }
         }
         item {
-            OutlinedButton(onClick = { drawing = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+            OutlinedButton(onClick = { drawing = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.Default.Draw, null, tint = c.accent); Spacer(Modifier.width(8.dp)); Text("Tracer un parcours sur la carte", color = c.text)
             }
         }
         item {
-            OutlinedButton(onClick = { strava = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+            OutlinedButton(onClick = { strava = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.Default.History, null, tint = c.accent); Spacer(Modifier.width(8.dp)); Text("Reprendre mon historique Strava", color = c.text)
             }
         }
@@ -348,7 +350,7 @@ fun ImportSheet(uri: Uri, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
             Text("Importer", style = MaterialTheme.typography.headlineSmall, color = c.text)
-            Text(fileName, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1)
+            Text(fileName, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
             val list = tracks
             when {
@@ -483,7 +485,7 @@ fun SuggestSheet(onDismiss: () -> Unit) {
             Text("Relief", style = MaterialTheme.typography.labelLarge, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
             Chips(Terrain.entries, terrain, { it.label }, { terrain = it; loops = emptyList() }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
-            Button(enabled = !busy && here != null, onClick = { propose() }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
+            Button(enabled = !busy && here != null, onClick = { propose() }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
                 if (busy) { CircularProgressIndicator(Modifier.size(18.dp), color = c.onAccent, strokeWidth = 2.dp); Text("  Calcul des boucles…") }
                 else Text(if (loops.isEmpty()) "Proposer des boucles" else "D'autres propositions")

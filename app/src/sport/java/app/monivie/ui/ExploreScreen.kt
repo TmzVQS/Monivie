@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import app.monivie.geo.AroundService
 import app.monivie.geo.geoStore
 import android.annotation.SuppressLint
@@ -734,7 +735,7 @@ private fun TrailChipCard(t: Trail, onClick: () -> Unit) {
         Pill(t.kind.label, Color(t.kind.color))
         Text(t.name, style = MaterialTheme.typography.titleSmall, color = c.text, maxLines = 2, modifier = Modifier.padding(top = 8.dp).heightIn(min = 40.dp))
         Text(listOfNotNull(t.distanceKm?.let { Fmt.num(it, 1) + " km" }, t.network, t.ref).joinToString(" · ").ifEmpty { "Itinéraire balisé" },
-            style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1)
+            style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -779,7 +780,7 @@ private fun TrailCard(t: Trail, geom: List<GeoPoint>, onClose: () -> Unit, onSav
         if (geom.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accent)
             Text("  Chargement du tracé…", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-        } else Button(onClick = { onSave(geom) }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp),
+        } else Button(onClick = { onSave(geom) }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Garder ce parcours et le voir") }
         Text("Itinéraire balisé d'OpenStreetMap. Le tracé peut être incomplet : vérifiez le balisage sur place.",
             style = MaterialTheme.typography.labelSmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))

@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import androidx.compose.foundation.layout.heightIn
 import app.monivie.Edition
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -106,7 +107,7 @@ fun IphonePage() {
                 if (req?.status == "refuse") Text("Jumelage refusé.", color = c.bad, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { IphoneLink.closePairing() }) { Text("Annuler", color = c.textSecondary) }
             }
-            !IphoneLink.paired(context) -> Button(onClick = { IphoneLink.openPairing() }, modifier = Modifier.fillMaxWidth().height(54.dp),
+            !IphoneLink.paired(context) -> Button(onClick = { IphoneLink.openPairing() }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                 shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
                 Icon(Icons.Default.PhoneIphone, null); Text("  Relier un iPhone")
             }

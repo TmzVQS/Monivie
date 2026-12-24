@@ -1,5 +1,7 @@
 package app.monivie.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextOverflow
 import app.monivie.geo.geoStore
 import app.monivie.geo.sportData
 import app.monivie.geo.Gear
@@ -306,7 +308,7 @@ fun ActivityScreen(trackId: String) {
                             verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.EmojiEvents, null, tint = if (r.rank == 1) Color(0xFFF5A524) else c.separator, modifier = Modifier.size(20.dp))
                             Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                                Text(r.segment.name, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1)
+                                Text(r.segment.name, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(kmText(r.segment.meters) + " km · " + when {
                                     r.count == 1 -> "premier passage"
                                     r.rank == 1 -> "record personnel !"
@@ -456,7 +458,7 @@ private fun RangeSheet(kind: Pick, sport: Sport, pts: List<GeoPoint>, onPreview:
 @Composable
 fun ActionButton(icon: ImageVector, text: String, modifier: Modifier = Modifier, tint: Color? = null, onClick: () -> Unit) {
     val c = Palette.colors
-    OutlinedButton(onClick = onClick, modifier = modifier.height(48.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
         Icon(icon, null, tint = tint ?: c.accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(text, color = tint ?: c.text, maxLines = 1, style = MaterialTheme.typography.labelLarge)
