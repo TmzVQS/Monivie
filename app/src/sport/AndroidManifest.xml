@@ -48,7 +48,15 @@
         <package android:name="app.monivie.debug" />
     </queries>
 
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application>
+        <!-- Rappels d'entraînement (et reprogrammés au démarrage du téléphone ou après une mise à jour) -->
+        <receiver android:name=".geo.ReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- Widget de l'écran d'accueil : la semaine en cours et un bouton pour partir -->
         <receiver android:name=".geo.SportWidget" android:exported="false" android:label="@string/widget_label">
             <intent-filter>

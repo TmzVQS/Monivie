@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.23*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.24*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -73,6 +73,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Défis et trophées** | Strava (défis mensuels, trophées ; en ligne, avec compte) | Sur l'accueil : 4 défis du mois (100 km, 12 séances, 1 000 m de montée, 15 jours actifs) avec leur barre. Une vingtaine de trophées datés : premiers 5 km, 10 km, semi, marathon, 50 et 100 km à vélo, grande rando, 1 000 m de montée, cumuls (100 à 5 000 km, « Everest »), régularité, lève-tôt, et selon le carnet : premier 6a et 7a, 100 voies, 1 000 répétitions, 1 km et 10 km à la nage, 10 figures. Calculés sur le téléphone, sans compte. Une sortie qui fait gagner un trophée l'affiche en doré sur sa fiche. |
 | **Jeu de S.K.A.T.E.** | Applis de skate dédiées (souvent avec pub) | Dans le carnet de figures (skate, roller ; « B.I.K.E. » en BMX) : 2 à 6 joueurs, le meneur propose une figure de la liste, chacun la refait ou prend une lettre, éliminations, vainqueur, revanche et retour en arrière. |
 | **Natation guidée** | Garmin (séances de natation), MySwimPro (payant) | Avec le compteur de longueurs : 4 séances (« Découverte » 350 m, « Un kilomètre », « Vitesse » 1 300 m, « Fond 2 000 m »). À chaque répétition terminée, la voix annonce le repos et la suite, le repos est décompté, puis « C'est reparti ». Comptées en longueurs entières, aussi en bassin de 33 m. |
+| **Rappels d'entraînement** | Runna, Nike Run Club, Garmin Coach | Dans « Coach et sécurité » : jours (L à D) et heure. Une notification « C'est l'heure de bouger » avec la séance du plan en cours (« Courir 5 km : 8 × 1 min de course »), rien si une séance est déjà faite ce jour-là. Dans les 10 min qui suivent l'heure, reprogrammé au redémarrage du téléphone. Vérifié sur l'émulateur avec l'alarme réelle. |
 | **Vitesse max** | Strava, Garmin | Sur chaque sortie GPS : la meilleure moyenne sur 5 s (un saut du GPS ne compte pas). C'est le chiffre du skate, du BMX, du roller et du VTT en descente. Masquée si la trace ne colle pas à la distance annoncée par la montre. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
@@ -116,7 +117,7 @@ Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 155 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 156 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;

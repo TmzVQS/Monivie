@@ -890,3 +890,17 @@ class SwimProgramTest {
     }
     @Test fun total() = assertEquals(1000, L.SWIMS[1].total)
 }
+
+class ReminderTest {
+    private val R = app.monivie.geo.Reminder
+    @Test fun nextDay() {
+        val s = app.monivie.geo.Reminder.Settings(true, setOf(java.time.DayOfWeek.TUESDAY, java.time.DayOfWeek.FRIDAY), 18, 30)
+        // Jeudi 24 décembre 2026, 12 h → vendredi 18 h 30
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 25, 18, 30), R.next(s, java.time.LocalDateTime.of(2026, 12, 24, 12, 0)))
+        // Mardi 22, 19 h (après l'heure) → vendredi
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 25, 18, 30), R.next(s, java.time.LocalDateTime.of(2026, 12, 22, 19, 0)))
+        // Mardi 22, 10 h → le jour même
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 22, 18, 30), R.next(s, java.time.LocalDateTime.of(2026, 12, 22, 10, 0)))
+        assertEquals(null, R.next(s.copy(days = emptySet()), java.time.LocalDateTime.of(2026, 12, 22, 10, 0)))
+    }
+}

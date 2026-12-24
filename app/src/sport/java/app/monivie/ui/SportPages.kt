@@ -678,6 +678,8 @@ fun CoachPage() {
                 { set(v.copy(metronome = (v.metronome + 2).coerceAtMost(Metronome.MAX))) })
         }
 
+        ReminderCard()
+
         MvCard {
             Text("Fractionné guidé", style = MaterialTheme.typography.titleMedium, color = c.text)
             Text("Choisissez une séance avant de partir (bouton « Fractionné » sur l'écran d'enregistrement) : la voix annonce chaque étape et le téléphone vibre, même sans coach vocal.",
@@ -893,6 +895,38 @@ private fun YearReviewBlock(workouts: List<Workout>) {
                 Text("Plus longue sortie", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
                 Text(label, style = MaterialTheme.typography.bodyMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+
+
+/** Rappels d'entraînement : jours et heure, une notification si rien n'est fait ce jour-là. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReminderCard() {
+    val c = Palette.colors
+    val context = LocalContext.current
+    var r by remember { mutableStateOf(app.monivie.geo.Reminder.get(context)) }
+    fun set(v: app.monivie.geo.Reminder.Settings) { r = v; app.monivie.geo.Reminder.set(context, v) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    MvCard {
+        Text("Rappels d'entraînement", style = MaterialTheme.typography.titleMedium, color = c.text)
+        Text("Une notification les jours choisis, avec la séance de votre plan s'il y en a un. Rien si vous avez déjà bougé ce jour-là.",
+            style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+        ToggleRow("Me rappeler de m'entraîner", r.enabled) { on ->
+            if (on && android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            set(r.copy(enabled = on))
+        }
+        if (r.enabled) {
+            val names = listOf("L", "M", "M", "J", "V", "S", "D")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 12.dp, top = 4.dp)) {
+                java.time.DayOfWeek.entries.forEachIndexed { i, d ->
+                    androidx.compose.material3.FilterChip(d in r.days, { set(r.copy(days = if (d in r.days) r.days - d else r.days + d)) }, { Text(names[i]) })
+                }
+            }
+            Stepper("Heure", "%d h %02d".format(r.hour, r.minute),
+                { val m = (r.hour * 60 + r.minute - 15 + 1440) % 1440; set(r.copy(hour = m / 60, minute = m % 60)) },
+                { val m = (r.hour * 60 + r.minute + 15) % 1440; set(r.copy(hour = m / 60, minute = m % 60)) })
         }
     }
 }
