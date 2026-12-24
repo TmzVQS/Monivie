@@ -972,3 +972,35 @@ class WeatherTest {
         org.junit.Assert.assertEquals(2 * H, W.bestSlot(f, 0)!!.t)
     }
 }
+
+class RunDynamicsTest {
+    /** Course plein nord à [v] m/s et [cad] pas/min, un point par seconde. */
+    private fun run(n: Int, v: (Int) -> Double, cad: (Int) -> Double): List<app.monivie.geo.GeoPoint> {
+        var lat = 45.0
+        return (0..n).map { i -> if (i > 0) lat += v(i) / 111_195.0; app.monivie.geo.GeoPoint(lat, 5.0, t = i * 1000L, cad = cad(i)) }
+    }
+
+    @org.junit.Test fun foulee() {
+        val r = app.monivie.geo.RunDynamics.of(run(600, { 3.0 }, { 180.0 }))!!
+        org.junit.Assert.assertEquals(1.0, r.stride, 0.01)            // 3 m/s à 3 pas/s
+        org.junit.Assert.assertEquals(180.0, r.cadence, 0.5)
+        org.junit.Assert.assertEquals(1, r.kms.size)
+        org.junit.Assert.assertTrue(r.advice.first().startsWith("Bonne cadence"))
+    }
+
+    @org.junit.Test fun pausesEtMarcheIgnorees() {
+        val r = app.monivie.geo.RunDynamics.of(run(300, { i -> if (i in 100..200) 1.0 else 3.0 }, { 170.0 }))!!
+        org.junit.Assert.assertEquals(3.0 / (170.0 / 60), r.stride, 0.01)
+        org.junit.Assert.assertNull(app.monivie.geo.RunDynamics.of(run(30, { 3.0 }, { 170.0 })))
+        org.junit.Assert.assertNull(app.monivie.geo.RunDynamics.of(run(300, { 3.0 }, { 0.0 })))
+    }
+
+    @org.junit.Test fun fatigue() {
+        // 6 km : la foulée passe de 1,1 m à 0,95 m, cadence stable et basse
+        val pts = run(2200, { i -> if (i < 1100) 2.75 else 2.375 }, { 150.0 })
+        val r = app.monivie.geo.RunDynamics.of(pts)!!
+        org.junit.Assert.assertTrue(r.kms.size >= 5)
+        org.junit.Assert.assertTrue(r.advice.any { it.startsWith("Cadence plutôt basse") })
+        org.junit.Assert.assertTrue(r.advice.any { it.startsWith("Votre foulée raccourcit") })
+    }
+}

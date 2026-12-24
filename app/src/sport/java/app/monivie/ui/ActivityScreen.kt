@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import app.monivie.geo.RunDynamics
 import app.monivie.geo.Weather
 import app.monivie.geo.TopSpeed
 import app.monivie.geo.Jumps
@@ -268,6 +269,9 @@ fun ActivityScreen(trackId: String) {
                         }
                     }
                 }
+            }
+            if (w.sport in setOf(Sport.RUNNING, Sport.TRAIL, Sport.TREADMILL)) {
+                item { remember(pts) { RunDynamics.of(pts) }?.let { RunDynamicsCard(it) } }
             }
             if (pts.count { it.hr != null } > 30) item {
                 val age = app.prefs.birthDate?.let { Energy.age(it, w.start.atZone(ZoneId.systemDefault()).toLocalDate()) }
@@ -562,4 +566,33 @@ private fun ActivityWeather(m: ActivityModel, w: app.monivie.data.Workout) {
         }
     }
     line?.let { Text("Météo : $it", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp)) }
+}
+
+/** Dynamique de course : foulée (vitesse ÷ cadence), cadence, leur évolution par kilomètre et un conseil. */
+@Composable
+private fun RunDynamicsCard(d: RunDynamics.Result) {
+    val c = Palette.colors
+    MvCard(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
+        Text("Dynamique de course", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(bottom = 10.dp))
+        Row(Modifier.fillMaxWidth()) {
+            BigStat(Fmt.num(d.stride, 2), "m", "Longueur de foulée", Modifier.weight(1f), align = Alignment.Start)
+            BigStat(Fmt.num(d.cadence, 0), "pas/min", "Cadence en courant", Modifier.weight(1f), align = Alignment.Start)
+        }
+        if (d.kms.size >= 2) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                listOf("Km", "Allure", "Cadence", "Foulée").forEach { Text(it, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.weight(1f)) }
+            }
+            d.kms.forEach { k ->
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    Text("${k.index}", style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                    Text("%d'%02d\"".format(k.paceSec.toInt() / 60, k.paceSec.toInt() % 60), style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                    Text(Fmt.num(k.cadence, 0), style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                    Text(Fmt.num(k.stride, 2) + " m", style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        d.advice.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp)) }
+        Text("Cadence du capteur ou du téléphone (dans une poche ou un brassard), vitesse du GPS.", style = MaterialTheme.typography.labelSmall,
+            color = c.textSecondary.copy(alpha = 0.7f), modifier = Modifier.padding(top = 8.dp))
+    }
 }
