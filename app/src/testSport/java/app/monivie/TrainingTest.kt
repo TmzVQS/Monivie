@@ -753,3 +753,22 @@ class StepCadenceTest {
     @Test fun walking110() = assertEquals(110.0, cadenceOf(110.0, 5.0)!!, 5.0)
     @Test fun standingStillIsNull() = assertEquals(null, cadenceOf(110.0, 0.0))
 }
+
+class GuidedProgramTest {
+    @Test fun followsThePlanAndSurvivesJson() {
+        val p = app.monivie.geo.Logbook.PROGRAMS.first { it.name == "Premiers pas" }
+        assertEquals(12, p.plan.size)
+        var s = app.monivie.geo.Logbook.Session(app.monivie.data.Sport.STREET_WORKOUT, 0,
+            sets = listOf(app.monivie.geo.Logbook.WorkSet("Pompes", 5, 0.0, false)))
+        s = s.copy(program = p.name, programFrom = s.sets.size)
+        assertEquals(0, app.monivie.geo.Logbook.programAt(s)!!.second)
+        assertTrue(app.monivie.geo.Logbook.announce(p, 0).startsWith("Tour 1 sur 3. Tractions australiennes, 6 répétitions"))
+        assertEquals("Gainage, 30 secondes.", app.monivie.geo.Logbook.announce(p, 3))
+        s = s.copy(sets = s.sets + app.monivie.geo.Logbook.WorkSet("Tractions australiennes", 6, 0.0, false))
+        val back = app.monivie.geo.Logbook.fromJson(app.monivie.geo.Logbook.toJson(s))!!
+        assertEquals(p.name, back.program); assertEquals(1, app.monivie.geo.Logbook.programAt(back)!!.second)
+        assertEquals("Séance terminée, bravo !", app.monivie.geo.Logbook.announce(p, 12))
+        // Chaque exercice des programmes existe dans le catalogue de son sport
+        app.monivie.geo.Logbook.PROGRAMS.forEach { pr -> pr.steps.forEach { st -> assertTrue(st.exercise in app.monivie.geo.Logbook.exercises(pr.sport)) } }
+    }
+}

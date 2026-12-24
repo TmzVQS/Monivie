@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.10*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.11*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -64,6 +64,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Dénivelé restant** | Komoot, Gaia GPS | Sur un parcours suivi qui a des altitudes : « Reste 0,82 km · ↑81 m », la montée qui reste jusqu'à l'arrivée. |
 | **Sauts** | Trace (appli de ski et snowboard), Woo (capteur payant) | En BMX, skate, roller et VTT, l'accéléromètre repère chaque saut : chute libre puis choc d'atterrissage (sans choc, ce n'était pas un saut). Compteur en direct, puis sur la sortie : nombre de sauts, plus long temps en l'air et hauteur estimée. Le capteur ne tourne que pour ces sports. |
 | **Cadence sans capteur** | Strava et NRC (podomètre du téléphone), Garmin (montre) | En course, trail, marche et rando, l'accéléromètre compte les pas quand aucun capteur Bluetooth ne donne la cadence : pas/min en direct (chiffre au choix) et cadence moyenne de la sortie. Aucune permission demandée. |
+| **Séances guidées** | Strava (renforcement guidé, octobre 2026, abonnés), Nike Training Club, Freeletics (payant) | En street workout et en salle : 7 programmes, du débutant à l'avancé (« Premiers pas », « Tout le corps », « Haut du corps », « Gainage et abdos », « Force avancée », « Salle : débuter », « 5 × 5 »). L'exercice et l'objectif s'affichent seuls, le repos est réglé, et la voix annonce chaque tour et l'exercice suivant. Les séries comptent dans les records et les progrès. Sans vidéo, hors ligne. |
 | **Vitesse max** | Strava, Garmin | Sur chaque sortie GPS : la meilleure moyenne sur 5 s (un saut du GPS ne compte pas). C'est le chiffre du skate, du BMX, du roller et du VTT en descente. Masquée si la trace ne colle pas à la distance annoncée par la montre. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
@@ -78,7 +79,7 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 | **Skate** | Sorties GPS, vitesse max, sauts comptés, carnet de figures et progression, skateparks proches | Pareil : pas de reconnaissance des figures |
 | **Randonnée** | Itinéraires GR et PR, cartes hors ligne, dénivelé restant, temps estimé à votre rythme, avant la nuit, retour par le même chemin, hors parcours à la voix, alerte d'immobilité par SMS, envoyer sa position | Météo (il faudrait du réseau) |
 | **Natation** | Piscine : compteur de longueurs, bassin 25, 33 ou 50 m, allure aux 100 m, progrès ; eau libre au GPS | Comptage automatique des longueurs (il faut une montre) |
-| **Street workout** | Séries, répétitions, secondes tenues, lest, records, minuteur de repos, courbe par exercice, parcs de street workout proches | Séances vidéo guidées |
+| **Street workout** | Séances guidées à la voix, séries, répétitions, secondes tenues, lest, records, minuteur de repos, courbe par exercice, parcs de street workout proches | Vidéos de démonstration (trop lourdes pour rester hors ligne et léger) ; les séances guidées sont là, à la voix |
 | **Roller** | Sorties GPS, vitesse max, boucles proposées, carnet de figures | Rien de notable |
 | **Escalade** | Voies et blocs, cotations 3 à 9c, style (à vue, flash, enchaînée), cotation max et progrès ; salles et sites naturels proches avec cotations, nombre de voies, hauteur et rocher | Topos détaillés voie par voie (données sous licence) |
 
@@ -105,7 +106,7 @@ Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 134 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 135 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;

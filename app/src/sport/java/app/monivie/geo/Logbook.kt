@@ -65,6 +65,52 @@ object Logbook {
 
     fun exercises(s: Sport) = if (s == Sport.STRENGTH) GYM_EXERCISES else STREET_EXERCISES
 
+    // ------------------------------------------------------------ Séances guidées (sans vidéo : exercice, objectif, repos, voix)
+
+    data class Step(val exercise: Exercise, val target: Int)
+    data class Program(val name: String, val level: String, val sport: Sport, val rounds: Int, val rest: Int, val steps: List<Step>) {
+        /** Toutes les séries, tour après tour. */
+        val plan: List<Step> get() = (1..rounds).flatMap { steps }
+        fun describe() = "$level · $rounds tours · " + steps.joinToString(", ") { it.exercise.name.lowercase() }
+    }
+
+    private fun e(n: String) = STREET_EXERCISES.firstOrNull { it.name == n } ?: GYM_EXERCISES.first { it.name == n }
+
+    val PROGRAMS = listOf(
+        Program("Premiers pas", "Débutant", Sport.STREET_WORKOUT, 3, 60,
+            listOf(Step(e("Tractions australiennes"), 6), Step(e("Pompes"), 8), Step(e("Squats"), 15), Step(e("Gainage"), 30))),
+        Program("Tout le corps", "Intermédiaire", Sport.STREET_WORKOUT, 3, 75,
+            listOf(Step(e("Tractions"), 6), Step(e("Dips"), 10), Step(e("Pompes"), 15), Step(e("Squats"), 20), Step(e("Relevés de jambes"), 10))),
+        Program("Haut du corps", "Intermédiaire", Sport.STREET_WORKOUT, 4, 90,
+            listOf(Step(e("Tractions"), 8), Step(e("Dips"), 12), Step(e("Pompes en pike"), 8))),
+        Program("Gainage et abdos", "Tous niveaux", Sport.STREET_WORKOUT, 3, 45,
+            listOf(Step(e("Gainage"), 45), Step(e("Relevés de jambes"), 12), Step(e("L-sit"), 10))),
+        Program("Force avancée", "Avancé", Sport.STREET_WORKOUT, 5, 120,
+            listOf(Step(e("Muscle-up"), 3), Step(e("Pistol squat"), 5), Step(e("Front lever"), 8))),
+        Program("Salle : débuter", "Débutant", Sport.STRENGTH, 3, 90,
+            listOf(Step(e("Squat"), 10), Step(e("Développé couché"), 10), Step(e("Rowing"), 10), Step(e("Gainage"), 30))),
+        Program("Salle : force 5 × 5", "Intermédiaire", Sport.STRENGTH, 5, 150,
+            listOf(Step(e("Squat"), 5), Step(e("Développé couché"), 5), Step(e("Soulevé de terre"), 5))),
+    )
+
+    fun programs(s: Sport) = PROGRAMS.filter { it.sport == s || (s == Sport.HIIT && it.sport == Sport.STREET_WORKOUT) }
+
+    /** Où en est la séance guidée : indice de la prochaine série du plan (= taille du plan quand c'est fini). */
+    fun programAt(s: Session): Pair<Program, Int>? {
+        val p = PROGRAMS.firstOrNull { it.name == s.program } ?: return null
+        return p to (s.sets.size - s.programFrom).coerceIn(0, p.plan.size)
+    }
+
+    /** Phrase du coach pour la série [i] du programme. */
+    fun announce(p: Program, i: Int): String {
+        if (i >= p.plan.size) return "Séance terminée, bravo !"
+        val st = p.plan[i]
+        val round = i / p.steps.size + 1
+        val first = i % p.steps.size == 0
+        return (if (first) "Tour $round sur ${p.rounds}. " else "") + st.exercise.name + ", " +
+            st.target + (if (st.exercise.hold) " secondes." else " répétitions.")
+    }
+
     /** Une série : [reps] répétitions (ou secondes si [hold]), avec [kg] de charge ou de lest. */
     data class WorkSet(val exercise: String, val reps: Int, val kg: Double = 0.0, val hold: Boolean = false)
 
@@ -94,6 +140,9 @@ object Logbook {
         val laps: List<Long> = emptyList(),
         val tricks: List<TrickTry> = emptyList(),
         val note: String = "",
+        /** Séance guidée en cours (nom du programme) et nombre de séries faites avant son début. */
+        val program: String? = null,
+        val programFrom: Int = 0,
     ) {
         val kind get() = kindOf(sport)
         val poolDistance get() = laps.size * poolM
@@ -214,6 +263,7 @@ object Logbook {
     fun toJson(s: Session): String = JSONObject().apply {
         put("sport", s.sport.key); put("debut", s.startMs); put("bassin", s.poolM)
         if (s.note.isNotEmpty()) put("note", s.note)
+        s.program?.let { put("programme", it); put("programme-debut", s.programFrom) }
         put("voies", JSONArray().apply { s.ascents.forEach { put(JSONObject().put("c", it.grade).put("s", it.style.name).put("b", it.boulder)) } })
         put("series", JSONArray().apply { s.sets.forEach { put(JSONObject().put("e", it.exercise).put("r", it.reps).put("kg", it.kg).put("t", it.hold)) } })
         put("longueurs", JSONArray().apply { s.laps.forEach { put(it) } })
@@ -226,6 +276,7 @@ object Logbook {
         val v = arr("voies"); val se = arr("series"); val lo = arr("longueurs"); val fi = arr("figures")
         Session(
             sport = Sport.of(o.getString("sport")), startMs = o.getLong("debut"), poolM = o.optInt("bassin", 25), note = o.optString("note"),
+            program = o.optString("programme").takeIf { it.isNotEmpty() }, programFrom = o.optInt("programme-debut", 0),
             ascents = (0 until v.length()).map { v.getJSONObject(it).let { a ->
                 Ascent(a.getString("c"), runCatching { Style.valueOf(a.getString("s")) }.getOrDefault(Style.ATTEMPT), a.optBoolean("b")) } },
             sets = (0 until se.length()).map { se.getJSONObject(it).let { a -> WorkSet(a.getString("e"), a.getInt("r"), a.optDouble("kg", 0.0), a.optBoolean("t")) } },

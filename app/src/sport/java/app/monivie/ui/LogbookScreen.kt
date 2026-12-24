@@ -1,5 +1,7 @@
 package app.monivie.ui
 
+import androidx.compose.runtime.rememberUpdatedState
+import app.monivie.geo.Speaker
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
@@ -342,21 +344,65 @@ private fun SetsPanel(s: Logbook.Session, bests: Logbook.Bests?, custom: List<St
     val catalog = remember(s.sport, custom) { Logbook.exercises(s.sport) + custom.map { Logbook.Exercise(it) } }
     var ex by remember { mutableStateOf(catalog.firstOrNull { it.name == s.sets.lastOrNull()?.exercise } ?: catalog.first()) }
     val last = s.sets.lastOrNull { it.exercise == ex.name } ?: bests?.sets?.get(ex.name)
-    var reps by remember(ex) { mutableIntStateOf(last?.reps ?: if (ex.hold) 30 else 10) }
+    val guidedStep = Logbook.programAt(s)?.let { (p, i) -> p.plan.getOrNull(i) }
+    var reps by remember(ex, guidedStep) { mutableIntStateOf(guidedStep?.takeIf { it.exercise.name == ex.name }?.target ?: last?.reps ?: if (ex.hold) 30 else 10) }
     var kg by remember(ex) { mutableStateOf(last?.kg ?: 0.0) }
     var rest by remember { mutableIntStateOf(90) }
     var restEnd by remember { mutableLongStateOf(0L) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var record by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
+    // Séance guidée : l'exercice et l'objectif suivants sont mis tout seuls, et dits à la voix
+    val guided = Logbook.programAt(s)
+    val speaker = remember { Speaker(context) }
+    DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
+    val nextLine by rememberUpdatedState(guided?.let { (p, i) -> Logbook.announce(p, i) })
+    LaunchedEffect(guided?.first?.name, guided?.second) {
+        val (p, i) = guided ?: return@LaunchedEffect
+        p.plan.getOrNull(i)?.let { st -> ex = catalog.firstOrNull { it.name == st.exercise.name } ?: st.exercise }
+        rest = p.rest
+        if (restEnd == 0L) speaker.say(Logbook.announce(p, i))
+    }
     LaunchedEffect(restEnd) {
         while (restEnd > 0) {
             now = System.currentTimeMillis()
-            if (now >= restEnd) { restEnd = 0; vibrate(context); break }
+            if (now >= restEnd) { restEnd = 0; vibrate(context); nextLine?.let { speaker.say(it) }; break }
             delay(250)
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        if (guided == null) {
+            val progs = remember(s.sport) { Logbook.programs(s.sport) }
+            if (progs.isNotEmpty()) {
+                Text("Séance guidée", style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    progs.forEach { p ->
+                        Column(Modifier.width(200.dp).clip(RoundedCornerShape(14.dp)).background(c.card)
+                            .clickable { restEnd = 0; update(s.copy(program = p.name, programFrom = s.sets.size)) }.padding(12.dp)) {
+                            Text(p.name, style = MaterialTheme.typography.titleSmall, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(p.describe(), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        } else {
+            val (p, i) = guided
+            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(c.accent.copy(alpha = 0.15f)).padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(p.name, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = { update(s.copy(program = null)) }) { Text(if (i >= p.plan.size) "Fermer" else "Arrêter", color = c.textSecondary) }
+                }
+                if (i >= p.plan.size) Text("Séance terminée, bravo !", style = MaterialTheme.typography.titleLarge, color = c.accent)
+                else {
+                    val st = p.plan[i]
+                    Text("Tour " + (i / p.steps.size + 1) + " sur " + p.rounds + " · série " + (i + 1) + " sur " + p.plan.size,
+                        style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                    Text(st.exercise.name + " × " + st.target + (if (st.exercise.hold) " s" else ""), style = MaterialTheme.typography.headlineSmall, color = c.text)
+                    p.plan.getOrNull(i + 1)?.let { n -> Text("Ensuite : " + n.exercise.name.lowercase() + " × " + n.target + (if (n.exercise.hold) " s" else ""),
+                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary) }
+                }
+            }
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             catalog.forEach { e -> FilterChip(e == ex, { ex = e; record = null }, { Text(e.name) },
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent.copy(alpha = 0.25f))) }
@@ -392,7 +438,7 @@ private fun SetsPanel(s: Logbook.Session, bests: Logbook.Bests?, custom: List<St
                 .background(c.card).padding(14.dp)) {
                 Text("Repos : " + clock(left), style = MaterialTheme.typography.headlineMedium.merge(TabularNums), color = c.text, modifier = Modifier.weight(1f))
                 TextButton(onClick = { restEnd += 15_000 }) { Text("+15 s", color = c.accent) }
-                TextButton(onClick = { restEnd = 0 }) { Text("Passer", color = c.textSecondary) }
+                TextButton(onClick = { restEnd = 0; if (guided != null) nextLine?.let { speaker.say(it) } }) { Text("Passer", color = c.textSecondary) }
             }
         }
         if (s.sets.isNotEmpty()) {
