@@ -818,3 +818,8 @@ class HangboardTest {
     }
     @Test fun voice() = assertEquals("Série 1 sur 2. Suspendu !", H.announce(p, H.phase(p, 0)))
 }
+
+class MetronomeTest {
+    @Test fun period() = assertEquals(352.9, app.monivie.geo.Metronome(170).periodMs, 0.1)
+    @Test fun saved() = assertEquals(176, app.monivie.geo.Voice.fromJson(app.monivie.geo.Voice.toJson(app.monivie.geo.Voice.Settings(metronome = 176))).metronome)
+}

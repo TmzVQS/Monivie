@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.18*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.19*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -69,6 +69,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Ressenti et notes** | Strava (« Effort perçu » et description privée) | Sur chaque sortie : ressenti de 1 à 10 (« Facile », « Difficile »…) et une note libre (sensations, météo, terrain). Sans cardio, l'effort et la courbe de forme se calculent d'après le ressenti (méthode de Foster, comme Strava) plutôt que d'après le seul sport. Effacés avec la sortie. |
 | **Poutre (escalade)** | Crimpd, Beastmaker (gratuits mais en ligne ou à part) | Dans la séance d'escalade : minuteur de poutre guidé à la voix, avec 4 protocoles (« Découverte » 5/5, « Répétitions 7/3 », « Suspensions max » 10 s, « Endurance 10/5 »). Décompte, « Suspendu ! », « Pause », repos entre séries. |
 | **Plans semi et marathon** | Runna, Strava (plans d'entraînement, abonnés), Garmin Coach | En plus des plans 5 et 10 km : semi-marathon en 12 semaines (3 séances, sortie longue jusqu'à 1 h 50) et marathon en 16 semaines (4 séances, sortie longue jusqu'à 3 h), avec fractionné au km et allure seuil en alternance, et un allègement avant la course. Chaque séance se lance guidée à la voix. |
+| **Métronome de cadence** | Runna, Garmin (métronome), applis payantes | En course (route, trail, tapis) : un bip court à chaque pas, de 120 à 210 pas/min, mêlé à la musique sans la couper, arrêté pendant les pauses. Rythme tenu sur un fil à part, sans dérive (vérifié : un bip toutes les 354 ms à 170 pas/min). |
 | **Vitesse max** | Strava, Garmin | Sur chaque sortie GPS : la meilleure moyenne sur 5 s (un saut du GPS ne compte pas). C'est le chiffre du skate, du BMX, du roller et du VTT en descente. Masquée si la trace ne colle pas à la distance annoncée par la montre. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
@@ -77,7 +78,7 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 
 | Sport | Ce que Moni-sport fait | Ce qui reste hors de portée |
 |---|---|---|
-| **Course** | GPS écran éteint, coach vocal, fractionné, plans 5 km, 10 km, semi-marathon et marathon, tours, alertes d'allure et de pouls, meilleurs efforts, prédictions, VO₂max, forme et fatigue, segments en direct, course contre son record, capteurs de foulée et cardio, cadence mesurée par le téléphone | Temps de contact au sol et oscillation verticale (il faut une montre ou un capteur dédié) ; la cadence, elle, vient du téléphone |
+| **Course** | GPS écran éteint, coach vocal, fractionné, plans 5 km, 10 km, semi-marathon et marathon, tours, alertes d'allure et de pouls, meilleurs efforts, prédictions, VO₂max, forme et fatigue, segments en direct, course contre son record, capteurs de foulée et cardio, cadence mesurée par le téléphone, métronome de cadence | Temps de contact au sol et oscillation verticale (il faut une montre ou un capteur dédié) ; la cadence, elle, vient du téléphone |
 | **VTT** | Itinéraires balisés, boucles proposées, cartes hors ligne, montées, dénivelé restant, vitesse max, capteurs de cadence et de puissance, segments, retour par le même chemin, avant la nuit | Calcul d'itinéraire qui suit les chemins sans réseau |
 | **BMX** | Sport à part entière : sorties GPS avec vitesse max, sauts comptés (temps en l'air, hauteur), carnet de figures (réussies, ratées, maîtrisées), skateparks proches | Reconnaissance des figures (il faudrait un capteur fixé à la planche ou au vélo) |
 | **Skate** | Sorties GPS, vitesse max, sauts comptés, carnet de figures et progression, skateparks proches | Pareil : pas de reconnaissance des figures |

@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import app.monivie.geo.Metronome
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Canvas
@@ -666,6 +667,15 @@ fun CoachPage() {
                 Stepper("Pas au-dessus de", "${v.hrHigh} bpm", { if (v.hrHigh - 5 > v.hrLow) set(v.copy(hrHigh = v.hrHigh - 5)) },
                     { set(v.copy(hrHigh = (v.hrHigh + 5).coerceAtMost(220))) })
             }
+        }
+
+        MvCard {
+            Text("Métronome de cadence", style = MaterialTheme.typography.titleMedium, color = c.text)
+            Text("En course, un bip court à chaque pas, par-dessus la musique, pour tenir une cadence (170 à 180 pas par minute ménagent les genoux). Coupé pendant les pauses.",
+                style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+            ToggleRow("Métronome", v.metronome > 0) { on -> set(v.copy(metronome = if (on) 170 else 0)) }
+            if (v.metronome > 0) Stepper("Cadence", "${v.metronome} pas/min", { set(v.copy(metronome = (v.metronome - 2).coerceAtLeast(Metronome.MIN))) },
+                { set(v.copy(metronome = (v.metronome + 2).coerceAtMost(Metronome.MAX))) })
         }
 
         MvCard {

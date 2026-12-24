@@ -205,6 +205,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private var stepCad: StepCadence? = null
     private var pressure: Double? = null
     private var storm: StormWatch? = null
+    private var metronome: Metronome? = null
     private var stormDrop: Double? = null
     private fun phoneCadence(): Double? = stepCad?.cadence(android.os.SystemClock.elapsedRealtime())
     private val jumps = ArrayList<Jumps.Jump>()
@@ -247,6 +248,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 elapsedBefore += System.currentTimeMillis() - activeSince
                 status = LiveRecording.Status.PAUSED
                 builder?.pause()
+                metronome?.stop()
                 p.edit { putLong("elapsed", elapsedBefore); putBoolean("paused", true) }
                 gps()
                 if (voice.enabled && voice.sayPause) speaker?.say("Pause.")
@@ -257,6 +259,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 status = LiveRecording.Status.RUNNING
                 p.edit { putBoolean("paused", false) }
                 gps()
+                metronome?.start()
                 still?.reset(System.currentTimeMillis())
                 if (voice.enabled && voice.sayPause) speaker?.say("Reprise.")
                 publish()
@@ -333,6 +336,9 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         jumpDet = if (sport in Jumps.SPORTS) Jumps.Detector() else null
         stepCad = if (sport in StepCadence.SPORTS) StepCadence() else null
         storm = StormWatch(); stormDrop = null
+        metronome?.stop()
+        metronome = if (voice.metronome > 0 && sport in Metronome.SPORTS) Metronome(voice.metronome) else null
+        if (status == LiveRecording.Status.RUNNING) metronome?.start()
         setupGuide()
         liveSegs = runCatching { app.sportData.segments().filter { sport in it.sport.family() }.map { it to app.sportData.efforts(it.id).firstOrNull()?.seconds } }
             .getOrNull()?.takeIf { it.isNotEmpty() }?.let { LiveSegments(it) }
@@ -621,6 +627,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     override fun onDestroy() {
         handler.removeCallbacks(tick)
         stopAlarm()
+        metronome?.stop(); metronome = null
         runCatching { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(this) }
         runCatching { (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this) }
         runCatching { wake?.release() }

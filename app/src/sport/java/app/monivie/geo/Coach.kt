@@ -114,6 +114,8 @@ object Voice {
         /** Alerte de pouls : entre [hrLow] et [hrHigh] battements par minute (0 : sans). */
         val hrLow: Int = 0,
         val hrHigh: Int = 0,
+        /** Métronome de cadence en course, en pas par minute (0 : sans). */
+        val metronome: Int = 0,
     ) {
         val paceAlert get() = paceFast > 0 && paceSlow > paceFast
         val hrAlert get() = hrLow > 0 && hrHigh > hrLow
@@ -187,11 +189,11 @@ object Voice {
 
     fun toJson(s: Settings): String = JSONObject().put("actif", s.enabled).put("km", s.everyKm).put("min", s.everyMin).put("allure", s.sayPace)
         .put("dernier", s.sayLastSplit).put("fc", s.sayHr).put("pause", s.sayPause)
-        .put("allureVite", s.paceFast).put("allureLent", s.paceSlow).put("fcBas", s.hrLow).put("fcHaut", s.hrHigh).toString()
+        .put("allureVite", s.paceFast).put("allureLent", s.paceSlow).put("fcBas", s.hrLow).put("fcHaut", s.hrHigh).put("metronome", s.metronome).toString()
 
     fun fromJson(j: String?): Settings = j?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { o ->
         Settings(o.optBoolean("actif"), o.optDouble("km", 1.0), o.optInt("min"), o.optBoolean("allure", true), o.optBoolean("dernier", true),
-            o.optBoolean("fc", true), o.optBoolean("pause", true), o.optInt("allureVite"), o.optInt("allureLent"), o.optInt("fcBas"), o.optInt("fcHaut"))
+            o.optBoolean("fc", true), o.optBoolean("pause", true), o.optInt("allureVite"), o.optInt("allureLent"), o.optInt("fcBas"), o.optInt("fcHaut"), o.optInt("metronome"))
     } ?: Settings()
 }
 
