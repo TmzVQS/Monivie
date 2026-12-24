@@ -1,5 +1,6 @@
 package app.monivie
 
+import app.monivie.geo.Logbook as L
 import app.monivie.data.Sport
 import app.monivie.data.Workout
 import app.monivie.geo.Announcer
@@ -479,5 +480,45 @@ class HeatCacheTest {
         assertEquals(2, back.size); assertEquals(48.85341, back[0].lat, 1e-6); assertEquals(2, back[1].seg)
         assertEquals(emptyList<GeoPoint>(), app.monivie.geo.HeatCache.decode(""))
         assertEquals(null, app.monivie.geo.HeatCache.decode("abc"))
+    }
+}
+
+class LogbookTest {
+    @Test fun jsonRoundTripAllKinds() {
+        val s = L.Session(app.monivie.data.Sport.CLIMBING, 1_000L, ascents = listOf(L.Ascent("6b+", L.Style.FLASH, false), L.Ascent("7a", L.Style.ATTEMPT, true)),
+            sets = listOf(L.WorkSet("Tractions", 12, 5.0), L.WorkSet("L-sit", 20, hold = true)), poolM = 50, laps = listOf(40_000, 85_000),
+            tricks = listOf(L.TrickTry("Kickflip", 3, 10)), note = "ok")
+        assertEquals(s, L.fromJson(L.toJson(s)))
+        assertEquals(null, L.fromJson("pas du json"))
+    }
+
+    @Test fun climbSummaryUsesHardestSent() {
+        val s = L.Session(app.monivie.data.Sport.CLIMBING, 0, ascents = listOf(L.Ascent("6a", L.Style.REDPOINT, false), L.Ascent("7b", L.Style.ATTEMPT, false), L.Ascent("6c+", L.Style.ONSIGHT, false)))
+        assertEquals("3 voies · max 6c+", s.summary())
+        assertEquals("Séance d'escalade", s.title())
+    }
+
+    @Test fun poolPace() {
+        val s = L.Session(app.monivie.data.Sport.SWIMMING, 0, poolM = 25, laps = listOf(30_000, 61_000, 92_000, 120_000))
+        assertEquals(100, s.poolDistance)
+        assertEquals(120.0, s.pacePer100()!!, 0.01)
+    }
+
+    @Test fun bestsAcrossSessions() {
+        val a = L.Session(app.monivie.data.Sport.STREET_WORKOUT, 0, sets = listOf(L.WorkSet("Tractions", 10), L.WorkSet("Tractions", 8, 10.0)))
+        val b = L.Session(app.monivie.data.Sport.STREET_WORKOUT, 1, sets = listOf(L.WorkSet("Tractions", 12)))
+        val c = L.Session(app.monivie.data.Sport.CLIMBING, 2, ascents = listOf(L.Ascent("7a", L.Style.REDPOINT, false), L.Ascent("7c", L.Style.ATTEMPT, false), L.Ascent("6c", L.Style.FLASH, true)))
+        val d = L.Session(app.monivie.data.Sport.BMX, 3, tricks = listOf(L.TrickTry("Barspin", 1, 5), L.TrickTry("Tailwhip", 0, 4)))
+        val best = L.bests(listOf(a, b, c, d))
+        assertEquals(12, best.sets["Tractions"]!!.reps)
+        assertEquals("7a", best.routeGrade); assertEquals("6c", best.boulderGrade)
+        assertEquals(setOf("Barspin"), best.tricksLanded[app.monivie.data.Sport.BMX])
+        assertTrue(L.isRecord(L.WorkSet("Tractions", 12, 5.0), best.sets["Tractions"]))
+        assertTrue(!L.isRecord(L.WorkSet("Tractions", 11, 20.0), best.sets["Tractions"]))
+    }
+
+    @Test fun everyLogbookSportHasAKind() {
+        L.SPORTS.forEach { assertTrue(L.kindOf(it) != null) }
+        assertEquals(L.Kind.SETS, L.kindOf(app.monivie.data.Sport.STREET_WORKOUT))
     }
 }

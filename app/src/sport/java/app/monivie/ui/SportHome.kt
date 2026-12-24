@@ -34,6 +34,8 @@ fun SportHeader() {
     else if (app.monivie.geo.Recorder.pending(context)) PendingBanner()
     else StartHero { nav.push(Route.Record()) }
     Spacer(Modifier.height(10.dp))
+    LogbookCard()
+    Spacer(Modifier.height(10.dp))
     ProgressCard()
     if (Podium.available) {
         Spacer(Modifier.height(10.dp))

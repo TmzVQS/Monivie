@@ -100,7 +100,7 @@ import kotlinx.coroutines.launch
 
 /** Sports proposés à l'enregistrement GPS (ceux où une trace a du sens). */
 val GPS_SPORTS = listOf(Sport.RUNNING, Sport.TRAIL, Sport.WALKING, Sport.HIKING, Sport.CYCLING, Sport.MTB,
-    Sport.ROLLER, Sport.SKATEBOARD, Sport.SKIING, Sport.KAYAK, Sport.SWIMMING, Sport.OTHER)
+    Sport.ROLLER, Sport.SKATEBOARD, Sport.BMX, Sport.SKIING, Sport.KAYAK, Sport.SWIMMING, Sport.OTHER)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -226,6 +226,7 @@ object GeoFiles {
         val t = type?.lowercase()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return when {
             "mountain" in t || "mtb" in t || "vtt" in t -> Sport.MTB
+            "bmx" in t -> Sport.BMX
             "trail" in t -> Sport.TRAIL
             "run" in t || "course" in t || t == "9" -> Sport.RUNNING
             "bik" in t || "cycl" in t || "ride" in t || "vélo" in t || "velo" in t || t == "1" -> Sport.CYCLING

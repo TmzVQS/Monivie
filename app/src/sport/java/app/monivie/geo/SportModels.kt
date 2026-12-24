@@ -398,7 +398,7 @@ object Plausible {
     fun maxSpeed(sport: Sport): Double = when (sport) {
         Sport.RUNNING, Sport.TRAIL, Sport.TREADMILL -> 10.5     // 37,8 km/h (le 400 m du record du monde fait 33 km/h)
         Sport.WALKING, Sport.HIKING -> 7.0
-        Sport.CYCLING, Sport.MTB, Sport.INDOOR_CYCLING -> 25.0  // 90 km/h
+        Sport.CYCLING, Sport.MTB, Sport.INDOOR_CYCLING, Sport.BMX -> 25.0  // 90 km/h
         Sport.SWIMMING -> 2.6
         else -> 35.0
     }

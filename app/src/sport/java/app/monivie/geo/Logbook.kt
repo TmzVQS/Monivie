@@ -1,0 +1,199 @@
+package app.monivie.geo
+
+import app.monivie.data.Sport
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Carnet de séance, pour les sports où le GPS ne dit rien d'utile :
+ * escalade (voies et blocs), street workout et musculation (séries), natation en bassin (longueurs),
+ * skate, BMX et roller (figures). Tout reste sur le téléphone, dans sport_kv (« seance:<id> »).
+ */
+object Logbook {
+
+    enum class Kind { CLIMB, SETS, POOL, TRICKS }
+
+    /** Sports proposés, dans l'ordre de l'écran de choix. */
+    val SPORTS = listOf(Sport.CLIMBING, Sport.STREET_WORKOUT, Sport.STRENGTH, Sport.SWIMMING, Sport.SKATEBOARD, Sport.BMX, Sport.ROLLER)
+
+    fun kindOf(s: Sport): Kind? = when (s) {
+        Sport.CLIMBING -> Kind.CLIMB
+        Sport.STREET_WORKOUT, Sport.STRENGTH, Sport.HIIT -> Kind.SETS
+        Sport.SWIMMING -> Kind.POOL
+        Sport.SKATEBOARD, Sport.BMX, Sport.ROLLER -> Kind.TRICKS
+        else -> null
+    }
+
+    fun label(s: Sport): String = when (s) {
+        Sport.SWIMMING -> "Natation en bassin"
+        Sport.SKATEBOARD -> "Skate (figures)"
+        Sport.BMX -> "BMX (figures)"
+        Sport.ROLLER -> "Roller (figures)"
+        else -> s.label
+    }
+
+    // ------------------------------------------------------------ Escalade
+
+    /** Cotations françaises (voie), aussi utilisées pour le bloc (échelle de Fontainebleau). */
+    val GRADES = listOf("3", "4a", "4b", "4c", "5a", "5b", "5c", "6a", "6a+", "6b", "6b+", "6c", "6c+",
+        "7a", "7a+", "7b", "7b+", "7c", "7c+", "8a", "8a+", "8b", "8b+", "8c", "8c+", "9a", "9a+", "9b", "9b+", "9c")
+
+    fun gradeIndex(g: String): Int = GRADES.indexOf(g.lowercase())
+
+    enum class Style(val label: String, val sent: Boolean) {
+        ONSIGHT("À vue", true), FLASH("Flash", true), REDPOINT("Enchaînée", true), ATTEMPT("Essai", false)
+    }
+
+    data class Ascent(val grade: String, val style: Style, val boulder: Boolean)
+
+    // ------------------------------------------------------------ Séries
+
+    /** Exercice tenu en secondes (gainage, L-sit…) plutôt qu'en répétitions. */
+    data class Exercise(val name: String, val hold: Boolean = false)
+
+    val STREET_EXERCISES = listOf(
+        Exercise("Tractions"), Exercise("Dips"), Exercise("Pompes"), Exercise("Muscle-up"), Exercise("Squats"),
+        Exercise("Tractions australiennes"), Exercise("Relevés de jambes"), Exercise("Pistol squat"), Exercise("Pompes en pike"),
+        Exercise("Gainage", hold = true), Exercise("L-sit", hold = true), Exercise("Front lever", hold = true),
+        Exercise("Équilibre sur les mains", hold = true), Exercise("Planche", hold = true),
+    )
+    val GYM_EXERCISES = listOf(
+        Exercise("Développé couché"), Exercise("Squat"), Exercise("Soulevé de terre"), Exercise("Développé militaire"),
+        Exercise("Rowing"), Exercise("Tractions"), Exercise("Dips"), Exercise("Curl biceps"), Exercise("Extension triceps"),
+        Exercise("Presse à cuisses"), Exercise("Fentes"), Exercise("Gainage", hold = true),
+    )
+
+    fun exercises(s: Sport) = if (s == Sport.STRENGTH) GYM_EXERCISES else STREET_EXERCISES
+
+    /** Une série : [reps] répétitions (ou secondes si [hold]), avec [kg] de charge ou de lest. */
+    data class WorkSet(val exercise: String, val reps: Int, val kg: Double = 0.0, val hold: Boolean = false)
+
+    // ------------------------------------------------------------ Figures
+
+    val TRICKS: Map<Sport, List<String>> = mapOf(
+        Sport.SKATEBOARD to listOf("Ollie", "Pop shove-it", "Frontside 180", "Backside 180", "Kickflip", "Heelflip", "Manual",
+            "Nose manual", "50-50", "5-0", "Boardslide", "Nosegrind", "Drop-in", "Rock to fakie", "Varial kickflip", "Tre flip"),
+        Sport.BMX to listOf("Bunny hop", "Manual", "Nose manual", "Fakie", "180", "360", "Barspin", "Tailwhip", "Tuck no-hander",
+            "X-up", "Feeble grind", "Peg grind", "Drop", "Wallride", "Footjam", "Backflip"),
+        Sport.ROLLER to listOf("T-stop", "Powerslide", "Croisés avant", "Croisés arrière", "Patinage arrière", "180", "360",
+            "Saut", "Drop-in", "Soul grind", "Royale", "Mizou", "Makio", "Fishbrain", "Backside grind", "Disaster"),
+    )
+
+    /** Une figure travaillée pendant la séance : [landed] réussies sur [tries] essais. */
+    data class TrickTry(val name: String, val landed: Int, val tries: Int)
+
+    // ------------------------------------------------------------ Séance
+
+    data class Session(
+        val sport: Sport,
+        val startMs: Long,
+        val ascents: List<Ascent> = emptyList(),
+        val sets: List<WorkSet> = emptyList(),
+        val poolM: Int = 25,
+        /** Fin de chaque longueur, en ms depuis le départ. */
+        val laps: List<Long> = emptyList(),
+        val tricks: List<TrickTry> = emptyList(),
+        val note: String = "",
+    ) {
+        val kind get() = kindOf(sport)
+        val poolDistance get() = laps.size * poolM
+
+        /** Ce qui s'affiche dans la liste des séances. */
+        fun summary(): String = when (kind) {
+            Kind.CLIMB -> {
+                val best = ascents.filter { it.style.sent }.maxByOrNull { gradeIndex(it.grade) }
+                val routes = ascents.count { !it.boulder }; val blocs = ascents.size - routes
+                listOfNotNull(routes.takeIf { it > 0 }?.let { "$it voie" + (if (it > 1) "s" else "") },
+                    blocs.takeIf { it > 0 }?.let { "$it bloc" + (if (it > 1) "s" else "") }).joinToString(", ") +
+                    (best?.let { " · max " + it.grade } ?: "")
+            }
+            Kind.SETS -> {
+                val byEx = sets.groupBy { it.exercise }
+                "${sets.size} série" + (if (sets.size > 1) "s" else "") + " · " + byEx.keys.take(3).joinToString(", ")
+            }
+            Kind.POOL -> "${laps.size} longueur" + (if (laps.size > 1) "s" else "") + " · $poolDistance m"
+            Kind.TRICKS -> {
+                val landed = tricks.sumOf { it.landed }
+                "${tricks.size} figure" + (if (tricks.size > 1) "s" else "") + " · $landed réussie" + (if (landed > 1) "s" else "")
+            }
+            null -> ""
+        }
+
+        /** Titre de la séance. */
+        fun title(): String = when (sport) {
+            Sport.CLIMBING -> if (ascents.isNotEmpty() && ascents.all { it.boulder }) "Séance de bloc" else "Séance d'escalade"
+            Sport.STREET_WORKOUT -> "Street workout"
+            Sport.STRENGTH -> "Musculation"
+            Sport.SWIMMING -> "Piscine · $poolDistance m"
+            Sport.SKATEBOARD -> "Session skate"
+            Sport.BMX -> "Session BMX"
+            Sport.ROLLER -> "Session roller"
+            else -> sport.label
+        }
+
+        /** Allure aux 100 m (s), en bassin. */
+        fun pacePer100(): Double? {
+            val d = poolDistance; val t = laps.lastOrNull() ?: return null
+            return if (d > 0) t / 1000.0 / d * 100 else null
+        }
+    }
+
+    // ------------------------------------------------------------ Records sur toutes les séances
+
+    data class Bests(
+        val routeGrade: String?, val boulderGrade: String?, val climbs: Int,
+        /** Exercice → meilleure série (le plus de répétitions ou de secondes ; à égalité, la plus lourde). */
+        val sets: Map<String, WorkSet>,
+        /** Bassin : plus longue séance (m) et meilleure allure aux 100 m (s) sur au moins 200 m. */
+        val longestSwim: Int, val bestPace100: Double?,
+        /** Sport → figures déjà réussies au moins une fois. */
+        val tricksLanded: Map<Sport, Set<String>>,
+    )
+
+    fun bests(sessions: Collection<Session>): Bests {
+        val sent = sessions.flatMap { it.ascents }.filter { it.style.sent }
+        fun maxGrade(l: List<Ascent>) = l.maxByOrNull { gradeIndex(it.grade) }?.grade
+        val sets = sessions.flatMap { it.sets }.groupBy { it.exercise }.mapValues { (_, l) ->
+            l.maxWith(compareBy<WorkSet>({ it.reps }, { it.kg }))
+        }
+        val pools = sessions.filter { it.kind == Kind.POOL && it.laps.isNotEmpty() }
+        return Bests(
+            routeGrade = maxGrade(sent.filter { !it.boulder }), boulderGrade = maxGrade(sent.filter { it.boulder }),
+            climbs = sessions.sumOf { it.ascents.size },
+            sets = sets,
+            longestSwim = pools.maxOfOrNull { it.poolDistance } ?: 0,
+            bestPace100 = pools.filter { it.poolDistance >= 200 }.mapNotNull { it.pacePer100() }.minOrNull(),
+            tricksLanded = sessions.filter { it.kind == Kind.TRICKS }.groupBy { it.sport }
+                .mapValues { (_, l) -> l.flatMap { s -> s.tricks.filter { it.landed > 0 }.map { it.name } }.toSet() },
+        )
+    }
+
+    /** La série bat-elle le record de cet exercice (séances précédentes) ? */
+    fun isRecord(set: WorkSet, previous: WorkSet?): Boolean =
+        previous == null || set.reps > previous.reps || (set.reps == previous.reps && set.kg > previous.kg)
+
+    // ------------------------------------------------------------ JSON
+
+    fun toJson(s: Session): String = JSONObject().apply {
+        put("sport", s.sport.key); put("debut", s.startMs); put("bassin", s.poolM)
+        if (s.note.isNotEmpty()) put("note", s.note)
+        put("voies", JSONArray().apply { s.ascents.forEach { put(JSONObject().put("c", it.grade).put("s", it.style.name).put("b", it.boulder)) } })
+        put("series", JSONArray().apply { s.sets.forEach { put(JSONObject().put("e", it.exercise).put("r", it.reps).put("kg", it.kg).put("t", it.hold)) } })
+        put("longueurs", JSONArray().apply { s.laps.forEach { put(it) } })
+        put("figures", JSONArray().apply { s.tricks.forEach { put(JSONObject().put("n", it.name).put("ok", it.landed).put("x", it.tries)) } })
+    }.toString()
+
+    fun fromJson(text: String?): Session? = runCatching {
+        val o = JSONObject(text ?: return null)
+        fun arr(k: String) = o.optJSONArray(k) ?: JSONArray()
+        val v = arr("voies"); val se = arr("series"); val lo = arr("longueurs"); val fi = arr("figures")
+        Session(
+            sport = Sport.of(o.getString("sport")), startMs = o.getLong("debut"), poolM = o.optInt("bassin", 25), note = o.optString("note"),
+            ascents = (0 until v.length()).map { v.getJSONObject(it).let { a ->
+                Ascent(a.getString("c"), runCatching { Style.valueOf(a.getString("s")) }.getOrDefault(Style.ATTEMPT), a.optBoolean("b")) } },
+            sets = (0 until se.length()).map { se.getJSONObject(it).let { a -> WorkSet(a.getString("e"), a.getInt("r"), a.optDouble("kg", 0.0), a.optBoolean("t")) } },
+            laps = (0 until lo.length()).map { lo.getLong(it) },
+            tricks = (0 until fi.length()).map { fi.getJSONObject(it).let { a -> TrickTry(a.getString("n"), a.getInt("ok"), a.getInt("x")) } },
+        )
+    }.getOrNull()
+}

@@ -152,7 +152,7 @@ object Recorder {
         val moment = when (h) { in 5..11 -> "du matin"; in 12..13 -> "du midi"; in 14..17 -> "de l'après-midi"; in 18..21 -> "du soir"; else -> "de nuit" }
         val what = when (sport) {
             Sport.RUNNING -> "Course"; Sport.TRAIL -> "Trail"; Sport.WALKING -> "Marche"; Sport.HIKING -> "Randonnée"
-            Sport.CYCLING -> "Sortie vélo"; Sport.MTB -> "Sortie VTT"; Sport.ROLLER -> "Roller"; Sport.SKATEBOARD -> "Session skate"
+            Sport.CYCLING -> "Sortie vélo"; Sport.MTB -> "Sortie VTT"; Sport.ROLLER -> "Roller"; Sport.SKATEBOARD -> "Session skate"; Sport.BMX -> "Session BMX"
             Sport.SKIING -> "Ski"; Sport.KAYAK -> "Sortie kayak"; Sport.SWIMMING -> "Nage"; else -> sport.label
         }
         return "$what $moment"

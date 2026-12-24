@@ -43,7 +43,7 @@ class TrackBuilder(val sport: Sport, private val autoPause: Boolean = true) {
 
     /** Vitesse au-delà de laquelle une position est un saut du GPS (m/s). */
     private val maxPlausible = when (sport) {
-        Sport.CYCLING, Sport.MTB, Sport.ROLLER, Sport.SKATEBOARD -> 30.0
+        Sport.CYCLING, Sport.MTB, Sport.BMX, Sport.ROLLER, Sport.SKATEBOARD -> 30.0
         Sport.SKIING -> 45.0
         Sport.RUNNING, Sport.TRAIL -> 12.0
         Sport.KAYAK, Sport.ROWING -> 8.0
@@ -52,7 +52,7 @@ class TrackBuilder(val sport: Sport, private val autoPause: Boolean = true) {
 
     /** Vitesse en dessous de laquelle on considère qu'on est arrêté (m/s). */
     private val stillSpeed = when (sport) {
-        Sport.CYCLING, Sport.MTB, Sport.ROLLER, Sport.SKATEBOARD, Sport.SKIING -> 1.2
+        Sport.CYCLING, Sport.MTB, Sport.BMX, Sport.ROLLER, Sport.SKATEBOARD, Sport.SKIING -> 1.2
         else -> 0.45
     }
 

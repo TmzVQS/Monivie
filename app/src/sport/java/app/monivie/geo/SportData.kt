@@ -5,6 +5,7 @@ import app.monivie.data.Db
 import app.monivie.data.Energy
 import app.monivie.data.Metric
 import app.monivie.data.Repo
+import app.monivie.data.Sources
 import app.monivie.data.Sport
 import app.monivie.data.Workout
 import kotlinx.coroutines.Dispatchers
@@ -204,6 +205,48 @@ class SportData(private val db: Db, private val repo: Repo) {
             if (Similar.same(route, pts, d, o.distanceM ?: 0.0)) Ghost.of(pts)?.let { o to it } else null
         }.minByOrNull { it.second.total }
     }
+
+    // ------------------------------------------------------------ Carnet de séance (sans GPS)
+
+    /** Séance du carnet en cours, gardée à chaque geste : rien de perdu si Android ferme l'appli. */
+    var logDraft: Logbook.Session?
+        get() = Logbook.fromJson(db.kv("seance:brouillon"))
+        set(v) { db.putKv("seance:brouillon", v?.let { Logbook.toJson(it) }) }
+
+    fun log(workoutId: String): Logbook.Session? = Logbook.fromJson(db.kv("seance:$workoutId"))
+
+    /** Séances du carnet encore présentes (une séance supprimée sort des records). */
+    fun allLogs(): Map<String, Logbook.Session> {
+        // Séances encore enregistrées (même si une montre a envoyé la même séance, fusionnée à l'affichage)
+        return db.kvPrefix("seance:").mapNotNull { (k, v) ->
+            val id = k.removePrefix("seance:")
+            if (id == "brouillon" || db.workout(id) == null) null else Logbook.fromJson(v)?.let { id to it }
+        }.toMap()
+    }
+
+    /** Figures ou exercices ajoutés à la main pour ce sport. */
+    fun logCustom(sport: Sport): List<String> =
+        db.kv("seance-perso:${sport.key}")?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+
+    fun addLogCustom(sport: Sport, name: String) {
+        val l = logCustom(sport); if (name.isBlank() || name in l) return
+        db.putKv("seance-perso:${sport.key}", (l + name.trim()).joinToString("\n"))
+    }
+
+    /** Termine la séance : une séance (durée, distance en bassin) et son carnet. */
+    suspend fun finishLog(app: MonivieApp, s: Logbook.Session, endMs: Long = System.currentTimeMillis()): Workout {
+        val id = "seance-" + UUID.randomUUID()
+        val end = maxOf(endMs, s.laps.lastOrNull()?.let { s.startMs + it } ?: 0L, s.startMs + 1000)
+        val w = Workout(id, Sources.MANUAL, s.sport, java.time.Instant.ofEpochMilli(s.startMs), java.time.Instant.ofEpochMilli(end),
+            distanceM = if (s.kind == Logbook.Kind.POOL && s.poolDistance > 0) s.poolDistance.toDouble() else null, title = s.title())
+        db.putKv("seance:$id", Logbook.toJson(s))
+        logDraft = null
+        val toHc = runCatching { (app.hc.workoutWritePermissions - app.hc.grantedPermissions()).isEmpty() }.getOrDefault(false)
+        repo.addWorkout(w, toHc)
+        return w
+    }
+
+    suspend fun deleteLog(w: Workout) { db.putKv("seance:${w.id}", null); repo.deleteWorkout(w) }
 
         fun allWorkouts(): List<Workout> = repo.workouts(LocalDate.of(2000, 1, 1), LocalDate.now().plusDays(1))
 

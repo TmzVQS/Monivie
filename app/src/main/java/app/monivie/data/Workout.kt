@@ -35,6 +35,8 @@ enum class Sport(val key: String, val label: String, val met: Double, val distan
     ROLLER("roller", "Roller", 7.5, true),
     SKATEBOARD("skateboard", "Skateboard", 5.0, true),
     KAYAK("kayak", "Kayak / canoë", 5.0, true),
+    BMX("bmx", "BMX", 8.5, true),
+    STREET_WORKOUT("street_workout", "Street workout", 6.0),
     OTHER("other", "Autre activité", 5.0);
 
     companion object {

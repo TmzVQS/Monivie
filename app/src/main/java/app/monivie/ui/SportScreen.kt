@@ -125,6 +125,8 @@ fun Sport.icon(): ImageVector = when (this) {
     Sport.ROLLER -> Icons.Default.RollerSkating
     Sport.SKATEBOARD -> Icons.Default.Skateboarding
     Sport.KAYAK -> Icons.Default.Kayaking
+    Sport.BMX -> Icons.AutoMirrored.Filled.DirectionsBike
+    Sport.STREET_WORKOUT -> Icons.Default.SportsGymnastics
     Sport.OTHER -> Icons.Default.Sports
 }
 

@@ -96,12 +96,14 @@ object Flavor {
 
     @Composable fun Overlays(nav: Nav) {
         nav.importUri?.let { u -> app.monivie.ui.ImportSheet(u) { nav.importUri = null } }
+        app.monivie.ui.openLog?.let { id -> app.monivie.ui.LogDetailDialog(id) { app.monivie.ui.openLog = null } }
     }
 
     @Composable fun ActivitiesHeader() = app.monivie.ui.SportHeader()
 
     /** Séance avec trace : la carte ; sinon la fiche. */
     fun openWorkout(nav: Nav, r: WorkoutRow): Boolean {
+        if (r.w.id.startsWith("seance-")) { app.monivie.ui.openLog = r.w.id; return true }
         val id = r.w.trackId ?: return false
         nav.push(Route.Activity(id)); return true
     }

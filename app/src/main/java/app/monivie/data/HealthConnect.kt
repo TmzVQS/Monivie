@@ -614,7 +614,8 @@ class HealthConnect(private val context: Context,
         }
         /** Sports de Moni-vie absents de la table (écriture seulement). */
         private val WRITE_ONLY: Map<Sport, Int> = with(ExerciseSessionRecord) {
-            mapOf(Sport.MTB to EXERCISE_TYPE_BIKING, Sport.TRAIL to EXERCISE_TYPE_RUNNING, Sport.SKATEBOARD to EXERCISE_TYPE_SKATING)
+            mapOf(Sport.MTB to EXERCISE_TYPE_BIKING, Sport.TRAIL to EXERCISE_TYPE_RUNNING, Sport.SKATEBOARD to EXERCISE_TYPE_SKATING,
+                Sport.BMX to EXERCISE_TYPE_BIKING, Sport.STREET_WORKOUT to EXERCISE_TYPE_CALISTHENICS)
         }
         fun sportOf(type: Int): Sport = SPORT_TYPES[type] ?: Sport.OTHER
         fun typeOf(sport: Sport): Int = WRITE_ONLY[sport] ?: SPORT_TYPES.entries.firstOrNull { it.value == sport }?.key ?: ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
