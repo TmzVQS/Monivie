@@ -109,7 +109,7 @@ Cartes © [OpenMapTiles](https://openmaptiles.org) · données © contributeurs 
 
 ## Installation
 
-Téléchargez `Moni-vie-x.y.z.apk` dans les [releases](../../releases/latest) et ouvrez-le ; pour le sport, `Moni-sport-x.y.z.apk` dans [celles de Moni-sport](https://github.com/TmzVQS/Moni-sport/releases/latest). Chaque appli se met ensuite à jour elle-même (désactivable).
+Téléchargez `Moni-vie-x.y.z.apk` dans les [releases](../../releases/latest) et ouvrez-le ; pour le sport, `Moni-sport-x.y.z.apk` dans [celles de Moni-sport](https://github.com/TmzVQS/Moni-sport/releases/latest) (ou, plus léger, `Moni-sport-x.y.z-arm64-v8a.apk` pour presque tous les téléphones récents). Chaque appli se met ensuite à jour elle-même (désactivable).
 
 ## Compiler
 

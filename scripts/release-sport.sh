@@ -34,11 +34,16 @@ fi
 # Portable macOS / Linux (sed -i diffère entre BSD et GNU)
 sed -E "s/^monisportVersion=.*/monisportVersion=$VERSION/" gradle.properties > gradle.properties.tmp && mv gradle.properties.tmp gradle.properties
 
-./gradlew --quiet clean :app:assembleSportRelease
+./gradlew --quiet clean :app:assembleSportRelease -PabiSplits=true
 
 mkdir -p release
 rm -f release/Moni-sport-*.apk
-cp app/build/outputs/apk/sport/release/app-sport-release.apk "release/Moni-sport-$VERSION.apk"
+OUT=app/build/outputs/apk/sport/release
+# L'universel (tous les téléphones) et un APK par architecture, plus léger : la mise à jour intégrée prend celui du téléphone
+cp "$OUT/app-sport-universal-release.apk" "release/Moni-sport-$VERSION.apk"
+for ABI in arm64-v8a armeabi-v7a x86_64; do
+  cp "$OUT/app-sport-$ABI-release.apk" "release/Moni-sport-$VERSION-$ABI.apk"
+done
 
 if ! git diff --quiet gradle.properties; then
   git add gradle.properties
@@ -53,7 +58,7 @@ if git log --format='%ae%n%ce' | grep -vq '@users.noreply.github.com'; then
 fi
 
 git push --quiet origin HEAD "sport-v$VERSION"
-gh release create "v$VERSION" "release/Moni-sport-$VERSION.apk" \
+gh release create "v$VERSION" release/Moni-sport-$VERSION*.apk \
   --repo TmzVQS/Moni-sport \
   --title "Moni-sport $VERSION" \
   --notes "${NOTES:-Moni-sport $VERSION}"

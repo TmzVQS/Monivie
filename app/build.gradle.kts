@@ -63,6 +63,16 @@ android {
         }
     }
 
+    // Un APK par architecture en plus de l'universel (seulement si -PabiSplits=true, pour la publication de Moni-sport) :
+    // la mise à jour intégrée prend celui du téléphone, deux fois plus léger que l'universel (cartes natives)
+    splits {
+        abi {
+            isEnable = findProperty("abiSplits") == "true"
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
+    }
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
