@@ -795,3 +795,18 @@ class FeelEffortTest {
     @Test fun easierIsLess() = assertTrue(app.monivie.geo.Training.effortFromFeel(60.0, 3) < app.monivie.geo.Training.effortFromFeel(60.0, 8))
     @Test fun words() = assertEquals("Difficile", app.monivie.geo.Training.feelWord(7))
 }
+
+class HangboardTest {
+    private val H = app.monivie.geo.Hangboard
+    private val p = app.monivie.geo.Hangboard.Protocol("t", "x", 7, 3, 2, 2, 60)
+    @Test fun total() = assertEquals(2 * (14 + 3) + 60, p.total)
+    @Test fun phases() {
+        assertEquals(app.monivie.geo.Hangboard.Kind.HANG, H.phase(p, 0).kind); assertEquals(7, H.phase(p, 0).left)
+        assertEquals(app.monivie.geo.Hangboard.Kind.REST, H.phase(p, 7).kind)
+        assertEquals(2, H.phase(p, 10).rep)
+        assertEquals(app.monivie.geo.Hangboard.Kind.SET_REST, H.phase(p, 17).kind)
+        assertEquals(2, H.phase(p, 77).set)
+        assertEquals(app.monivie.geo.Hangboard.Kind.DONE, H.phase(p, p.total).kind)
+    }
+    @Test fun voice() = assertEquals("Série 1 sur 2. Suspendu !", H.announce(p, H.phase(p, 0)))
+}

@@ -319,6 +319,7 @@ private fun ClimbPanel(s: Logbook.Session, update: (Logbook.Session) -> Unit) {
         }
         Text("À vue : du premier coup sans rien savoir · Flash : du premier coup, avec des conseils · Enchaînée : réussie après des essais.",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
+        HangboardCard()
         if (s.ascents.isNotEmpty()) {
             Text(s.summary(), style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
             s.ascents.withIndex().reversed().forEach { (i, a) ->
@@ -330,6 +331,68 @@ private fun ClimbPanel(s: Logbook.Session, update: (Logbook.Session) -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Minuteur de poutre : suspensions et pauses chronométrées, annoncées à la voix. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HangboardCard() {
+    val c = Palette.colors
+    val context = LocalContext.current
+    val speaker = remember { Speaker(context) }
+    DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
+    var proto by remember { mutableStateOf(app.monivie.geo.Hangboard.PROTOCOLS[0]) }
+    var startMs by remember { mutableStateOf<Long?>(null) }
+    var elapsed by remember { mutableStateOf(0) }
+    val start = startMs
+    LaunchedEffect(start, proto) {
+        if (start == null) return@LaunchedEffect
+        var last: app.monivie.geo.Hangboard.Phase? = null
+        var lastCount = 0
+        while (true) {
+            elapsed = Math.floorDiv(System.currentTimeMillis() - start, 1000L).toInt()
+            if (elapsed < 0) {
+                // Décompte avant la première suspension : « 3, 2, 1 »
+                if (-elapsed in 1..3 && elapsed != lastCount) speaker.say((-elapsed).toString())
+                lastCount = elapsed; delay(100); continue
+            }
+            val ph = app.monivie.geo.Hangboard.phase(proto, elapsed)
+            if (last == null || ph.kind != last.kind || ph.rep != last.rep || ph.set != last.set) {
+                speaker.say(app.monivie.geo.Hangboard.announce(proto, ph)); if (ph.kind == app.monivie.geo.Hangboard.Kind.HANG) speaker.buzz()
+            } else if (ph.kind == app.monivie.geo.Hangboard.Kind.SET_REST && ph.left in 1..3) speaker.say(ph.left.toString())
+            last = ph
+            if (ph.kind == app.monivie.geo.Hangboard.Kind.DONE) { startMs = null; break }
+            delay(250)
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(18.dp)).background(c.card).padding(16.dp)) {
+        Text("Poutre (doigts)", style = MaterialTheme.typography.titleMedium, color = c.text)
+        if (start == null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                app.monivie.geo.Hangboard.PROTOCOLS.forEach { p -> FilterChip(p == proto, { proto = p }, { Text(p.name) }) }
+            }
+            Text(proto.level + " · " + proto.describe() + " · " + (proto.total + 59) / 60 + " min",
+                style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+            Text("Échauffez-vous avant (quelques voies faciles). Arrêtez à la moindre douleur aux doigts.",
+                style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+            Button(onClick = { startMs = System.currentTimeMillis() + 5000; speaker.say("Prêt ? Départ dans 5 secondes.") },
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp)) { Text("Démarrer") }
+        } else {
+            val ph = app.monivie.geo.Hangboard.phase(proto, elapsed)
+            val before = elapsed < 0
+            Text(when {
+                    before -> "Prêt…"
+                    ph.kind == app.monivie.geo.Hangboard.Kind.HANG -> "Suspendu"
+                    ph.kind == app.monivie.geo.Hangboard.Kind.REST -> "Pause"
+                    else -> "Repos"
+                }, style = MaterialTheme.typography.titleLarge,
+                color = if (!before && ph.kind == app.monivie.geo.Hangboard.Kind.HANG) c.accent else c.text, modifier = Modifier.padding(top = 8.dp))
+            Text(if (before) (-elapsed).toString() else "%d:%02d".format(ph.left / 60, ph.left % 60), fontSize = 56.sp, fontWeight = FontWeight.Bold, color = c.text)
+            Text("Série ${ph.set} sur ${proto.sets} · suspension ${ph.rep} sur ${proto.reps}", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+            OutlinedButton(onClick = { startMs = null }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Arrêter") }
         }
     }
 }
