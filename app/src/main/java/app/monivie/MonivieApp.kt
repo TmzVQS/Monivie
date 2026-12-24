@@ -35,6 +35,9 @@ class MonivieApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Version de test : signale dans le journal tout accès disque ou réseau fait sur le fil de l'écran (saccades)
+        if (BuildConfig.DEBUG) android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder()
+            .detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build())
         prefs = Prefs(this)
         db = Db(this)
         hc = HealthConnect(this) { prefs.sex != "H" }

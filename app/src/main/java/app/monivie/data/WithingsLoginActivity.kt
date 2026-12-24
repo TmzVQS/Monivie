@@ -1,5 +1,6 @@
 package app.monivie.data
 
+import androidx.compose.runtime.collectAsState
 import app.monivie.Edition
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
@@ -64,7 +65,7 @@ class WithingsLoginActivity : ComponentActivity() {
         val url = app.withings.authorizeUrl(state)
 
         setContent {
-            MonivieTheme(app.prefs.theme.value) {
+            MonivieTheme(app.prefs.theme.collectAsState().value) {
                 val c = Palette.colors
                 Column(Modifier.fillMaxSize().background(c.background).safeDrawingPadding()) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {

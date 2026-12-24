@@ -440,7 +440,7 @@ class Report(private val context: Context, private val repo: Repo, private val p
         val file = File(exportDir(), "${Edition.name}-donnees-${LocalDate.now()}.csv")
         val timeF = DateTimeFormatter.ofPattern("HH:mm")
         file.bufferedWriter().use { out ->
-            out.write("﻿") // BOM : accents corrects dans Excel
+            out.write("\uFEFF") // BOM : accents corrects dans Excel
             out.write("type;date;heure;mesure;valeur;unite;source\n")
             repo.db.allDaily { d ->
                 out.write("jour;${d.day};;${csvText(d.metric.label)};${csvNum(d.metric, d.value)};${d.metric.unit};${csvText(sourceName(d.source))}\n")

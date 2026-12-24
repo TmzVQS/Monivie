@@ -166,8 +166,9 @@ fun SettingsScreen(padding: PaddingValues) {
         }
         item { SectionTitle("Appli") }
         item {
+            val theme by app.prefs.theme.collectAsState()
             SettingGroup {
-                SettingRow("Apparence", listOf("Comme le système", "Clair", "Sombre")[app.prefs.theme.value], Icons.Default.Palette, c.category(Category.VITALS)) {
+                SettingRow("Apparence", listOf("Comme le système", "Clair", "Sombre")[theme], Icons.Default.Palette, c.category(Category.VITALS)) {
                     nav.push(Route.Sub(Page.APPEARANCE))
                 }
                 if (sport) {

@@ -43,7 +43,7 @@ object GeoFiles {
             isFit(bytes) -> listOf(Fit.parse(bytes))
             isZip(bytes) -> parseKmz(bytes)
             else -> {
-                val text = String(bytes, Charsets.UTF_8).trimStart('﻿', ' ', '\n', '\r', '\t')
+                val text = String(bytes, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r', '\t')
                 when {
                     text.startsWith("{") || lower.endsWith(".geojson") || lower.endsWith(".json") -> parseGeoJson(text)
                     text.startsWith("<") -> parseXml(bytes)

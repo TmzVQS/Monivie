@@ -1099,3 +1099,15 @@ class TopoTest {
         org.junit.Assert.assertFalse(app.monivie.geo.Topo.isSite(all[1]))
     }
 }
+
+class TutorialTest {
+    @org.junit.Test fun etapesCompletes() {
+        val t = app.monivie.geo.Tutorial
+        org.junit.Assert.assertTrue(t.STEPS.size >= 8)
+        t.STEPS.forEach { s ->
+            org.junit.Assert.assertTrue(s.title, s.what.isNotBlank() && s.how.isNotEmpty())
+            s.tab?.let { n -> org.junit.Assert.assertNotNull(n, app.monivie.ui.Tab.entries.firstOrNull { it.name == n }) }
+        }
+        org.junit.Assert.assertEquals(t.WORDS.size, t.WORDS.map { it.first }.toSet().size)
+    }
+}

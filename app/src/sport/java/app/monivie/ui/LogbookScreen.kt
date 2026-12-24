@@ -188,8 +188,12 @@ fun LogbookDialog(onDismiss: () -> Unit) {
     }
 }
 
+/** Comptage automatique des longueurs en cours : l'écran doit pouvoir s'éteindre (l'eau sur l'écran allumé ajouterait des longueurs). */
+private val poolAutoOn = mutableStateOf(false)
+
 @Composable
 private fun KeepScreenOn() {
+    if (poolAutoOn.value) return
     val view = LocalView.current
     DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
 }
@@ -619,14 +623,15 @@ private fun PoolPanel(s: Logbook.Session, update: (Logbook.Session) -> Unit) {
                 upd(cur.copy(laps = cur.laps + (at - cur.startMs)))
                 android.util.Log.d("MoniLongueurs", "longueur ${cur.laps.size + 1}")
             }.also { it.start() } else null
-            onDispose { counter?.stop() }
+            poolAutoOn.value = auto
+            onDispose { counter?.stop(); poolAutoOn.value = false }
         }
         val canAuto = remember { (context.getSystemService(android.content.Context.SENSOR_SERVICE) as android.hardware.SensorManager)
             .getDefaultSensor(android.hardware.Sensor.TYPE_GAME_ROTATION_VECTOR) != null }
         if (canAuto) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("Compter tout seul (essai)", style = MaterialTheme.typography.bodyLarge, color = c.text)
-                Text(if (auto) "Actif : chaque demi-tour au mur compte une longueur, écran éteint compris."
+                Text(if (auto) "Actif : chaque demi-tour au mur compte une longueur. Éteignez l'écran avant d'entrer dans l'eau : l'eau sur l'écran appuierait sur les boutons."
                     else "Téléphone dans une pochette étanche, à la ceinture ou dans le dos : les demi-tours comptent les longueurs. Vérifiez le total et corrigez avec +1 ou Retirer.",
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }

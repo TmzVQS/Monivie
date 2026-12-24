@@ -244,6 +244,25 @@ private val GUIDES = listOf(
         listOf("Évitez les descentes tant que vous ne savez pas freiner.", "Attention aux graviers et aux bouches d'égout.", "Jamais sans casque."),
         emptySet(), setOf(PlaceKind.SKATE), 15, true),
 
+    Guide("bmx", "BMX", Icons.Default.PedalBike, 0xFF3A3F42, "Rouler sur une piste ou au skatepark, puis sauter.",
+        "Le BMX se pratique en course sur une piste de bosses (race), au skatepark ou sur des bosses de terre (freestyle). " +
+            "On commence par rouler debout sur les pédales, pédales à l'horizontale, et par passer les bosses en souplesse avant de chercher à sauter. " +
+            "Les clubs de BMX prêtent souvent vélo et protections pour les premières séances.",
+        listOf("Casque (intégral pour la piste et les sauts)", "Gants", "Genouillères et protège-tibias (les pédales font mal)", "BMX à votre taille, freins réglés", "Chaussures plates à semelle souple"),
+        listOf(
+            Level("30 minutes sur une piste de BMX ou un skatepark peu fréquenté : rouler debout, pédales à plat, et passer les petites bosses en laissant le vélo monter.",
+                listOf("Semaine 1 : position debout, freinage", "Semaine 2 : passer les bosses en « pompant » (bras et jambes)", "Semaine 3 : premières courbes relevées", "Semaine 4 : un tour complet de piste sans pédaler dans les bosses"),
+                listOf("Bras et jambes fléchis, regard loin devant.", "Un cours d'essai en club évite de prendre de mauvaises habitudes.")),
+            Level("Petits sauts (bunny hop), manuals, tours de piste chronométrés.",
+                listOf("Semaine 1 : bunny hop sur place puis en roulant", "Semaine 2 : manual (roue avant levée) sur quelques mètres", "Semaine 3 : enchaîner les bosses", "Semaine 4 : chrono d'un tour de piste"),
+                listOf("Notez vos figures dans « Séance sans GPS » pour suivre vos réussites.")),
+            Level("Sauts plus grands, figures au skatepark, compétitions de club.",
+                listOf("Travail technique ciblé", "Renforcement (gainage, jambes)", "Séance de vitesse sur piste", "Semaine 4 : allégée"),
+                listOf("Apprenez une nouvelle figure d'abord en petit, sur une bosse ou une courbe douce.")),
+        ),
+        listOf("Jamais sans casque ; intégral dès les sauts.", "Vérifiez le serrage des roues et du guidon avant de rouler.", "Au skatepark : regardez avant de vous élancer, chacun son tour."),
+        emptySet(), setOf(PlaceKind.SKATE), 20, true),
+
     Guide("escalade", "Escalade", Icons.Default.Landscape, 0xFFAD7F58, "Commencer en salle, au bloc ou encadré.",
         "En salle, le « bloc » se grimpe sans corde, à faible hauteur, au-dessus de gros tapis : c'est le plus simple pour commencer. " +
             "Les voies avec corde demandent de savoir assurer : une initiation est indispensable (la plupart des salles la proposent). Les couleurs des prises indiquent la difficulté.",
@@ -270,12 +289,17 @@ fun GuidesView(bottomPadding: androidx.compose.ui.unit.Dp) {
     val prefs = remember { context.getSharedPreferences("debuter", android.content.Context.MODE_PRIVATE) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val g = GUIDES.firstOrNull { it.id == open }
-    if (g == null) {
+    if (open == "tuto") {
+        BackHandler { open = null }
+        TutorialDetail(bottomPadding) { open = null }
+    } else if (g == null) {
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Text("Vous n'avez jamais fait de randonnée, de course ou de VTT ? Choisissez une activité : comment ça se passe, quoi prévoir, une première sortie à votre niveau et où pratiquer près de chez vous.",
+                Text("Nouveau sur Moni-sport ? Commencez par la prise en main. Vous n'avez jamais fait de randonnée, de course ou de VTT ? Choisissez ensuite une activité : comment ça se passe, quoi prévoir, une première sortie à votre niveau et où pratiquer près de chez vous.",
                     style = MaterialTheme.typography.bodyMedium, color = Palette.colors.textSecondary, modifier = Modifier.padding(bottom = 4.dp))
             }
+            item(key = "tuto") { TutorialRow { open = "tuto" } }
+            item { Text("Débuter un sport", style = MaterialTheme.typography.titleMedium, color = Palette.colors.text, modifier = Modifier.padding(top = 6.dp)) }
             items(GUIDES, key = { it.id }) { gd -> GuideRow(gd) { open = gd.id } }
         }
     } else {

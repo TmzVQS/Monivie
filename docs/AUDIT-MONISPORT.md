@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.34*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.35*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -116,6 +116,21 @@ Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche
 
 - **Records vraisemblables** : un effort plus rapide que les records du monde (saut du GPS, fichier abîmé) n'est jamais retenu comme record ni pour les prédictions.
 
+## Audit technique de la 1.3.35
+
+Après 35 versions de nouveautés, un passage complet pour chercher les bugs et les lenteurs :
+
+- **Analyse automatique Android (lint)** : 6 erreurs relevées.
+  - **Vibrations muettes (bug réel)** : la permission de vibrer manquait. Fin du repos, étapes du fractionné et alarme de sécurité ne vibraient jamais (l'erreur était avalée sans bruit). Corrigé.
+  - Thème lu sans suivi dans Réglages et dans la connexion Withings : corrigé.
+  - Le reste était sans effet : caractères BOM écrits en clair (remplacés par leur code), déclaration de l'écran principal déjà présente dans le manifeste commun, contexte d'application gardé exprès pour BRouter.
+- **Longueurs automatiques** : l'écran restait allumé pendant le comptage. Dans l'eau, les gouttes sur l'écran appuyaient sur « +1 » : de fausses longueurs. L'écran peut maintenant s'éteindre pendant le comptage, et la consigne le dit.
+- **Parcours suivi** : à chaque position GPS, les distances du parcours étaient recalculées trois fois sur le fil de l'écran. Elles le sont maintenant une fois par parcours (un GR de 50 000 points ne fait plus saccader l'écran d'enregistrement).
+- **Réglages** : la clé de liaison iPhone était déchiffrée à chaque affichage (le coffre Android est lent). Elle est gardée en mémoire tant qu'elle ne change pas.
+- **StrictMode** (version de test seulement) : signale tout accès disque ou réseau fait sur le fil de l'écran. Seules restent de petites lectures de réglages au lancement.
+- **Mesures sur l'émulateur** : démarrage à froid en 0,9 s (version de test, non optimisée) ; défilement des onglets avec 2 à 4 % d'images en retard ; une sortie vélo de 4 h (15 000 points GPS, cardio, cadence) s'ouvre en moins d'une demi-seconde et défile jusqu'en bas avec 3 % d'images en retard.
+- **Débuter** : un **tutoriel de prise en main** (dix étapes, chaque onglet expliqué avec un lien pour l'ouvrir, et les mots du sport : allure, D+, cadence, FC, fractionné, charge, segment, cotation, hors ligne), et la **fiche BMX** qui manquait.
+
 ## Laissé de côté, exprès
 
 - **Classements publics de segments, fil d'actualité, clubs, défis** : il faudrait un serveur et des comptes. Le classement Podium, facultatif, reste limité à des totaux.
@@ -125,7 +140,7 @@ Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 173 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 174 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - balise SMS toutes les 15 min (1.3.25) : SMS de départ, puis « tout va bien, 1,3 km en 15 min » avec la position à jour, reçu 15 min pile après (au numéro de l'émulateur lui-même) ;
   - coach activé et voix française trouvée ;

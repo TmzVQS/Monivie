@@ -79,7 +79,15 @@ object IphoneLink {
 
     private fun prefs(c: Context) = c.getSharedPreferences("iphone", Context.MODE_PRIVATE)
 
-    fun key(c: Context): ByteArray? = prefs(c).getString("cle", null)?.let { SecretBox.open(it) }?.let { Base64.decode(it, Base64.NO_WRAP) }
+    /** Dernière clé déchiffrée, gardée tant que la valeur enregistrée ne change pas : le coffre Android est lent (Réglages s'affichait avec un à-coup). */
+    @Volatile private var keyCache: Pair<String, ByteArray?>? = null
+    fun key(c: Context): ByteArray? {
+        val stored = prefs(c).getString("cle", null) ?: return null
+        keyCache?.let { (s, k) -> if (s == stored) return k }
+        val k = SecretBox.open(stored)?.let { Base64.decode(it, Base64.NO_WRAP) }
+        keyCache = stored to k
+        return k
+    }
     fun paired(c: Context) = key(c) != null
     fun pairedName(c: Context): String = prefs(c).getString("nom", "").orEmpty()
     fun alwaysReady(c: Context) = prefs(c).getBoolean("toujours", false)

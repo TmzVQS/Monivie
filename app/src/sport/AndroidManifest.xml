@@ -3,6 +3,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Enregistrement des activités : GPS seulement pendant un enregistrement (service au premier plan) -->
+    <!-- Vibrations : fin du repos, étapes du fractionné, alarme de sécurité -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- Sécurité : SMS au contact d'urgence si l'on reste immobile sans répondre (réseau téléphonique, sans internet) -->
     <uses-permission android:name="android.permission.SEND_SMS" />
@@ -66,7 +68,7 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_week" />
         </receiver>
-        <activity android:name=".MainActivity">
+        <activity android:name=".MainActivity" android:exported="true">
             <!-- Fichiers de traces : « Ouvrir avec » et « Partager » (GPX, FIT, TCX, KML, KMZ, GeoJSON) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
