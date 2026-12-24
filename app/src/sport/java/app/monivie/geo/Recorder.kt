@@ -199,6 +199,9 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private var guide: OffRoute? = null
     private var liveSegs: LiveSegments? = null
     private var jumpDet: Jumps.Detector? = null
+    /** Cadence au téléphone, quand aucun capteur Bluetooth ne la donne. */
+    private var stepCad: StepCadence? = null
+    private fun phoneCadence(): Double? = stepCad?.cadence(android.os.SystemClock.elapsedRealtime())
     private val jumps = ArrayList<Jumps.Jump>()
     private var lastGuide = 0L
     private var lastDaylight = 0L
@@ -281,9 +284,10 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                     // Le sport change les seuils (vitesse plausible, arrêt) : on reconstruit avec les mêmes points
                     val nb = TrackBuilder(s); nb.restore(old.points); builder = nb
                 }
-                val wasJump = jumpDet != null
+                val wasAcc = jumpDet != null || stepCad != null
                 jumpDet = if (s in Jumps.SPORTS) Jumps.Detector() else null
-                if (!wasJump && jumpDet != null) listen()
+                stepCad = if (s in StepCadence.SPORTS) StepCadence() else null
+                if (!wasAcc && (jumpDet != null || stepCad != null)) listen()
                 publish()
             }
             // Reprise après un arrêt de l'appli (ou relance par le système : intent nul)
@@ -322,6 +326,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         nightWarned = false; lastDaylight = 0L
         jumps.clear(); jumps += Jumps.fromJson(p.getString("sauts", null))
         jumpDet = if (sport in Jumps.SPORTS) Jumps.Detector() else null
+        stepCad = if (sport in StepCadence.SPORTS) StepCadence() else null
         setupGuide()
         liveSegs = runCatching { app.sportData.segments().filter { sport in it.sport.family() }.map { it to app.sportData.efforts(it.id).firstOrNull()?.seconds } }
             .getOrNull()?.takeIf { it.isNotEmpty() }?.let { LiveSegments(it) }
@@ -349,7 +354,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         val sm = getSystemService(SENSOR_SERVICE) as SensorManager
         sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
         // Sauts : l'accéléromètre seulement pour les sports où l'on saute (~50 mesures/s)
-        if (jumpDet != null) sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        if (jumpDet != null || stepCad != null) sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         if (wake == null) wake = (getSystemService(POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "monivie:enregistrement").apply { acquire() }
     }
@@ -363,7 +368,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         }
         val s = hub?.now()
         val fix = Fix(l.time.takeIf { it > 0 } ?: System.currentTimeMillis(), l.latitude, l.longitude,
-            if (l.hasAccuracy()) l.accuracy.toDouble() else 50.0, alt, baro, s?.hr, s?.cadence, s?.power)
+            if (l.hasAccuracy()) l.accuracy.toDouble() else 50.0, alt, baro, s?.hr, s?.cadence ?: phoneCadence(), s?.power)
         if (status != LiveRecording.Status.RUNNING) {
             Recorder._state.value = Recorder._state.value.copy(accuracy = fix.acc, lat = fix.lat, lon = fix.lon)
             return
@@ -384,10 +389,12 @@ class RecordService : Service(), LocationListener, SensorEventListener {
 
     override fun onSensorChanged(e: SensorEvent) {
         if (e.sensor.type == Sensor.TYPE_ACCELEROMETER) {
-            val d = jumpDet ?: return
             if (status != LiveRecording.Status.RUNNING) return
             val v = e.values
-            d.sample(e.timestamp / 1_000_000, kotlin.math.sqrt((v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).toDouble()))?.let { j ->
+            val mag = kotlin.math.sqrt((v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).toDouble())
+            stepCad?.sample(e.timestamp / 1_000_000, mag)
+            val d = jumpDet ?: return
+            d.sample(e.timestamp / 1_000_000, mag)?.let { j ->
                 jumps += Jumps.Jump(System.currentTimeMillis(), j.air)
                 Recorder.prefs(this).edit { putString("sauts", Jumps.toJson(jumps)) }
                 publish()
@@ -552,7 +559,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             accuracy = f?.acc, lat = f?.lat, lon = f?.lon, altitude = b.points.lastOrNull()?.ele,
             points = if (Recorder._state.value.points.size == b.points.size) Recorder._state.value.points else b.points.toList(),
             kmTimes = b.kmTimes.toList(),
-            sensors = hub?.now() ?: SensorValues(),
+            sensors = (hub?.now() ?: SensorValues()).let { v -> if (v.cadence == null) v.copy(cadence = phoneCadence()) else v },
             laps = laps.toList(),
             plan = intervals?.plan,
             step = intervals?.at(b.movingMs / 1000.0, b.distance),

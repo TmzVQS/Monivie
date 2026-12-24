@@ -735,3 +735,21 @@ class JumpsTest {
         assertEquals(l, app.monivie.geo.Jumps.fromJson(app.monivie.geo.Jumps.toJson(l))); assertEquals(2, app.monivie.geo.Jumps.summary(l).count); assertEquals(0.42, app.monivie.geo.Jumps.summary(l).longest!!.air, 1e-9)
     }
 }
+
+class StepCadenceTest {
+    /** 50 Hz : gravité + un pic par pas à [spm] pas/min, avec du bruit. */
+    private fun cadenceOf(spm: Double, amp: Double, seconds: Int = 20): Double? {
+        val c = app.monivie.geo.StepCadence(); val rnd = java.util.Random(1)
+        var t = 0L
+        repeat(seconds * 50) {
+            val phase = (t / 60_000.0 * spm) % 1.0
+            val step = if (phase < 0.15) amp * kotlin.math.sin(phase / 0.15 * Math.PI) else 0.0
+            c.sample(t, 9.81 + step + rnd.nextGaussian() * 0.3); t += 20
+        }
+        return c.cadence(t)
+    }
+
+    @Test fun running170() = assertEquals(170.0, cadenceOf(170.0, 12.0)!!, 6.0)
+    @Test fun walking110() = assertEquals(110.0, cadenceOf(110.0, 5.0)!!, 5.0)
+    @Test fun standingStillIsNull() = assertEquals(null, cadenceOf(110.0, 0.0))
+}
