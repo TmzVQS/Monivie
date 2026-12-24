@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.2.7*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.2.8*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -51,6 +51,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Bilan de l'année** | Strava « Year in Sport » | Sorties, km, heures, D+, jours actifs, plus longue série de jours, mois par mois, sports, jour et moment préférés, plus longue sortie, et l'écart avec l'année d'avant. Calculé sur le téléphone, pour chaque année. |
 | **Alertes d'allure et de pouls** | Garmin, Runkeeper, Polar | Une zone d'allure (course, marche) et une zone de pouls : la voix dit « Trop vite… Ralentissez » ou « Pouls 172, au-dessus de votre zone » et le téléphone vibre, après 15 s hors de la zone, redit toutes les minutes tant que ça dure. Muettes pendant un fractionné et à l'arrêt. |
 | **Temps de récupération** | Garmin, Polar | Après une sortie, les heures de repos conseillées (6 à 72 h) selon son effort comparé à votre forme, dans « Forme et fatigue ». |
+| **Créateur de parcours** | Strava (payant), Komoot | « Tracer un parcours sur la carte » : chaque touche ajoute un point. Les points suivent les chemins (BRouter sur OpenStreetMap, gratuit et sans compte, s'il y a du réseau) ou se relient en ligne droite, hors ligne, pratique hors sentier ; si le calcul échoue, le tronçon passe en ligne droite. On peut revenir en arrière, boucler vers le départ et choisir le sport. Distance et D+ en direct ; le parcours gardé se suit comme les autres. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
 
@@ -64,13 +65,13 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 ## Laissé de côté, exprès
 
 - **Classements publics de segments, fil d'actualité, clubs, défis** : il faudrait un serveur et des comptes. Le classement Podium, facultatif, reste limité à des totaux.
-- **Créateur de parcours à la main**, en touchant la carte : il faut un calcul d'itinéraire. Les boucles proposées utilisent déjà BRouter ; un vrai créateur hors ligne demanderait d'embarquer les données de routage.
+- **Créateur de parcours entièrement hors ligne qui suit les chemins** : il faudrait embarquer les données de routage d'une région (des centaines de Mo). Hors ligne, le tracé se fait donc en ligne droite ; le suivi des chemins demande du réseau.
 - **Analyse vidéo, nutrition, sommeil** : c'est le rôle de Moni-vie.
 - **Montres connectées** : Moni-sport lit les séances des montres par Health Connect, et les capteurs Bluetooth standards. Il n'y a pas d'appli pour montre.
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 96 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 97 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;

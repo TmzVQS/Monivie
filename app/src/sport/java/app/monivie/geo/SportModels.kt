@@ -356,3 +356,38 @@ fun densify(points: List<GeoPoint>, step: Double = 10.0): List<GeoPoint> {
     }
     return out
 }
+
+/**
+ * Un parcours tracé à la main : des points touchés sur la carte, reliés par des tronçons (en ligne
+ * droite, ou le chemin calculé par BRouter). On peut revenir en arrière point par point.
+ */
+class RouteDraft {
+    private val stops = ArrayList<GeoPoint>()
+    /** Tronçon i : du point i au point i + 1 (ses deux bouts compris). */
+    private val legs = ArrayList<List<GeoPoint>>()
+
+    val waypoints: List<GeoPoint> get() = stops
+    val isEmpty get() = stops.isEmpty()
+
+    /** Ajoute un point ; [leg] : le tronçon depuis le précédent (ligne droite si null). */
+    fun add(p: GeoPoint, leg: List<GeoPoint>? = null) {
+        stops.lastOrNull()?.let { prev -> legs += leg?.takeIf { it.size >= 2 } ?: listOf(prev, p) }
+        stops += p
+    }
+
+    fun undo() {
+        if (stops.isEmpty()) return
+        stops.removeAt(stops.lastIndex)
+        if (legs.isNotEmpty()) legs.removeAt(legs.lastIndex)
+    }
+
+    fun clear() { stops.clear(); legs.clear() }
+
+    /** Toute la trace, tronçons bout à bout (sans doubler les points de jonction). */
+    val points: List<GeoPoint> get() = when {
+        stops.size < 2 -> stops.toList()
+        else -> buildList { legs.forEachIndexed { i, l -> addAll(if (i == 0) l else l.drop(1)) } }
+    }
+
+    val meters: Double get() = Geo.length(points)
+}

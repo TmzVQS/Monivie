@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MoreVert
@@ -106,6 +107,8 @@ fun RoutesView(bottomPadding: androidx.compose.ui.unit.Dp) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) nav.importUri = uri }
     var suggest by remember { mutableStateOf(false) }
     if (suggest) SuggestSheet { suggest = false }
+    var drawing by remember { mutableStateOf(false) }
+    if (drawing) RouteBuilder { drawing = false }
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding + 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize(),
@@ -127,6 +130,11 @@ fun RoutesView(bottomPadding: androidx.compose.ui.unit.Dp) {
         item {
             OutlinedButton(onClick = { pick.launch(GeoFiles.mimeTypes) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.Default.FileOpen, null, tint = c.accent); Spacer(Modifier.width(8.dp)); Text("Importer un fichier (GPX, FIT, KML…)", color = c.text)
+            }
+        }
+        item {
+            OutlinedButton(onClick = { drawing = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                Icon(Icons.Default.Draw, null, tint = c.accent); Spacer(Modifier.width(8.dp)); Text("Tracer un parcours sur la carte", color = c.text)
             }
         }
         item { SitesHelp() }

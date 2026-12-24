@@ -363,3 +363,19 @@ class RecoveryTest {
         assertEquals(24.0, Training.recoveryHours(30.0, 5.0), 0.01) // forme faible : base de 30
     }
 }
+
+class RouteDraftTest {
+    @Test fun addUndoJoin() {
+        val d = app.monivie.geo.RouteDraft()
+        val a = GeoPoint(48.85, 2.35); val b = GeoPoint(48.86, 2.35); val c = GeoPoint(48.86, 2.36)
+        d.add(a); assertEquals(listOf(a), d.points); assertEquals(0.0, d.meters, 0.01)
+        d.add(b); assertEquals(listOf(a, b), d.points)
+        val mid = GeoPoint(48.86, 2.355)
+        d.add(c, listOf(b, mid, c))
+        assertEquals(listOf(a, b, mid, c), d.points)  // la jonction b n'est pas doublée
+        assertEquals(3, d.waypoints.size)
+        d.undo(); assertEquals(listOf(a, b), d.points)
+        d.undo(); d.undo(); assertTrue(d.isEmpty); d.undo()
+        assertEquals(emptyList<GeoPoint>(), d.points)
+    }
+}

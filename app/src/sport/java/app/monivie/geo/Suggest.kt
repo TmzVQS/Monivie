@@ -99,6 +99,17 @@ object Suggest {
         }
     }
 
+    /** Le chemin de [from] à [to] pour ce sport (BRouter, sur OpenStreetMap ; il faut du réseau). */
+    suspend fun path(sport: LoopSport, from: GeoPoint, to: GeoPoint): List<GeoPoint> = withContext(Dispatchers.IO) {
+        val lonlats = String.format(Locale.ROOT, "%.6f,%.6f|%.6f,%.6f", from.lon, from.lat, to.lon, to.lat)
+        val url = "https://brouter.de/brouter?lonlats=$lonlats&profile=${sport.profile}&alternativeidx=0&format=geojson"
+        val req = Request.Builder().url(url).header("User-Agent", Http.userAgent + " (Android ; trace de parcours)").build()
+        Http.client.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("calcul impossible (${r.code})")
+            parse(r.body.string(), sport).points
+        }
+    }
+
     fun parse(json: String, sport: LoopSport, heading: Int = 0): Suggestion {
         val f = JSONObject(json).getJSONArray("features").getJSONObject(0)
         val c = f.getJSONObject("geometry").getJSONArray("coordinates")
