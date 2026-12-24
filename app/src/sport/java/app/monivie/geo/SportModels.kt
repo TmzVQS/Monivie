@@ -441,3 +441,25 @@ object HeatCache {
         if (s.isEmpty()) emptyList() else s.split(';').map { p -> val f = p.split(','); GeoPoint(f[0].toDouble(), f[1].toDouble(), seg = f[2].toInt()) }
     }.getOrNull()
 }
+
+/** Vitesse max d'une trace : la meilleure moyenne sur [windowS] secondes (un point isolé du GPS ne compte pas). */
+object TopSpeed {
+    fun of(points: List<GeoPoint>, sport: Sport, windowS: Double = 5.0): Double? {
+        if (points.size < 3) return null
+        val limit = Plausible.maxSpeed(sport) * 1.2
+        val cum = DoubleArray(points.size)
+        for (i in 1 until points.size) cum[i] = cum[i - 1] + (if (points[i].seg == points[i - 1].seg) Geo.distance(points[i - 1], points[i]) else 0.0)
+        var best = 0.0; var j = 0
+        for (i in points.indices) {
+            val ti = points[i].t ?: continue
+            if (j < i) j = i
+            while (j + 1 < points.size && points[j + 1].seg == points[i].seg && (points[j].t ?: break) - ti < windowS * 1000) j++
+            val tj = points[j].t ?: continue
+            val dt = (tj - ti) / 1000.0
+            if (dt < windowS * 0.8 || points[j].seg != points[i].seg) continue
+            val v = (cum[j] - cum[i]) / dt
+            if (v <= limit && v > best) best = v
+        }
+        return best.takeIf { it > 0 }
+    }
+}

@@ -546,3 +546,22 @@ class LogbookProgressTest {
         assertTrue(p.lowerIsBetter && p.improved); assertEquals("2:00", p.first); assertEquals("1:40", p.last)
     }
 }
+
+class TopSpeedTest {
+    private fun line(speeds: List<Double>): List<GeoPoint> {
+        var lat = 48.0; val out = mutableListOf<GeoPoint>()
+        speeds.forEachIndexed { i, v -> out += GeoPoint(lat, 2.0, t = i * 1000L); lat += v / 111_320.0 }
+        return out
+    }
+
+    @Test fun burstIsAveragedOverFiveSeconds() {
+        val v = app.monivie.geo.TopSpeed.of(line(List(20) { 3.0 } + List(8) { 8.0 } + List(20) { 3.0 }), app.monivie.data.Sport.SKATEBOARD)!!
+        assertEquals(8.0, v, 0.3)
+    }
+
+    @Test fun gpsJumpIgnored() {
+        val pts = line(List(30) { 2.5 } + listOf(200.0) + List(30) { 2.5 })   // un saut de 200 m en 1 s
+        val v = app.monivie.geo.TopSpeed.of(pts, app.monivie.data.Sport.RUNNING)!!
+        assertTrue(v < 4.0)
+    }
+}

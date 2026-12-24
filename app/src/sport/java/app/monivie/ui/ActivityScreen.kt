@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import app.monivie.geo.TopSpeed
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.style.TextOverflow
 import app.monivie.geo.geoStore
@@ -128,6 +129,7 @@ fun ActivityScreen(trackId: String) {
         val splits = remember(pts) { Geo.splits(pts) }
         val climbs = remember(pts) { Climbs.of(pts) }
         val moving = remember(pts) { Geo.movingSeconds(pts).takeIf { it > 0 } ?: (w.minutes * 60) }
+        val top = remember(pts) { TopSpeed.of(pts, w.sport) }
         val bests by load(trackId, "records") { geoStore.bestEfforts(w, pts) }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
@@ -171,6 +173,15 @@ fun ActivityScreen(trackId: String) {
                         val (v, u) = speedOrPace(w.sport, avg)
                         BigStat(v, u, if (w.sport.usesPace) "Allure moy." else "Vitesse moy.", Modifier.weight(1f), align = Alignment.Start)
                         BigStat(Fmt.num(w.ascentM ?: 0.0, 0), "m", "Dénivelé +", Modifier.weight(1f), align = Alignment.Start)
+                    }
+                    // Vitesse max (sur 5 s) : ce qui compte en skate, BMX, roller, VTT en descente
+                    // Masquée si la trace ne colle pas à la distance annoncée (montre) : une « max » sous la moyenne n'a pas de sens
+                    top?.takeIf { it >= (w.distanceM ?: 0.0) / moving }?.let { v ->
+                        Spacer(Modifier.height(14.dp))
+                        Row(Modifier.fillMaxWidth()) {
+                            BigStat(Fmt.num(v * 3.6, 1), "km/h", "Vitesse max", Modifier.weight(1f), align = Alignment.Start)
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                     Spacer(Modifier.height(14.dp))
                     Row(Modifier.fillMaxWidth()) {
