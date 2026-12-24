@@ -1040,3 +1040,40 @@ class TechniqueTest {
         }
     }
 }
+
+class TurnDetectorTest {
+    /** Nage simulée : cap 0° puis 180° à chaque longueur de [lapS] s, avec le roulis de la nage (±40°). */
+    private fun swim(laps: Int, lapS: Double, wobble: Double = 40.0, hz: Int = 16): List<Long> {
+        val d = app.monivie.geo.TurnDetector(app.monivie.geo.TurnDetector.minLap(25))
+        val out = mutableListOf<Long>()
+        val n = (laps * lapS * hz).toInt()
+        for (i in 0..n) {
+            val t = (i * 1000L) / hz
+            val lap = (t / (lapS * 1000)).toInt()
+            val base = if (lap % 2 == 0) 10.0 else 190.0
+            val h = base + wobble * kotlin.math.sin(t / 1000.0 * 2 * Math.PI / 1.2)   // un mouvement de bras toutes les 1,2 s
+            d.feed(t, h)?.let { out += it }
+        }
+        return out
+    }
+
+    @org.junit.Test fun compteLesDemiTours() {
+        val laps = swim(8, 25.0)
+        org.junit.Assert.assertEquals(7, laps.size)                       // 8 longueurs = 7 virages (la dernière se finit au mur)
+        laps.forEachIndexed { i, t -> org.junit.Assert.assertEquals((i + 1) * 25_000.0, t.toDouble(), 3000.0) }
+    }
+
+    @org.junit.Test fun ignoreLesFaussesAlertes() {
+        // Roulis très fort mais sans demi-tour : rien
+        org.junit.Assert.assertTrue(swim(1, 120.0, wobble = 70.0).isEmpty())
+        val d = app.monivie.geo.TurnDetector(app.monivie.geo.TurnDetector.minLap(25))
+        // Un demi-tour bref (1 s) puis retour : pas une longueur
+        for (i in 0..400) { val t = i * 100L; d.feed(t, if (t in 20_000..21_000) 180.0 else 0.0).let { org.junit.Assert.assertNull(it) } }
+    }
+
+    @org.junit.Test fun angles() {
+        org.junit.Assert.assertEquals(20.0, app.monivie.geo.TurnDetector.diff(350.0, 10.0), 1e-9)
+        org.junit.Assert.assertEquals(180.0, app.monivie.geo.TurnDetector.diff(-90.0, 90.0), 1e-9)
+        org.junit.Assert.assertEquals(10_000L, app.monivie.geo.TurnDetector.minLap(25))
+    }
+}

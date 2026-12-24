@@ -609,6 +609,29 @@ private fun PoolPanel(s: Logbook.Session, update: (Logbook.Session) -> Unit) {
             Stat("Distance", "${s.poolDistance} m", Modifier.weight(1f))
             Stat("Allure /100 m", s.pacePer100()?.let { swimPace(it) } ?: "–", Modifier.weight(1f))
         }
+        // Comptage automatique : demi-tours détectés par le capteur d'orientation (téléphone à la ceinture)
+        var auto by remember { mutableStateOf(false) }
+        val current by rememberUpdatedState(s)
+        val upd by rememberUpdatedState(update)
+        DisposableEffect(auto, s.poolM) {
+            val counter = if (auto) app.monivie.geo.AutoLaps(context, s.poolM) { at ->
+                val cur = current
+                upd(cur.copy(laps = cur.laps + (at - cur.startMs)))
+                android.util.Log.d("MoniLongueurs", "longueur ${cur.laps.size + 1}")
+            }.also { it.start() } else null
+            onDispose { counter?.stop() }
+        }
+        val canAuto = remember { (context.getSystemService(android.content.Context.SENSOR_SERVICE) as android.hardware.SensorManager)
+            .getDefaultSensor(android.hardware.Sensor.TYPE_GAME_ROTATION_VECTOR) != null }
+        if (canAuto) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Compter tout seul (essai)", style = MaterialTheme.typography.bodyLarge, color = c.text)
+                Text(if (auto) "Actif : chaque demi-tour au mur compte une longueur, écran éteint compris."
+                    else "Téléphone dans une pochette étanche, à la ceinture ou dans le dos : les demi-tours comptent les longueurs. Vérifiez le total et corrigez avec +1 ou Retirer.",
+                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
+            androidx.compose.material3.Switch(auto, { auto = it })
+        }
         val lastLap = s.laps.takeLast(2).let { if (it.size == 2) it[1] - it[0] else it.firstOrNull() }
         lastLap?.let { Text("Dernière longueur : " + clock(it / 1000), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp)) }
         // Le gros bouton : facile à toucher en sortant de l'eau, téléphone au bord du bassin
