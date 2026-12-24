@@ -168,6 +168,43 @@ object Logbook {
         )
     }
 
+    /** Une courbe de progrès : une valeur par séance (dans l'ordre), et comment la lire. */
+    data class Series(val title: String, val values: List<Double>, val first: String, val last: String, val lowerIsBetter: Boolean = false) {
+        val improved get() = values.size >= 2 && (if (lowerIsBetter) values.last() < values.first() else values.last() > values.first())
+    }
+
+    /** Progrès séance après séance : chaque exercice, la cotation max, l'allure en bassin, les figures acquises. */
+    fun progress(sessions: Collection<Session>): List<Series> {
+        val sorted = sessions.sortedBy { it.startMs }
+        val out = mutableListOf<Series>()
+        // Escalade : cotation la plus dure réussie à chaque séance
+        for (boulder in listOf(false, true)) {
+            val v = sorted.mapNotNull { s -> s.ascents.filter { it.style.sent && it.boulder == boulder }.maxOfOrNull { gradeIndex(it.grade) }?.takeIf { it >= 0 } }
+            if (v.isNotEmpty()) out += Series(if (boulder) "Bloc · cotation max" else "Voie · cotation max", v.map { it.toDouble() }, GRADES[v.first()], GRADES[v.last()])
+        }
+        // Séries : meilleure série de chaque séance, exercice par exercice (le plus pratiqué d'abord)
+        sorted.flatMap { it.sets }.groupBy { it.exercise }.entries.sortedByDescending { it.value.size }.forEach { (ex, _) ->
+            val best = sorted.mapNotNull { s -> s.sets.filter { it.exercise == ex }.maxWithOrNull(compareBy({ it.reps }, { it.kg })) }
+            val weighted = best.any { it.kg > 0 }
+            // Avec du lest, on suit le volume de la meilleure série (répétitions × charge) ; sinon les répétitions
+            val values = best.map { if (weighted) it.reps * maxOf(it.kg, 1.0) else it.reps.toDouble() }
+            fun t(w: WorkSet) = (if (w.hold) "${w.reps} s" else "${w.reps}") + (if (w.kg > 0) " × " + trim(w.kg) + " kg" else "")
+            out += Series(ex, values, t(best.first()), t(best.last()))
+        }
+        // Bassin : allure aux 100 m, sur les séances d'au moins 200 m
+        val pace = sorted.filter { it.kind == Kind.POOL && it.poolDistance >= 200 }.mapNotNull { it.pacePer100() }
+        if (pace.isNotEmpty()) out += Series("Piscine · allure /100 m", pace, mmss(pace.first()), mmss(pace.last()), lowerIsBetter = true)
+        // Figures : nombre de figures déjà réussies, cumulé, par sport
+        sorted.filter { it.kind == Kind.TRICKS }.groupBy { it.sport }.forEach { (sp, l) ->
+            val seen = HashSet<String>(); val v = l.map { s -> seen += s.tricks.filter { it.landed > 0 }.map { it.name }; seen.size.toDouble() }
+            out += Series((if (sp == Sport.SKATEBOARD) "Skate" else sp.label) + " · figures", v, v.first().toInt().toString(), v.last().toInt().toString())
+        }
+        return out
+    }
+
+    private fun trim(kg: Double) = if (kg % 1.0 == 0.0) kg.toInt().toString() else String.format(java.util.Locale.FRANCE, "%.1f", kg)
+    private fun mmss(sec: Double) = sec.toInt().let { "%d:%02d".format(it / 60, it % 60) }
+
     /** La série bat-elle le record de cet exercice (séances précédentes) ? */
     fun isRecord(set: WorkSet, previous: WorkSet?): Boolean =
         previous == null || set.reps > previous.reps || (set.reps == previous.reps && set.kg > previous.kg)

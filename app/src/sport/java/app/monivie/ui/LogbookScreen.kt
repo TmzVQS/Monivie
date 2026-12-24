@@ -116,13 +116,16 @@ fun LogbookDialog(onDismiss: () -> Unit) {
     var session by remember { mutableStateOf<Logbook.Session?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var bests by remember { mutableStateOf<Logbook.Bests?>(null) }
+    var progress by remember { mutableStateOf<List<Logbook.Series>>(emptyList()) }
     var custom by remember { mutableStateOf<List<String>>(emptyList()) }
     var confirmQuit by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             session = app.sportData.logDraft
-            bests = Logbook.bests(app.sportData.allLogs().values)
+            val all = app.sportData.allLogs().values
+            bests = Logbook.bests(all)
+            progress = Logbook.progress(all)
         }
         loaded = true
     }
@@ -146,7 +149,7 @@ fun LogbookDialog(onDismiss: () -> Unit) {
             }
             if (!loaded) return@Column
             if (s == null) {
-                SportPicker(bests) { sp -> update(Logbook.Session(sp, System.currentTimeMillis())) }
+                SportPicker(bests, progress) { sp -> update(Logbook.Session(sp, System.currentTimeMillis())) }
             } else {
                 KeepScreenOn()
                 Chrono(s.startMs)
@@ -210,7 +213,7 @@ private fun vibrate(context: Context) {
 // ---------------------------------------------------------------- Choix du sport
 
 @Composable
-private fun SportPicker(bests: Logbook.Bests?, onPick: (Sport) -> Unit) {
+private fun SportPicker(bests: Logbook.Bests?, progress: List<Logbook.Series>, onPick: (Sport) -> Unit) {
     val c = Palette.colors
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Text("Pour les séances où le GPS ne dit rien : on note ce qui compte vraiment, au fil de la séance.",
@@ -232,8 +235,29 @@ private fun SportPicker(bests: Logbook.Bests?, onPick: (Sport) -> Unit) {
                 }
             }
         }
+        if (progress.isNotEmpty()) ProgressCard(progress)
         bests?.let { b -> BestsCard(b) }
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun ProgressCard(series: List<Logbook.Series>) {
+    val c = Palette.colors
+    MvCard(modifier = Modifier.padding(top = 6.dp)) {
+        Text("Vos progrès", style = MaterialTheme.typography.titleMedium, color = c.text)
+        Text("Séance après séance, de la première à la dernière.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        series.take(12).forEach { s ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(s.title, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (s.values.size >= 2) s.first + " → " + s.last else s.last, style = MaterialTheme.typography.bodySmall,
+                        color = if (s.improved) c.accent else c.textSecondary)
+                }
+                if (s.values.size >= 2) Sparkline(if (s.lowerIsBetter) s.values.map { -it } else s.values, if (s.improved) c.accent else c.textSecondary,
+                    Modifier.width(96.dp).height(32.dp))
+            }
+        }
     }
 }
 

@@ -522,3 +522,27 @@ class LogbookTest {
         assertEquals(L.Kind.SETS, L.kindOf(app.monivie.data.Sport.STREET_WORKOUT))
     }
 }
+
+class LogbookProgressTest {
+    @Test fun seriesPerExerciseGradeAndTricks() {
+        val sp = app.monivie.data.Sport.STREET_WORKOUT
+        val a = L.Session(sp, 1, sets = listOf(L.WorkSet("Tractions", 6), L.WorkSet("Tractions", 8)))
+        val b = L.Session(sp, 2, sets = listOf(L.WorkSet("Tractions", 11)))
+        val c1 = L.Session(app.monivie.data.Sport.CLIMBING, 3, ascents = listOf(L.Ascent("6a", L.Style.REDPOINT, false)))
+        val c2 = L.Session(app.monivie.data.Sport.CLIMBING, 4, ascents = listOf(L.Ascent("6b", L.Style.FLASH, false), L.Ascent("7a", L.Style.ATTEMPT, false)))
+        val t1 = L.Session(app.monivie.data.Sport.SKATEBOARD, 5, tricks = listOf(L.TrickTry("Ollie", 2, 3)))
+        val t2 = L.Session(app.monivie.data.Sport.SKATEBOARD, 6, tricks = listOf(L.TrickTry("Ollie", 1, 1), L.TrickTry("Kickflip", 1, 9)))
+        val p = L.progress(listOf(b, a, c2, c1, t2, t1)).associateBy { it.title }
+        assertEquals(listOf(8.0, 11.0), p["Tractions"]!!.values); assertEquals("8 → 11".split(" → ")[1], p["Tractions"]!!.last)
+        assertTrue(p["Tractions"]!!.improved)
+        assertEquals("6a", p["Voie · cotation max"]!!.first); assertEquals("6b", p["Voie · cotation max"]!!.last)
+        assertEquals(listOf(1.0, 2.0), p["Skate · figures"]!!.values)
+    }
+
+    @Test fun poolPaceLowerIsBetter() {
+        val s1 = L.Session(app.monivie.data.Sport.SWIMMING, 1, laps = (1..8).map { it * 30_000L })   // 200 m en 4 min
+        val s2 = L.Session(app.monivie.data.Sport.SWIMMING, 2, laps = (1..8).map { it * 25_000L })
+        val p = L.progress(listOf(s1, s2)).single()
+        assertTrue(p.lowerIsBetter && p.improved); assertEquals("2:00", p.first); assertEquals("1:40", p.last)
+    }
+}
