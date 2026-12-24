@@ -651,3 +651,39 @@ class OffRouteTest {
         assertEquals(5, b.size); assertEquals(route[4], b.first()); assertEquals(route[0], b.last())
     }
 }
+
+class LiveSegmentsTest {
+    private val seg = app.monivie.geo.Segment("segment:1", "Côte", app.monivie.data.Sport.RUNNING,
+        (0..10).map { GeoPoint(45.0 + it * 0.0009, 6.0) }, 0) // 1 km vers le nord
+    private fun run(lons: (Int) -> Double, n: Int, best: Double?): List<app.monivie.geo.LiveSegments.Event> {
+        val ls = app.monivie.geo.LiveSegments(listOf(seg to best))
+        val out = ArrayList<app.monivie.geo.LiveSegments.Event>()
+        var cum = 0.0; var prev: GeoPoint? = null
+        // On arrive par le sud, 10 m par seconde
+        for (i in -5..n) {
+            val p = GeoPoint(45.0 + i * 0.00009, lons(i), t = 1_000_000L + (i + 5) * 1000L)
+            prev?.let { cum += app.monivie.geo.Geo.distance(it, p) }; prev = p
+            ls.update(p, cum)?.let { out += it }
+        }
+        return out
+    }
+
+    @Test fun startThenRecord() {
+        val e = run({ 6.0 }, 110, best = 120.0)
+        assertTrue(e[0] is app.monivie.geo.LiveSegments.Event.Start)
+        val f = e[1] as app.monivie.geo.LiveSegments.Event.Finish
+        assertTrue(f.seconds in 99.0..101.0); assertTrue(f.record)
+        assertTrue("Nouveau record" in app.monivie.geo.LiveSegments.say(f)!!)
+    }
+
+    @Test fun slowerThanRecord() {
+        val f = run({ 6.0 }, 110, best = 90.0)[1] as app.monivie.geo.LiveSegments.Event.Finish
+        assertTrue(!f.record); assertTrue("de plus que le record" in app.monivie.geo.LiveSegments.say(f)!!)
+    }
+
+    @Test fun leavingTheCorridorAbandons() {
+        val e = run({ i -> if (i > 40) 6.002 else 6.0 }, 110, best = null) // 150 m à l'est à mi-chemin
+        assertTrue(e[1] is app.monivie.geo.LiveSegments.Event.Abandon)
+        assertTrue(e.none { it is app.monivie.geo.LiveSegments.Event.Finish })
+    }
+}

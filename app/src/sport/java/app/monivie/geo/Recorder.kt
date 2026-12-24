@@ -62,6 +62,10 @@ data class LiveRecording(
     /** Retour par le même chemin : nombre de points de la trace à refaire à l'envers (0 = non), et distance faite à ce moment. */
     val backtrack: Int = 0,
     val backFrom: Double = 0.0,
+    /** Segment en cours (en direct) : nom, départ (ms) et record (s). */
+    val segName: String? = null,
+    val segStart: Long = 0,
+    val segBest: Double? = null,
     val accuracy: Double? = null,
     val lat: Double? = null,
     val lon: Double? = null,
@@ -189,6 +193,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     /** Alerte « la nuit tombe » : dite une seule fois par sortie. */
     private var nightWarned = false
     private var guide: OffRoute? = null
+    private var liveSegs: LiveSegments? = null
     private var lastGuide = 0L
     private var lastDaylight = 0L
     private var hrAlert: ZoneAlert? = null
@@ -307,6 +312,8 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         // Les alertes d'allure et de pouls se taisent pendant un fractionné : ses récupérations sont lentes exprès.
         nightWarned = false; lastDaylight = 0L
         setupGuide()
+        liveSegs = runCatching { app.sportData.segments().filter { sport in it.sport.family() }.map { it to app.sportData.efforts(it.id).firstOrNull()?.seconds } }
+            .getOrNull()?.takeIf { it.isNotEmpty() }?.let { LiveSegments(it) }
         paceAlert = if (voice.paceAlert && sport.usesPace && intervals == null) ZoneAlert(1000.0 / voice.paceSlow, 1000.0 / voice.paceFast) else null
         hrAlert = if (voice.hrAlert && intervals == null) ZoneAlert(voice.hrLow.toDouble(), voice.hrHigh.toDouble()) else null
         if (speaker == null && (voice.enabled || intervals != null || paceAlert != null || hrAlert != null)) speaker = Speaker(this)
@@ -350,6 +357,11 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         }
         still?.position(fix.lat, fix.lon, System.currentTimeMillis())
         val kept = b.add(fix)
+        if (kept != null && status == LiveRecording.Status.RUNNING) liveSegs?.update(kept, b.distance)?.let { e ->
+            LiveSegments.say(e)?.let { say(it) }
+            if (e is LiveSegments.Event.Finish) speaker?.buzz()
+            publish()
+        }
         if (kept != null) track?.let { app.db.appendTrackPoint(it, index++, kept) }
         coach(b)
         if (status == LiveRecording.Status.RUNNING) guideCheck(fix.lat, fix.lon)
@@ -521,6 +533,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             plan = intervals?.plan,
             step = intervals?.at(b.movingMs / 1000.0, b.distance),
             alarm = still?.alarming == true,
+            segName = liveSegs?.active?.segment?.name, segStart = liveSegs?.active?.startT ?: 0, segBest = liveSegs?.active?.best,
             backtrack = p.getInt("retour", 0), backFrom = p.getFloat("retour-km", 0f).toDouble(),
         )
         if (System.currentTimeMillis() - lastNotif > 5000) {

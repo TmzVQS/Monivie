@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.6*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.7*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -60,6 +60,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Sécurité** | Strava Beacon, Garmin LiveTrack et détection d'incident, Komoot | Sans internet : si vous restez immobile (10 min par défaut) pendant une sortie, le téléphone sonne même en silencieux ; sans « Je vais bien » dans la minute, un SMS part vers votre contact avec la position (lien de carte) et la batterie. Un bouton « Ma position » pendant l'enregistrement prépare le SMS. La pause demandée ne déclenche rien. Réglage dans Coach et sécurité. |
 | **Avant la nuit** | Gaia GPS, Komoot (heure du coucher), Garmin (alerte coucher du soleil) | Calculé sur le téléphone, sans réseau : heure du coucher du soleil là où vous êtes, et temps pour revenir au départ d'après votre vitesse moyenne. Si le retour risque de finir de nuit, un bandeau « Nuit dans 35 min · retour ~50 min » s'affiche et le coach le dit une fois, même coupé. « Avant la nuit » et « Retour au départ » se choisissent aussi parmi les chiffres de l'écran d'enregistrement. |
 | **Retour par le même chemin, hors parcours à la voix** | Garmin TracBack, Komoot et Gaia (alerte sonore hors itinéraire) | Pendant une sortie, « Revenir par le même chemin » retourne la trace déjà faite : elle devient le parcours à suivre, avec la distance qui reste. Sur ce retour comme sur un parcours choisi au départ, la voix prévient « Vous avez quitté le parcours » (à plus de 60 m, trois fois d'affilée, pour ignorer un saut du GPS) puis « De retour sur le parcours », écran éteint et même coach coupé. |
+| **Segments en direct** | Strava Live Segments (abonnés, réseau, montre ou téléphone) | En passant au départ d'un de vos segments, la voix dit « Segment Côte, c'est parti. Record : 3 minutes 20 » et l'écran affiche le chrono du segment ; à l'arrivée, le temps et l'écart avec le record. Abandonné en silence si vous quittez le segment. Le passage officiel est toujours recalculé après la sortie. |
 | **Vitesse max** | Strava, Garmin | Sur chaque sortie GPS : la meilleure moyenne sur 5 s (un saut du GPS ne compte pas). C'est le chiffre du skate, du BMX, du roller et du VTT en descente. Masquée si la trace ne colle pas à la distance annoncée par la montre. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
@@ -85,7 +86,7 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 122 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 125 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;
