@@ -163,7 +163,7 @@ fun MetricTile(
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(2.dp))
-        Text(value, style = MaterialTheme.typography.titleLarge, color = c.text, maxLines = 1)
+        Text(value, style = MaterialTheme.typography.titleLarge, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = noteColor ?: c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -701,3 +701,37 @@ class AscentAheadTest {
         assertEquals(null, app.monivie.ui.ascentAhead(listOf(GeoPoint(45.0, 6.0), GeoPoint(45.1, 6.0)), 0))
     }
 }
+
+class JumpsTest {
+    /** Signal à 50 Hz : [g] au sol, 0,5 en l'air pendant [air] s, choc de [shock] à l'atterrissage. */
+    private fun feed(d: app.monivie.geo.Jumps.Detector, air: Double, shock: Double): List<app.monivie.geo.Jumps.Jump> {
+        val out = ArrayList<app.monivie.geo.Jumps.Jump>()
+        var t = 0L
+        fun s(m: Double) { d.sample(t, m)?.let { out += it }; t += 20 }
+        repeat(50) { s(9.8) }
+        repeat((air * 50).toInt()) { s(0.5) }
+        s(shock); repeat(50) { s(9.8) }
+        return out
+    }
+
+    @Test fun jumpWithLanding() {
+        val j = feed(app.monivie.geo.Jumps.Detector(), 0.5, 30.0)
+        assertEquals(1, j.size); assertEquals(0.5, j[0].air, 0.03)
+        assertEquals(0.31, j[0].height, 0.03) // ~31 cm
+    }
+
+    @Test fun noLandingShockMeansNoJump() = assertEquals(0, feed(app.monivie.geo.Jumps.Detector(), 0.5, 11.0).size)
+    @Test fun tooShortIsIgnored() = assertEquals(0, feed(app.monivie.geo.Jumps.Detector(), 0.08, 30.0).size)
+
+    @Test fun shockJustAfterCounts() {
+        val d = app.monivie.geo.Jumps.Detector(); var t = 0L; var n = 0
+        fun s(m: Double) { if (d.sample(t, m) != null) n++; t += 20 }
+        repeat(10) { s(9.8) }; repeat(15) { s(1.0) }; s(9.0); s(12.0); s(25.0); repeat(10) { s(9.8) }
+        assertEquals(1, n)
+    }
+
+    @Test fun jsonRoundTrip() {
+        val l = listOf(app.monivie.geo.Jumps.Jump(1000, 0.42), app.monivie.geo.Jumps.Jump(5000, 0.3))
+        assertEquals(l, app.monivie.geo.Jumps.fromJson(app.monivie.geo.Jumps.toJson(l))); assertEquals(2, app.monivie.geo.Jumps.summary(l).count); assertEquals(0.42, app.monivie.geo.Jumps.summary(l).longest!!.air, 1e-9)
+    }
+}

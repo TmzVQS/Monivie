@@ -195,7 +195,7 @@ fun RecordScreen(routeId: String?) {
                 route?.let { r ->
                     Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Pill(r.kind.label, r.kind.color())
-                        Text("  " + r.name, style = MaterialTheme.typography.bodyMedium, color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
+                        Text("  " + r.name, style = MaterialTheme.typography.bodyMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(kmText(r.distanceM) + " km", style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
                     }
                 }
@@ -323,6 +323,7 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
                 }
                 SmallFact("Tour ${live.laps.size + 1}", since?.let { durationText(it.seconds) } ?: "0:00")
             }
+            if (live.jumps > 0) SmallFact("Sauts", live.jumps.toString())
             live.kmTimes.lastOrNull()?.let { last ->
                 val prev = live.kmTimes.getOrNull(live.kmTimes.size - 2) ?: 0L
                 SmallFact("Dernier km", durationText((last - prev) / 1000.0))

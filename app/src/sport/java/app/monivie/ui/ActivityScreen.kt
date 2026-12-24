@@ -1,6 +1,7 @@
 package app.monivie.ui
 
 import app.monivie.geo.TopSpeed
+import app.monivie.geo.Jumps
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.style.TextOverflow
 import app.monivie.geo.geoStore
@@ -130,6 +131,7 @@ fun ActivityScreen(trackId: String) {
         val climbs = remember(pts) { Climbs.of(pts) }
         val moving = remember(pts) { Geo.movingSeconds(pts).takeIf { it > 0 } ?: (w.minutes * 60) }
         val top = remember(pts) { TopSpeed.of(pts, w.sport) }
+        val jumpList by load(trackId, "sauts") { sportData.jumps(trackId) }
         val bests by load(trackId, "records") { geoStore.bestEfforts(w, pts) }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
@@ -176,11 +178,17 @@ fun ActivityScreen(trackId: String) {
                     }
                     // Vitesse max (sur 5 s) : ce qui compte en skate, BMX, roller, VTT en descente
                     // Masquée si la trace ne colle pas à la distance annoncée (montre) : une « max » sous la moyenne n'a pas de sens
-                    top?.takeIf { it >= (w.distanceM ?: 0.0) / moving }?.let { v ->
+                    val vmax = top?.takeIf { it >= (w.distanceM ?: 0.0) / moving }
+                    val jumps = remember(jumpList) { jumpList?.let { Jumps.summary(it) }?.takeIf { it.count > 0 } }
+                    if (vmax != null || jumps != null) {
                         Spacer(Modifier.height(14.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            BigStat(Fmt.num(v * 3.6, 1), "km/h", "Vitesse max", Modifier.weight(1f), align = Alignment.Start)
-                            Spacer(Modifier.weight(1f))
+                            vmax?.let { v -> BigStat(Fmt.num(v * 3.6, 1), "km/h", "Vitesse max", Modifier.weight(1f), align = Alignment.Start) }
+                            jumps?.let { j ->
+                                BigStat(j.count.toString(), null, "Sauts" + (j.longest?.let { l -> " · max " + Fmt.num(l.air, 1) + " s ~" + Fmt.num(l.height * 100, 0) + " cm" } ?: ""),
+                                    Modifier.weight(1f), align = Alignment.Start)
+                            }
+                            if (vmax == null || jumps == null) Spacer(Modifier.weight(1f))
                         }
                     }
                     Spacer(Modifier.height(14.dp))
@@ -199,7 +207,7 @@ fun ActivityScreen(trackId: String) {
                     Text(effortWord(m.effort) + (if (w.avgHr != null) " (d'après le pouls)." else " (estimé d'après le sport et la vitesse)."),
                         style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
                     Text(m.row.energy.method.text, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp))
-                    if (m.gear.isNotEmpty()) GearPicker(m.gear, m.gearId) { id -> scope.launch(Dispatchers.IO) { app.sportData.setGear(w.id, id) } }
+                    if (m.gear.isNotEmpty()) GearPicker(m.gear, m.gearId, w.sport.icon()) { id -> scope.launch(Dispatchers.IO) { app.sportData.setGear(w.id, id) } }
                 }
             }
             if (pts.any { it.ele != null }) item {
@@ -413,13 +421,13 @@ private fun effortWord(e: Double) = when {
 
 /** Matériel de cette sortie (chaussures, vélo) : les km s'ajoutent à son compteur. */
 @Composable
-private fun GearPicker(list: List<Gear>, current: String?, onPick: (String?) -> Unit) {
+private fun GearPicker(list: List<Gear>, current: String?, icon: ImageVector, onPick: (String?) -> Unit) {
     val c = Palette.colors
     var open by remember { mutableStateOf(false) }
     Box(Modifier.padding(top = 10.dp)) {
         Row(Modifier.clip(RoundedCornerShape(12.dp)).background(c.field.copy(alpha = 0.6f)).clickable { open = true }
             .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Filled.DirectionsRun, null, tint = c.accent, modifier = Modifier.size(18.dp))
+            Icon(icon, null, tint = c.accent, modifier = Modifier.size(18.dp))
             Text("  " + (list.firstOrNull { it.id == current }?.name ?: "Choisir le matériel"), style = MaterialTheme.typography.labelLarge, color = c.text)
         }
         DropdownMenu(open, { open = false }) {
@@ -472,7 +480,7 @@ fun ActionButton(icon: ImageVector, text: String, modifier: Modifier = Modifier,
     OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
         Icon(icon, null, tint = tint ?: c.accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text(text, color = tint ?: c.text, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+        Text(text, color = tint ?: c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelLarge)
     }
 }
 

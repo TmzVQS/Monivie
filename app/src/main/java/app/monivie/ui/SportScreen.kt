@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import app.monivie.Edition
 import app.monivie.Flavor
 import androidx.compose.foundation.layout.Arrangement
@@ -285,7 +286,7 @@ private fun SportBreakdown(rows: List<WorkoutRow>) {
         by.forEach { (sport, min) ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Icon(sport.icon(), null, tint = c.category(Category.ACTIVITY), modifier = Modifier.size(20.dp))
-                Text(sport.label, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.width(130.dp).padding(start = 8.dp), maxLines = 1)
+                Text(sport.label, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.width(130.dp).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(c.field)) {
                     Box(Modifier.fillMaxWidth((min / max).toFloat()).height(8.dp).clip(CircleShape).background(c.category(Category.ACTIVITY)))
                 }
@@ -312,9 +313,9 @@ fun WorkoutLine(r: WorkoutRow, onClick: () -> Unit) {
             Icon(r.w.sport.icon(), null, tint = c.category(Category.ACTIVITY), modifier = Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(r.w.title ?: r.w.sport.label, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1)
+            Text(r.w.title ?: r.w.sport.label, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(r.w.subtitle() + (r.w.ascentM?.takeIf { it >= 10 }?.let { " · D+ " + Fmt.num(it, 0) + " m" } ?: ""),
-                style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1)
+                style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(Fmt.num(r.energy.activeKcal, 0) + " kcal", style = MaterialTheme.typography.titleSmall, color = c.text)

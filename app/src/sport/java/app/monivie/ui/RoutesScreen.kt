@@ -528,7 +528,7 @@ fun SuggestSheet(onDismiss: () -> Unit) {
                         }
                     }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Pill(t.kind.label, androidx.compose.ui.graphics.Color(t.kind.color))
-                        Text("  " + t.name, style = MaterialTheme.typography.bodyMedium, color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
+                        Text("  " + t.name, style = MaterialTheme.typography.bodyMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text(t.distanceKm?.let { Fmt.num(it, 1) + " km" } ?: "", style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
                     }
                 }

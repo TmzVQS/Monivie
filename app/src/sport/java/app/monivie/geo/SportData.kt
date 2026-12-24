@@ -79,6 +79,8 @@ class SportData(private val db: Db, private val repo: Repo) {
 
     fun laps(trackId: String): List<Long> = Laps.fromJson(db.kv("tours:$trackId"))
     fun setLaps(trackId: String, marks: List<Long>) = db.putKv("tours:$trackId", marks.takeIf { it.isNotEmpty() }?.let { Laps.toJson(it) })
+    fun jumps(trackId: String): List<Jumps.Jump> = Jumps.fromJson(db.kv("sauts:$trackId"))
+    fun setJumps(trackId: String, l: List<Jumps.Jump>) = db.putKv("sauts:$trackId", l.takeIf { it.isNotEmpty() }?.let { Jumps.toJson(it) })
 
     // ------------------------------------------------------------ Fractionné
 
@@ -159,7 +161,7 @@ class SportData(private val db: Db, private val repo: Repo) {
     fun forget(w: Workout) {
         db.putKv("materiel-de:${w.id}", null)
         w.trackId?.let { t ->
-            db.putKv("tours:$t", null); db.putKv("records:$t", null); db.putKv("chaleur:$t", null)
+            db.putKv("tours:$t", null); db.putKv("records:$t", null); db.putKv("chaleur:$t", null); db.putKv("sauts:$t", null)
             for (s in segments()) {
                 val all = efforts(s.id)
                 if (all.any { it.trackId == t }) db.putKv("passages:${s.id}", SegmentEffort.listToJson(all.filter { it.trackId != t }))

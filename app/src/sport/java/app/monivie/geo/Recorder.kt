@@ -66,6 +66,8 @@ data class LiveRecording(
     val segName: String? = null,
     val segStart: Long = 0,
     val segBest: Double? = null,
+    /** Sauts détectés (BMX, skate, roller, VTT). */
+    val jumps: Int = 0,
     val accuracy: Double? = null,
     val lat: Double? = null,
     val lon: Double? = null,
@@ -126,6 +128,7 @@ object Recorder {
         val sport = Sport.of(p.getString("sport", null) ?: _state.value.sport.key)
         val routeId = p.getString("route", null)
         val laps = Laps.fromJson(p.getString("laps", null))
+        val jumps = Jumps.fromJson(p.getString("sauts", null))
         val planName = p.getString("plan", null)?.let { runCatching { IntervalPlan.fromJson(org.json.JSONObject(it)).name }.getOrNull() }
         c.stopService(Intent(c, RecordService::class.java))
         _state.value = LiveRecording()
@@ -136,6 +139,7 @@ object Recorder {
         val w = workoutOf(track, sport, points, title, routeId?.let { app.db.route(it)?.name })
         val toHc = runCatching { (app.hc.workoutWritePermissions - app.hc.grantedPermissions()).isEmpty() }.getOrDefault(false)
         app.sportData.setLaps(track, laps)
+        app.sportData.setJumps(track, jumps)
         app.repo.addWorkout(w, toHc)
         runCatching { app.sportData.afterNewWorkout(w, points) }
         runCatching { app.sportData.sessionDone(planName) }
@@ -194,6 +198,8 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private var nightWarned = false
     private var guide: OffRoute? = null
     private var liveSegs: LiveSegments? = null
+    private var jumpDet: Jumps.Detector? = null
+    private val jumps = ArrayList<Jumps.Jump>()
     private var lastGuide = 0L
     private var lastDaylight = 0L
     private var hrAlert: ZoneAlert? = null
@@ -225,7 +231,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 p.edit(commit = true) {
                     putString("track", id); putString("sport", sport.key); putString("route", intent.getStringExtra("route"))
                     putLong("start", System.currentTimeMillis()); putLong("elapsed", 0)
-                    putString("plan", intent.getStringExtra("plan")); remove("laps"); remove("etape"); remove("tours-auto"); remove("retour"); remove("retour-km")
+                    putString("plan", intent.getStringExtra("plan")); remove("laps"); remove("etape"); remove("tours-auto"); remove("retour"); remove("retour-km"); remove("sauts")
                 }
                 begin(id, sport, 0L, emptyList())
             }
@@ -275,6 +281,9 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                     // Le sport change les seuils (vitesse plausible, arrêt) : on reconstruit avec les mêmes points
                     val nb = TrackBuilder(s); nb.restore(old.points); builder = nb
                 }
+                val wasJump = jumpDet != null
+                jumpDet = if (s in Jumps.SPORTS) Jumps.Detector() else null
+                if (!wasJump && jumpDet != null) listen()
                 publish()
             }
             // Reprise après un arrêt de l'appli (ou relance par le système : intent nul)
@@ -311,6 +320,8 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         announcer = Announcer(voice).also { it.resumeAt(b.distance, b.movingMs / 1000.0) }
         // Les alertes d'allure et de pouls se taisent pendant un fractionné : ses récupérations sont lentes exprès.
         nightWarned = false; lastDaylight = 0L
+        jumps.clear(); jumps += Jumps.fromJson(p.getString("sauts", null))
+        jumpDet = if (sport in Jumps.SPORTS) Jumps.Detector() else null
         setupGuide()
         liveSegs = runCatching { app.sportData.segments().filter { sport in it.sport.family() }.map { it to app.sportData.efforts(it.id).firstOrNull()?.seconds } }
             .getOrNull()?.takeIf { it.isNotEmpty() }?.let { LiveSegments(it) }
@@ -337,6 +348,8 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         gps()
         val sm = getSystemService(SENSOR_SERVICE) as SensorManager
         sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        // Sauts : l'accéléromètre seulement pour les sports où l'on saute (~50 mesures/s)
+        if (jumpDet != null) sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         if (wake == null) wake = (getSystemService(POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "monivie:enregistrement").apply { acquire() }
     }
@@ -370,6 +383,17 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     }
 
     override fun onSensorChanged(e: SensorEvent) {
+        if (e.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+            val d = jumpDet ?: return
+            if (status != LiveRecording.Status.RUNNING) return
+            val v = e.values
+            d.sample(e.timestamp / 1_000_000, kotlin.math.sqrt((v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).toDouble()))?.let { j ->
+                jumps += Jumps.Jump(System.currentTimeMillis(), j.air)
+                Recorder.prefs(this).edit { putString("sauts", Jumps.toJson(jumps)) }
+                publish()
+            }
+            return
+        }
         if (e.sensor.type == Sensor.TYPE_PRESSURE) baro = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, e.values[0]).toDouble()
     }
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -534,6 +558,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             step = intervals?.at(b.movingMs / 1000.0, b.distance),
             alarm = still?.alarming == true,
             segName = liveSegs?.active?.segment?.name, segStart = liveSegs?.active?.startT ?: 0, segBest = liveSegs?.active?.best,
+            jumps = jumps.size,
             backtrack = p.getInt("retour", 0), backFrom = p.getFloat("retour-km", 0f).toDouble(),
         )
         if (System.currentTimeMillis() - lastNotif > 5000) {

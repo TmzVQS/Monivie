@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import app.monivie.Edition
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -382,9 +383,9 @@ private fun EnergyCard(e: app.monivie.data.Energy.Day, today: Boolean, onInfo: (
         CardHeader(Category.NUTRITION, "Énergie", trailing = "kcal")
         Row(Modifier.fillMaxWidth()) {
             @Composable fun Col(label: String, v: Double?, note: String?, mod: Modifier) = Column(mod) {
-                Text(label, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(v?.let { Fmt.num(app.monivie.data.Energy.round(it), 0) } ?: "—", style = MaterialTheme.typography.headlineSmall, color = c.text)
-                if (note != null) Text(note, style = MaterialTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1)
+                if (note != null) Text(note, style = MaterialTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val now = if (today) "à " + java.time.LocalTime.now().let { "%d h %02d".format(it.hour, it.minute) } else null
             Col("Consommées", e.eaten, null, Modifier.weight(1f))
@@ -433,7 +434,7 @@ private fun EssentialsCard(items: List<Essential>, day: LocalDate) {
                 .clickable { nav.openMetric(e.metric, Period.MONTH, day) }
                 .padding(vertical = 8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (e.metric == Metric.SYSTOLIC) "Tension" else e.metric.label, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, maxLines = 1)
+                    Text(if (e.metric == Metric.SYSTOLIC) "Tension" else e.metric.label, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(e.value, style = MaterialTheme.typography.titleLarge, color = c.text)
                         val unit = if (e.metric == Metric.SYSTOLIC) "mmHg" else e.metric.unit

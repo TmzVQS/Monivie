@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -149,7 +150,7 @@ fun BigStat(value: String, unit: String?, label: String, modifier: Modifier = Mo
     val c = Palette.colors
     Column(modifier, horizontalAlignment = align) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = c.text, maxLines = 1, style = TabularNums.copy(
+            Text(value, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TabularNums.copy(
                 fontSize = if (big) 64.sp else 30.sp, fontWeight = FontWeight.Bold, letterSpacing = if (big) (-2).sp else (-0.5).sp))
             if (unit != null) Text(unit, color = c.textSecondary, style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(start = 3.dp, bottom = if (big) 12.dp else 5.dp))
