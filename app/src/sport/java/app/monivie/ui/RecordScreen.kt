@@ -88,6 +88,9 @@ import androidx.compose.ui.unit.dp
 import app.monivie.data.Fmt
 import app.monivie.data.Sport
 import app.monivie.geo.LiveField
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Undo
+import app.monivie.geo.OffRoute
 import app.monivie.geo.Daylight
 import app.monivie.geo.Geo
 import app.monivie.geo.GeoPoint
@@ -118,7 +121,9 @@ fun RecordScreen(routeId: String?) {
     val effectiveRoute = if (live.active) live.routeId else routeId
     val route by load(effectiveRoute) { effectiveRoute?.let { db.route(it) } }
     val routeLoaded by load(effectiveRoute) { effectiveRoute?.let { densify(db.routePoints(it)) } ?: emptyList() }
-    val routePts = routeLoaded ?: emptyList()
+    val back = live.backtrack
+    val backPts = remember(back) { if (back >= 2) densify(OffRoute.backtrack(Recorder.state.value.points, back)) else emptyList() }
+    val routePts = if (back >= 2) backPts else routeLoaded ?: emptyList()
     // Meilleure fois sur ce parcours : on court contre elle
     val ghost by load(routeLoaded, live.sport) { routeLoaded?.takeIf { it.size >= 10 }?.let { sportData.bestOnRoute(it, live.sport) } }
     var sport by remember { mutableStateOf(Sport.RUNNING) }
@@ -224,7 +229,11 @@ fun RecordScreen(routeId: String?) {
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             } else {
-                LivePanel(live, route?.name, routePts, fields ?: LiveField.DEFAULT, ghost?.second)
+                LivePanel(live, if (back >= 2) "Retour au départ" else route?.name, routePts, fields ?: LiveField.DEFAULT, ghost?.second.takeIf { back < 2 })
+                if (live.active && live.distance > 300) TextButton(onClick = { Recorder.backtrack(context, back < 2) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Icon(if (back < 2) Icons.Default.Undo else Icons.Default.Close, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                    Text(if (back < 2) "Revenir par le même chemin" else "Arrêter le retour")
+                }
                 if (live.alarm) Button(onClick = { Recorder.safeOk(context) }, colors = ButtonDefaults.buttonColors(containerColor = c.bad, contentColor = Color.White),
                     modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp).fillMaxWidth().heightIn(min = 64.dp), shape = RoundedCornerShape(18.dp)) {
                     Text("Je vais bien", style = MaterialTheme.typography.titleLarge)
@@ -318,7 +327,7 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
             }
             // Parcours suivi : ce qu'il reste, et l'écart s'il y en a un
             if (routePts.size >= 2 && live.lat != null && live.lon != null) {
-                val progress = remember(routePts, live.lat, live.lon) { routeProgress(routePts, live.lat, live.lon, live.distance) }
+                val progress = remember(routePts, live.lat, live.lon) { routeProgress(routePts, live.lat, live.lon, live.distance - live.backFrom) }
                 SmallFact("Reste", kmText(progress.second) + " km")
                 if (progress.first > 60) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Warning, null, tint = Color(0xFFF5A524), modifier = Modifier.size(14.dp))

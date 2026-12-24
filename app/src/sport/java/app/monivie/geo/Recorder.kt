@@ -59,6 +59,9 @@ data class LiveRecording(
     val autoPaused: Boolean = false,
     /** Alerte d'immobilité en cours : « Je vais bien » attendu. */
     val alarm: Boolean = false,
+    /** Retour par le même chemin : nombre de points de la trace à refaire à l'envers (0 = non), et distance faite à ce moment. */
+    val backtrack: Int = 0,
+    val backFrom: Double = 0.0,
     val accuracy: Double? = null,
     val lat: Double? = null,
     val lon: Double? = null,
@@ -94,6 +97,8 @@ object Recorder {
     fun pause(c: Context) = send(c, RecordService.PAUSE)
     fun resume(c: Context) = send(c, RecordService.RESUME)
     fun safeOk(c: Context) = send(c, RecordService.SAFE_OK)
+    /** Revenir au départ par le même chemin (ou arrêter de le faire). */
+    fun backtrack(c: Context, on: Boolean) = send(c, if (on) RecordService.BACK else RecordService.BACK_OFF)
     fun setSport(c: Context, sport: Sport) = send(c, RecordService.SPORT) { putExtra("sport", sport.key) }
 
     /** Enregistrement interrompu (appli arrêtée par le système) à reprendre ou à enregistrer. */
@@ -183,6 +188,8 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private var paceAlert: ZoneAlert? = null
     /** Alerte « la nuit tombe » : dite une seule fois par sortie. */
     private var nightWarned = false
+    private var guide: OffRoute? = null
+    private var lastGuide = 0L
     private var lastDaylight = 0L
     private var hrAlert: ZoneAlert? = null
     private var laps = ArrayList<Long>()
@@ -213,7 +220,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 p.edit(commit = true) {
                     putString("track", id); putString("sport", sport.key); putString("route", intent.getStringExtra("route"))
                     putLong("start", System.currentTimeMillis()); putLong("elapsed", 0)
-                    putString("plan", intent.getStringExtra("plan")); remove("laps"); remove("etape"); remove("tours-auto")
+                    putString("plan", intent.getStringExtra("plan")); remove("laps"); remove("etape"); remove("tours-auto"); remove("retour"); remove("retour-km")
                 }
                 begin(id, sport, 0L, emptyList())
             }
@@ -245,6 +252,13 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 }
                 publish()
             }
+            BACK -> builder?.takeIf { it.points.size >= 2 }?.let { b ->
+                p.edit { putInt("retour", b.points.size); putFloat("retour-km", b.distance.toFloat()) }
+                setupGuide()
+                say("Retour au départ par le même chemin : " + Voice.distance(b.distance) + ".")
+                publish()
+            }
+            BACK_OFF -> { p.edit { remove("retour"); remove("retour-km") }; setupGuide(); publish() }
             SAFE_OK -> {
                 still?.reset(System.currentTimeMillis()); stopAlarm(); publish()
                 (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(ALERT_ID)
@@ -292,6 +306,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         announcer = Announcer(voice).also { it.resumeAt(b.distance, b.movingMs / 1000.0) }
         // Les alertes d'allure et de pouls se taisent pendant un fractionné : ses récupérations sont lentes exprès.
         nightWarned = false; lastDaylight = 0L
+        setupGuide()
         paceAlert = if (voice.paceAlert && sport.usesPace && intervals == null) ZoneAlert(1000.0 / voice.paceSlow, 1000.0 / voice.paceFast) else null
         hrAlert = if (voice.hrAlert && intervals == null) ZoneAlert(voice.hrLow.toDouble(), voice.hrHigh.toDouble()) else null
         if (speaker == null && (voice.enabled || intervals != null || paceAlert != null || hrAlert != null)) speaker = Speaker(this)
@@ -337,6 +352,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         val kept = b.add(fix)
         if (kept != null) track?.let { app.db.appendTrackPoint(it, index++, kept) }
         coach(b)
+        if (status == LiveRecording.Status.RUNNING) guideCheck(fix.lat, fix.lon)
         // Écran éteint : personne ne regarde les chiffres, la notification est mise à jour toutes les 5 s
         if (screenOn() || System.currentTimeMillis() - lastNotif > 5000) publish()
     }
@@ -383,8 +399,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 lastDaylight = now
                 Daylight.status(b.points, b.movingMs.takeIf { it > 0 }?.let { b.distance / (it / 1000.0) } ?: 0.0, now)?.takeIf { it.late }?.let { s ->
                     nightWarned = true
-                    if (speaker == null) speaker = Speaker(this)
-                    speaker?.say(Daylight.warning(s)); speaker?.buzz()
+                    say(Daylight.warning(s)); speaker?.buzz()
                 }
             }
         }
@@ -392,6 +407,36 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             val split = b.kmTimes.takeIf { it.isNotEmpty() }?.let { k -> (k.last() - (k.getOrNull(k.size - 2) ?: 0L)) / 1000.0 }
             speaker?.say(Voice.update(voice, b.sport, b.sport.usesPace, b.distance, moving, split, hub?.now()?.hr))
         }
+    }
+
+    // ------------------------------------------------------------ Parcours suivi, à la voix
+
+    /** Le parcours suivi : celui choisi au départ, ou la trace à l'envers pour rentrer. */
+    private fun setupGuide() {
+        val b = builder ?: return
+        val p = Recorder.prefs(this)
+        val back = p.getInt("retour", 0)
+        val pts = if (back >= 2) OffRoute.backtrack(b.points, back) else p.getString("route", null)?.let { app.db.routePoints(it) }
+        guide = pts?.takeIf { it.size >= 2 }?.let { OffRoute(it) }
+        lastGuide = 0L
+    }
+
+    private fun guideCheck(lat: Double, lon: Double) {
+        val g = guide ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastGuide < 4000) return
+        lastGuide = now
+        when (g.check(lat, lon)) {
+            true -> { say("Vous avez quitté le parcours."); speaker?.buzz() }
+            false -> say("De retour sur le parcours.")
+            null -> {}
+        }
+    }
+
+    /** Une phrase importante : dite même si le coach vocal est coupé. */
+    private fun say(text: String) {
+        if (speaker == null) speaker = Speaker(this)
+        speaker?.say(text)
     }
 
     // ------------------------------------------------------------ Sécurité
@@ -476,6 +521,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             plan = intervals?.plan,
             step = intervals?.at(b.movingMs / 1000.0, b.distance),
             alarm = still?.alarming == true,
+            backtrack = p.getInt("retour", 0), backFrom = p.getFloat("retour-km", 0f).toDouble(),
         )
         if (System.currentTimeMillis() - lastNotif > 5000) {
             lastNotif = System.currentTimeMillis()
@@ -534,6 +580,8 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         const val LAP = "app.monivie.enregistrement.TOUR"
         const val OPEN = "app.monivie.enregistrement.OUVRIR"
         const val SAFE_OK = "app.monivie.enregistrement.TOUT_VA_BIEN"
+        const val BACK = "app.monivie.enregistrement.RETOUR"
+        const val BACK_OFF = "app.monivie.enregistrement.RETOUR_FIN"
         private const val ALERT_CHANNEL = "securite"
         private const val ALERT_ID = 43
         private const val CHANNEL = "enregistrement"

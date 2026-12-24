@@ -624,3 +624,30 @@ class DaylightTest {
         assertTrue(!D.status(pts, 8.0, now)!!.late) // à vélo, 13 min : ça passe
     }
 }
+
+class OffRouteTest {
+    // Parcours droit vers le nord, 2 km
+    private val route = (0..20).map { GeoPoint(45.0 + it * 0.0009, 6.0) }
+
+    @Test fun warnsAfterThreeFixesAndOnReturn() {
+        val g = app.monivie.geo.OffRoute(route)
+        assertEquals(null, g.check(45.005, 6.0003))          // 24 m : sur le parcours
+        assertEquals(null, g.check(45.005, 6.0013))          // 102 m : 1
+        assertEquals(null, g.check(45.005, 6.0013))          // 2
+        assertEquals(true, g.check(45.005, 6.0013))          // 3 : on le dit
+        assertEquals(null, g.check(45.005, 6.0013))          // une seule fois
+        assertEquals(null, g.check(45.005, 6.0007))          // 55 m : encore dans la marge
+        assertEquals(false, g.check(45.005, 6.0002))         // 16 m : de retour
+    }
+
+    @Test fun oneBadFixIsIgnored() {
+        val g = app.monivie.geo.OffRoute(route)
+        assertEquals(null, g.check(45.005, 6.002)); assertEquals(null, g.check(45.005, 6.0)); assertEquals(null, g.check(45.005, 6.002))
+        assertTrue(!g.off)
+    }
+
+    @Test fun backtrackIsReversedPrefix() {
+        val b = app.monivie.geo.OffRoute.backtrack(route, 5)
+        assertEquals(5, b.size); assertEquals(route[4], b.first()); assertEquals(route[0], b.last())
+    }
+}
