@@ -95,6 +95,14 @@ object Training {
         }
     }
 
+    /**
+     * Temps de repos conseillé (heures) après une sortie d'effort [effort], comme le « temps de
+     * récupération » des montres : plus la sortie est dure par rapport à votre forme habituelle
+     * ([fitness]), plus il est long. Entre 6 et 72 h ; 0 pour une sortie très légère.
+     */
+    fun recoveryHours(effort: Double, fitness: Double): Double =
+        if (effort < 10) 0.0 else (effort * 24 / fitness.coerceAtLeast(30.0)).coerceIn(6.0, 72.0)
+
     /** Temps prédit (s) sur [toMeters] d'après un temps [seconds] sur [meters] (formule de Riegel). */
     fun riegel(seconds: Double, meters: Double, toMeters: Double): Double = seconds * (toMeters / meters).pow(1.06)
 

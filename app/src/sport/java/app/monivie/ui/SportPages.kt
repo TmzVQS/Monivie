@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
@@ -117,6 +118,8 @@ private class ProgressModel(
     val predictions: Map<Double, Double>,
     val vo2max: Double?,
     val streak: Int,
+    /** Heures de repos restantes après la dernière sortie, et le total conseillé. */
+    val recovery: Pair<Double, Double>?,
 )
 
 /** Objectifs, forme et fatigue, calendrier, records, prédictions. */
@@ -132,8 +135,14 @@ fun ProgressPage() {
         val efforts = sd.dailyEfforts(ws, prefs.birthDate)
         val run = sd.records(Sport.RUNNING, ws)
         val best = run.associate { it.meters to it.seconds }
-        ProgressModel(ws, sd.goals, Training.load(efforts, today.minusDays(89), today), efforts, run, sd.records(Sport.CYCLING, ws),
-            Training.predictions(best), Training.bestVo2max(best), Training.weekStreak(ws.map { it.start.atZone(ZoneId.systemDefault()).toLocalDate() }, today))
+        val load = Training.load(efforts, today.minusDays(89), today)
+        val recovery = ws.maxByOrNull { it.end }?.let { last ->
+            val total = Training.recoveryHours(sd.effortOf(last, prefs.birthDate), load.last().fitness)
+            val left = total - java.time.Duration.between(last.end, Instant.now()).toMinutes() / 60.0
+            (left to total).takeIf { total > 0 && left > 0 }
+        }
+        ProgressModel(ws, sd.goals, load, efforts, run, sd.records(Sport.CYCLING, ws),
+            Training.predictions(best), Training.bestVo2max(best), Training.weekStreak(ws.map { it.start.atZone(ZoneId.systemDefault()).toLocalDate() }, today), recovery)
     }
     var addGoal by remember { mutableStateOf(false) }
     val m = model ?: return
@@ -165,6 +174,10 @@ fun ProgressPage() {
                 BigStat((if (now.form > 0) "+" else "") + Fmt.num(now.form, 0), null, "Fraîcheur", Modifier.weight(1f), align = Alignment.Start)
             }
             Text(Training.formText(now), style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.padding(top = 8.dp))
+            m.recovery?.let { (left, total) ->
+                Text("Récupération : encore ${left.toInt().coerceAtLeast(1)} h sur ${total.toInt()} h conseillées après votre dernière sortie. Une sortie facile reste possible.",
+                    style = MaterialTheme.typography.bodyMedium, color = Gold, modifier = Modifier.padding(top = 6.dp))
+            }
             LoadChart(m.load, Modifier.fillMaxWidth().height(120.dp).padding(top = 12.dp))
             Row(Modifier.padding(top = 6.dp)) {
                 Legend(Blue, "Forme (6 semaines)"); Spacer(Modifier.width(14.dp)); Legend(Gold, "Fatigue (7 jours)")
@@ -628,6 +641,26 @@ fun CoachPage() {
         }
 
         MvCard {
+            Text("Alertes d'allure et de pouls", style = MaterialTheme.typography.titleMedium, color = c.text)
+            Text("La voix prévient et le téléphone vibre quand vous sortez de votre zone plus de 15 secondes, même sans coach vocal. Muettes pendant un fractionné.",
+                style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+            ToggleRow("Allure (course, marche)", v.paceAlert) { on -> set(if (on) v.copy(paceFast = 300, paceSlow = 360) else v.copy(paceFast = 0, paceSlow = 0)) }
+            if (v.paceAlert) {
+                Stepper("Pas plus vite que", paceText(v.paceFast), { set(v.copy(paceFast = (v.paceFast - 5).coerceAtLeast(120))) },
+                    { if (v.paceFast + 5 < v.paceSlow) set(v.copy(paceFast = v.paceFast + 5)) })
+                Stepper("Pas plus lent que", paceText(v.paceSlow), { if (v.paceSlow - 5 > v.paceFast) set(v.copy(paceSlow = v.paceSlow - 5)) },
+                    { set(v.copy(paceSlow = (v.paceSlow + 5).coerceAtMost(1200))) })
+            }
+            ToggleRow("Pouls (capteur Bluetooth)", v.hrAlert) { on -> set(if (on) v.copy(hrLow = 120, hrHigh = 155) else v.copy(hrLow = 0, hrHigh = 0)) }
+            if (v.hrAlert) {
+                Stepper("Pas en dessous de", "${v.hrLow} bpm", { set(v.copy(hrLow = (v.hrLow - 5).coerceAtLeast(60))) },
+                    { if (v.hrLow + 5 < v.hrHigh) set(v.copy(hrLow = v.hrLow + 5)) })
+                Stepper("Pas au-dessus de", "${v.hrHigh} bpm", { if (v.hrHigh - 5 > v.hrLow) set(v.copy(hrHigh = v.hrHigh - 5)) },
+                    { set(v.copy(hrHigh = (v.hrHigh + 5).coerceAtMost(220))) })
+            }
+        }
+
+        MvCard {
             Text("Fractionné guidé", style = MaterialTheme.typography.titleMedium, color = c.text)
             Text("Choisissez une séance avant de partir (bouton « Fractionné » sur l'écran d'enregistrement) : la voix annonce chaque étape et le téléphone vibre, même sans coach vocal.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
@@ -684,6 +717,19 @@ fun CoachPage() {
         }
     }
     if (creating) PlanEditor(onDismiss = { creating = false }) { p -> scope.launch(Dispatchers.IO) { app.sportData.intervalPlans = plans + p }; creating = false }
+}
+
+private fun paceText(secondsPerKm: Int) = "${secondsPerKm / 60}'" + (secondsPerKm % 60).toString().padStart(2, '0') + "\"/km"
+
+@Composable
+private fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    val c = Palette.colors
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.weight(1f))
+        IconButton(onClick = onMinus) { Icon(Icons.Default.Remove, "Moins", tint = c.accent) }
+        Text(value, style = MaterialTheme.typography.titleMedium.merge(TabularNums), color = c.text, textAlign = TextAlign.Center, modifier = Modifier.width(96.dp))
+        IconButton(onClick = onPlus) { Icon(Icons.Default.Add, "Plus", tint = c.accent) }
+    }
 }
 
 @Composable

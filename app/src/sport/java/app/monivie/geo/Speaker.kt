@@ -10,6 +10,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import app.monivie.BuildConfig
 import java.util.Locale
 
 /**
@@ -47,6 +48,7 @@ class Speaker(context: Context) {
     /** Dit [text] après ce qui est en cours (la musique baisse le temps de la phrase). */
     fun say(text: String) {
         val t = tts ?: return
+        if (BuildConfig.DEBUG) android.util.Log.d("MoniCoach", text)
         if (!ready) { if (!failed) synchronized(pending) { pending += text }; return }
         grab()
         t.speak(text, TextToSpeech.QUEUE_ADD, null, "coach-" + System.nanoTime())

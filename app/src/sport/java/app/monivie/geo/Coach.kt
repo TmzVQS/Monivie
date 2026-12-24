@@ -108,7 +108,16 @@ object Voice {
         val sayLastSplit: Boolean = true,
         val sayHr: Boolean = true,
         val sayPause: Boolean = true,
-    )
+        /** Alerte d'allure (course, marche) : pas plus vite que [paceFast], pas plus lent que [paceSlow], en s/km (0 : sans). */
+        val paceFast: Int = 0,
+        val paceSlow: Int = 0,
+        /** Alerte de pouls : entre [hrLow] et [hrHigh] battements par minute (0 : sans). */
+        val hrLow: Int = 0,
+        val hrHigh: Int = 0,
+    ) {
+        val paceAlert get() = paceFast > 0 && paceSlow > paceFast
+        val hrAlert get() = hrLow > 0 && hrHigh > hrLow
+    }
 
     fun duration(seconds: Double): String {
         val s = seconds.roundToInt()
@@ -162,13 +171,54 @@ object Voice {
         }
     }
 
+    /** Alerte d'allure : [side] 1 trop vite, -1 trop lent, 0 de retour dans la zone. */
+    fun paceAlert(side: Int, metersPerSecond: Double): String = when (side) {
+        1 -> "Trop vite" + (pace(metersPerSecond)?.let { ", $it" } ?: "") + ". Ralentissez."
+        -1 -> "Trop lent" + (pace(metersPerSecond)?.let { ", $it" } ?: "") + ". Accélérez."
+        else -> "Bonne allure."
+    }
+
+    /** Alerte de pouls : [side] 1 au-dessus de la zone, -1 en dessous, 0 de retour dedans. */
+    fun hrAlert(side: Int, hr: Double): String = when (side) {
+        1 -> "Pouls ${hr.roundToInt()}, au-dessus de votre zone. Ralentissez."
+        -1 -> "Pouls ${hr.roundToInt()}, sous votre zone. Vous pouvez accélérer."
+        else -> "Pouls dans la zone."
+    }
+
     fun toJson(s: Settings): String = JSONObject().put("actif", s.enabled).put("km", s.everyKm).put("min", s.everyMin).put("allure", s.sayPace)
-        .put("dernier", s.sayLastSplit).put("fc", s.sayHr).put("pause", s.sayPause).toString()
+        .put("dernier", s.sayLastSplit).put("fc", s.sayHr).put("pause", s.sayPause)
+        .put("allureVite", s.paceFast).put("allureLent", s.paceSlow).put("fcBas", s.hrLow).put("fcHaut", s.hrHigh).toString()
 
     fun fromJson(j: String?): Settings = j?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { o ->
         Settings(o.optBoolean("actif"), o.optDouble("km", 1.0), o.optInt("min"), o.optBoolean("allure", true), o.optBoolean("dernier", true),
-            o.optBoolean("fc", true), o.optBoolean("pause", true))
+            o.optBoolean("fc", true), o.optBoolean("pause", true), o.optInt("allureVite"), o.optInt("allureLent"), o.optInt("fcBas"), o.optInt("fcHaut"))
     } ?: Settings()
+}
+
+/**
+ * Alerte quand une valeur (vitesse, pouls) sort de [low]..[high] : il faut qu'elle en soit sortie
+ * depuis [hold] secondes (un faux pas, un feu rouge ne comptent pas), puis on le redit au plus toutes
+ * les [repeat] secondes tant que ça dure ; on dit une fois quand elle est revenue dans la zone.
+ * Le temps [t] est le temps en mouvement : une pause l'arrête.
+ */
+class ZoneAlert(private val low: Double, private val high: Double, private val hold: Double = 15.0, private val repeat: Double = 60.0) {
+    private var side = 0
+    private var since = 0.0
+    private var said = 0
+    private var saidAt = 0.0
+
+    /** Renvoie 1 (au-dessus), -1 (en dessous), 0 (revenu dans la zone) quand il faut le dire, sinon null. */
+    fun check(value: Double?, t: Double): Int? {
+        if (value == null) { side = 0; since = t; return null }
+        val now = when { value > high -> 1; value < low -> -1; else -> 0 }
+        if (now != side) { side = now; since = t }
+        if (t - since < hold) return null
+        return when {
+            now != 0 && (said != now || t - saidAt >= repeat) -> { said = now; saidAt = t; now }
+            now == 0 && said != 0 -> { said = 0; 0 }
+            else -> null
+        }
+    }
 }
 
 /** Quand annoncer : à chaque palier de distance ou de temps franchi (une seule fois par palier). */

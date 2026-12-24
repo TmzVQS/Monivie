@@ -324,3 +324,42 @@ class YearReviewTest {
         assertEquals(0, r.count); assertEquals(null, r.longest); assertEquals(null, r.bestMonth); assertEquals(0, r.longestStreakDays)
     }
 }
+
+class ZoneAlertTest {
+    @Test fun holdRepeatAndBack() {
+        val a = app.monivie.geo.ZoneAlert(120.0, 150.0, hold = 15.0, repeat = 60.0)
+        assertEquals(null, a.check(140.0, 0.0))
+        assertEquals(null, a.check(160.0, 10.0))   // vient de sortir
+        assertEquals(null, a.check(140.0, 20.0))   // un pic de 10 s ne compte pas
+        assertEquals(null, a.check(160.0, 30.0))
+        assertEquals(1, a.check(161.0, 45.0))      // 15 s au-dessus
+        assertEquals(null, a.check(162.0, 80.0))   // déjà dit
+        assertEquals(1, a.check(162.0, 105.0))     // redit au bout de 60 s
+        assertEquals(null, a.check(140.0, 110.0))
+        assertEquals(0, a.check(140.0, 125.0))     // revenu
+        assertEquals(null, a.check(140.0, 200.0))
+        assertEquals(null, a.check(100.0, 210.0))
+        assertEquals(-1, a.check(100.0, 225.0))
+        assertEquals(null, a.check(null, 230.0))   // pause, plus de mesure
+        assertEquals(null, a.check(100.0, 240.0))  // le délai repart
+    }
+
+    @Test fun settingsRoundTrip() {
+        val s = Voice.Settings(paceFast = 300, paceSlow = 345, hrLow = 125, hrHigh = 160)
+        assertEquals(s, Voice.fromJson(Voice.toJson(s)))
+        assertTrue(s.paceAlert && s.hrAlert)
+        assertFalse(Voice.Settings().paceAlert)
+        assertEquals("Trop vite, 4 minutes 30 au kilomètre. Ralentissez.", Voice.paceAlert(1, 1000.0 / 270))
+        assertEquals("Pouls 162, au-dessus de votre zone. Ralentissez.", Voice.hrAlert(1, 162.4))
+    }
+}
+
+class RecoveryTest {
+    @Test fun hours() {
+        assertEquals(0.0, Training.recoveryHours(5.0, 40.0), 0.01)
+        assertEquals(6.0, Training.recoveryHours(10.0, 40.0), 0.01)
+        assertEquals(48.0, Training.recoveryHours(80.0, 40.0), 0.01)
+        assertEquals(72.0, Training.recoveryHours(300.0, 40.0), 0.01)
+        assertEquals(24.0, Training.recoveryHours(30.0, 5.0), 0.01) // forme faible : base de 30
+    }
+}

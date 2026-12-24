@@ -177,6 +177,8 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private var speaker: Speaker? = null
     private var voice = Voice.Settings()
     private var announcer: Announcer? = null
+    private var paceAlert: ZoneAlert? = null
+    private var hrAlert: ZoneAlert? = null
     private var laps = ArrayList<Long>()
     private var intervals: Intervals? = null
     private var autoLapKm = 0.0
@@ -272,7 +274,10 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         }
         val b = builder!!
         announcer = Announcer(voice).also { it.resumeAt(b.distance, b.movingMs / 1000.0) }
-        if (speaker == null && (voice.enabled || intervals != null)) speaker = Speaker(this)
+        // Les alertes d'allure et de pouls se taisent pendant un fractionné : ses récupérations sont lentes exprès.
+        paceAlert = if (voice.paceAlert && sport.usesPace && intervals == null) ZoneAlert(1000.0 / voice.paceSlow, 1000.0 / voice.paceFast) else null
+        hrAlert = if (voice.hrAlert && intervals == null) ZoneAlert(voice.hrLow.toDouble(), voice.hrHigh.toDouble()) else null
+        if (speaker == null && (voice.enabled || intervals != null || paceAlert != null || hrAlert != null)) speaker = Speaker(this)
         if (saved.isEmpty()) intervals?.let { iv -> speaker?.say(Voice.step(iv.plan, iv.at(0.0, 0.0))) }
         listen()
         if (hub == null && Sensors.paired(this).isNotEmpty()) hub = SensorHub(this).also { it.start() }
@@ -344,6 +349,14 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 laps += System.currentTimeMillis()
                 Recorder.prefs(this).edit { putString("laps", Laps.toJson(laps)); putInt("tours-auto", done) }
             }
+        }
+        paceAlert?.let { a ->
+            val v = b.speed.takeIf { !b.autoPaused && it > 0.5 }
+            a.check(v, moving)?.let { side -> speaker?.say(Voice.paceAlert(side, b.speed)); if (side != 0) speaker?.buzz() }
+        }
+        hrAlert?.let { a ->
+            val hr = hub?.now()?.hr?.takeIf { it > 0 && !b.autoPaused }
+            a.check(hr, moving)?.let { side -> hr?.let { speaker?.say(Voice.hrAlert(side, it)) }; if (side != 0) speaker?.buzz() }
         }
         if (voice.enabled && announcer?.due(b.distance, moving) == true) {
             val split = b.kmTimes.takeIf { it.isNotEmpty() }?.let { k -> (k.last() - (k.getOrNull(k.size - 2) ?: 0L)) / 1000.0 }
