@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MoreVert
@@ -109,6 +110,8 @@ fun RoutesView(bottomPadding: androidx.compose.ui.unit.Dp) {
     if (suggest) SuggestSheet { suggest = false }
     var drawing by remember { mutableStateOf(false) }
     if (drawing) RouteBuilder { drawing = false }
+    var strava by remember { mutableStateOf(false) }
+    if (strava) StravaImportDialog { strava = false }
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding + 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize(),
@@ -135,6 +138,11 @@ fun RoutesView(bottomPadding: androidx.compose.ui.unit.Dp) {
         item {
             OutlinedButton(onClick = { drawing = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.Default.Draw, null, tint = c.accent); Spacer(Modifier.width(8.dp)); Text("Tracer un parcours sur la carte", color = c.text)
+            }
+        }
+        item {
+            OutlinedButton(onClick = { strava = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                Icon(Icons.Default.History, null, tint = c.accent); Spacer(Modifier.width(8.dp)); Text("Reprendre mon historique Strava", color = c.text)
             }
         }
         item { SitesHelp() }

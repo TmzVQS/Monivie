@@ -41,6 +41,57 @@ class GeoStore(private val db: Db, private val repo: Repo) {
         w
     }
 
+    /** Bilan d'un import d'archive Strava. */
+    data class ArchiveResult(val added: Int, val already: Int, val unreadable: Int, val withoutTrack: Int)
+
+    /**
+     * Reprend tout l'historique d'une archive Strava ([open] rouvre le .zip : on le parcourt deux fois,
+     * d'abord pour activities.csv, puis pour les traces, sans jamais le charger en entier).
+     * Les sorties déjà présentes (même heure de départ) sont sautées ; le matériel n'est pas compté.
+     */
+    suspend fun importStravaArchive(open: () -> java.io.InputStream, progress: (Int, Int) -> Unit): ArchiveResult = withContext(Dispatchers.IO) {
+        val csv = open().use { StravaArchive.findCsv(it) } ?: throw GeoFileException("Ce n'est pas une archive Strava : activities.csv est introuvable dans le .zip.")
+        val rows = StravaArchive.rows(csv)
+        val byFile = rows.filter { it.file != null }.associateBy { it.file!!.replace('\\', '/').removePrefix("/") }
+        val total = rows.size
+        var done = 0; var added = 0; var already = 0; var unreadable = 0; var noTrack = 0
+        progress(0, total)
+        open().use { zip ->
+            StravaArchive.eachActivityFile(zip) { path, bytes ->
+                val row = byFile[path]
+                val t = runCatching { GeoFiles.parse(bytes, path) }.getOrNull()?.firstOrNull { it.timed }
+                if (t == null) unreadable++
+                else {
+                    val start = t.points.first().t!!
+                    if (db.workouts(start - 60_000, start + 60_000).any { it.trackId != null }) already++
+                    else {
+                        val id = "fichier:" + UUID.randomUUID()
+                        db.putTrack(id, t.points)
+                        val sport = row?.type?.let { StravaArchive.sport(it) } ?: t.sport ?: Sport.OTHER
+                        val w = app.monivie.geo.Recorder.workoutOf(id, sport, t.points, row?.name ?: t.name, source = Sources.IMPORT)
+                        db.putWorkouts(listOf(w))
+                        runCatching { data.afterNewWorkout(w, t.points, withGear = false, notify = false) }
+                        added++
+                    }
+                }
+                done++; if (done % 10 == 0) progress(done, total)
+            }
+        }
+        // Sorties sans trace (salle, saisie à la main) : la séance seule, d'après la ligne du CSV
+        for (r in rows.filter { it.file == null }) {
+            val start = r.start ?: continue
+            val secs = r.elapsedSeconds?.takeIf { it > 0 } ?: continue
+            val ms = start.toEpochMilli()
+            if (db.workouts(ms - 60_000, ms + 60_000).isNotEmpty()) { already++; continue }
+            db.putWorkouts(listOf(Workout("strava:" + r.id, Sources.IMPORT, StravaArchive.sport(r.type), start, start.plusSeconds(secs.toLong()),
+                distanceM = r.distanceM?.takeIf { it > 0 }, title = r.name)))
+            noTrack++; done++
+        }
+        progress(total, total)
+        repo.computeDerived(); repo.changed()
+        ArchiveResult(added, already, unreadable, noTrack)
+    }
+
     /**
      * Rogne une sortie (GPS oublié en route, trajet en voiture à la fin…) : la trace ne garde que
      * les points [from]..[to], et la séance est recalculée (distance, durée, D+, pouls, records, segments).

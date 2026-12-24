@@ -378,7 +378,8 @@ private fun WorkoutSheet(r: WorkoutRow, onDismiss: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Text(r.energy.method.text, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             Text("Source : " + sourceLabel(app, w.source), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
-            if (w.source == Sources.MANUAL) {
+            // Saisie à la main, ou séance sans trace reprise d'un fichier (archive Strava) : elle n'existe qu'ici, on peut l'enlever
+            if (w.source == Sources.MANUAL || (w.source == Sources.IMPORT && w.trackId == null)) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = { scope.launch { app.repo.deleteWorkout(w); onDismiss() } }, modifier = Modifier.fillMaxWidth()) {
                     Text("Supprimer cette séance", color = c.bad)

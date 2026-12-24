@@ -53,6 +53,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.monivie.data.Fmt
 import app.monivie.geo.Geo
+import app.monivie.geo.GeoStore
+import app.monivie.geo.Podium
 import app.monivie.geo.GeoPoint
 import app.monivie.geo.LoopSport
 import app.monivie.geo.RouteDraft
@@ -182,4 +184,74 @@ fun RouteBuilder(onDismiss: () -> Unit) {
                 dismissButton = { TextButton(enabled = !saving, onClick = { naming = false }) { Text("Annuler", color = c.textSecondary) } })
         }
     }
+}
+
+/**
+ * Reprendre son historique Strava : l'archive .zip demandée sur strava.com est lue ici, en entier,
+ * sans compte ni réseau. Les sorties déjà là sont sautées : on peut relancer sans doublons.
+ */
+@Composable
+fun StravaImportDialog(onDismiss: () -> Unit) {
+    val c = Palette.colors
+    val app = LocalApp.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0 to 0) }
+    var result by remember { mutableStateOf<GeoStore.ArchiveResult?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true; error = null; result = null
+        scope.launch {
+            runCatching {
+                app.geoStore.importStravaArchive({ context.contentResolver.openInputStream(uri) ?: error("Fichier illisible.") }) { d, t ->
+                    scope.launch { progress = d to t }
+                }
+            }.onSuccess { result = it; app.scope.launch { Podium.syncQuietly(app) } }
+                .onFailure { error = it.message ?: "Archive illisible." }
+            busy = false
+        }
+    }
+    AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, containerColor = c.card,
+        title = { Text("Reprendre mon historique Strava") },
+        text = {
+            Column {
+                when {
+                    busy -> {
+                        val (d, t) = progress
+                        Text(if (t > 0) "Import : $d / $t sorties…" else "Lecture de l'archive…", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                        androidx.compose.material3.LinearProgressIndicator(progress = { if (t > 0) d.toFloat() / t else 0f }, color = c.accent,
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+                        Text("Gardez cet écran ouvert. Une grosse archive peut prendre quelques minutes.",
+                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    result != null -> {
+                        val r = result!!
+                        Text("${r.added + r.withoutTrack} sortie" + (if (r.added + r.withoutTrack > 1) "s ajoutées" else " ajoutée") +
+                            (if (r.withoutTrack > 0) " (dont ${r.withoutTrack} sans trace GPS)" else "") + ".",
+                            style = MaterialTheme.typography.bodyLarge, color = c.text)
+                        if (r.already > 0) Text("${r.already} déjà dans Moni-sport, laissée" + (if (r.already > 1) "s" else "") + " telle" + (if (r.already > 1) "s" else "") + " quelle" + (if (r.already > 1) "s" else "") + ".",
+                            style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+                        if (r.unreadable > 0) Text("${r.unreadable} fichier" + (if (r.unreadable > 1) "s" else "") + " sans trace lisible, ignoré" + (if (r.unreadable > 1) "s" else "") + ".",
+                            style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+                        Text("Records, bilan de l'année, forme et carte de chaleur en tiennent compte.",
+                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    else -> {
+                        Text("1. Sur strava.com : Paramètres › Mon compte › Télécharger ou supprimer votre compte › Demander votre archive.\n" +
+                            "2. Strava envoie un lien par e-mail : téléchargez le .zip sur ce téléphone.\n" +
+                            "3. Choisissez-le ici. Tout est lu sur le téléphone : traces, sports, noms, et les séances sans GPS.",
+                            style = MaterialTheme.typography.bodyMedium, color = c.text)
+                        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.bad, modifier = Modifier.padding(top = 8.dp)) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!busy) TextButton(onClick = { if (result != null) onDismiss() else pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) {
+                Text(if (result != null) "Terminé" else "Choisir l'archive (.zip)", color = c.accent)
+            }
+        },
+        dismissButton = { if (!busy && result == null) TextButton(onClick = onDismiss) { Text("Annuler", color = c.textSecondary) } })
 }

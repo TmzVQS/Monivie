@@ -379,3 +379,69 @@ class RouteDraftTest {
         assertEquals(emptyList<GeoPoint>(), d.points)
     }
 }
+
+class StravaArchiveTest {
+    private val S = app.monivie.geo.StravaArchive
+
+    @Test fun csvQuotes() {
+        val rows = S.csv("a,b,c\r\n1,\"deux, trois\",\"ligne\nsuivante \"\"x\"\"\"\n\n4,,6")
+        assertEquals(listOf("a", "b", "c"), rows[0])
+        assertEquals(listOf("1", "deux, trois", "ligne\nsuivante \"x\""), rows[1])
+        assertEquals(listOf("4", "", "6"), rows[2])
+        assertEquals(3, rows.size)
+    }
+
+    @Test fun rowsAndTypes() {
+        val text = "Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,Elapsed Time,Distance,Filename,Distance\n" +
+            "111,\"Jan 5, 2024, 7:12:03 AM\",Footing du matin,Run,\"Bien, \"\"cool\"\"\",1800,\"5.02\",activities/111.gpx.gz,5020.4\n" +
+            "222,\"Mar 3, 2021, 6:12:45 PM\",Muscu,Weight Training,,3600,0,,0\n"
+        val r = S.rows(text)
+        assertEquals(2, r.size)
+        assertEquals("111", r[0].id)
+        assertEquals(java.time.Instant.parse("2024-01-05T07:12:03Z"), r[0].start)
+        assertEquals(5020.4, r[0].distanceM!!, 0.01)
+        assertEquals("activities/111.gpx.gz", r[0].file)
+        assertEquals(null, r[1].file)
+        assertEquals(java.time.Instant.parse("2021-03-03T18:12:45Z"), r[1].start)
+        assertEquals(Sport.RUNNING, S.sport("Run"))
+        assertEquals(Sport.STRENGTH, S.sport(r[1].type))
+        assertEquals(Sport.MTB, S.sport("Mountain Bike Ride"))
+        assertEquals(Sport.INDOOR_CYCLING, S.sport("Virtual Ride"))
+        assertEquals(Sport.ROLLER, S.sport("Inline Skate"))
+        assertEquals(Sport.TRAIL, S.sport("Trail Run"))
+        assertEquals(Sport.CYCLING, S.sport("Gravel Ride"))
+        assertEquals(Sport.OTHER, S.sport("Workout"))
+    }
+
+    @Test fun zipStreaming() {
+        val bos = java.io.ByteArrayOutputStream()
+        val gpx = """<?xml version="1.0"?><gpx><trk><name>x</name><trkseg>
+            <trkpt lat="48.85" lon="2.35"><time>2024-01-05T07:12:03Z</time></trkpt>
+            <trkpt lat="48.851" lon="2.35"><time>2024-01-05T07:12:33Z</time></trkpt></trkseg></trk></gpx>"""
+        java.util.zip.ZipOutputStream(bos).use { z ->
+            z.putNextEntry(java.util.zip.ZipEntry("activities/111.gpx.gz"))
+            z.write(java.io.ByteArrayOutputStream().also { b -> java.util.zip.GZIPOutputStream(b).use { it.write(gpx.toByteArray()) } }.toByteArray())
+            z.putNextEntry(java.util.zip.ZipEntry("media/photo.jpg")); z.write(byteArrayOf(1, 2, 3))
+            z.putNextEntry(java.util.zip.ZipEntry("activities.csv")); z.write("Activity ID,Activity Date\n111,2024-01-05T07:12:03Z\n".toByteArray())
+        }
+        val bytes = bos.toByteArray()
+        assertEquals(1, S.rows(S.findCsv(bytes.inputStream())!!).size)
+        val files = ArrayList<String>()
+        S.eachActivityFile(bytes.inputStream()) { name, b ->
+            files += name
+            assertEquals(2, app.monivie.geo.GeoFiles.parse(b, name).first().points.size)
+        }
+        assertEquals(listOf("activities/111.gpx.gz"), files)
+        assertEquals(null, S.findCsv(java.io.ByteArrayInputStream(ByteArray(0))))
+    }
+}
+
+class PlausibleTest {
+    @Test fun speeds() {
+        assertTrue(app.monivie.geo.Plausible.effort(Sport.RUNNING, 400.0, 43.0))       // record du monde
+        assertFalse(app.monivie.geo.Plausible.effort(Sport.RUNNING, 21_097.5, 183.0))  // semi en 3 min
+        assertTrue(app.monivie.geo.Plausible.effort(Sport.CYCLING, 40_000.0, 3000.0))
+        assertFalse(app.monivie.geo.Plausible.effort(Sport.CYCLING, 100_000.0, 529.0))
+        assertFalse(app.monivie.geo.Plausible.effort(Sport.RUNNING, 1000.0, 0.0))
+    }
+}

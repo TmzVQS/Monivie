@@ -199,10 +199,12 @@ class SportData(private val db: Db, private val repo: Repo) {
         val t = w.trackId ?: return emptyMap()
         val wanted = recordDistances(w.sport).map { it.first }
         db.kv("records:$t")?.let { j ->
-            runCatching { JSONObject(j).let { o -> o.keys().asSequence().associate { it.toDouble() to o.getDouble(it) } } }.getOrNull()?.let { return it }
+            runCatching { JSONObject(j).let { o -> o.keys().asSequence().associate { it.toDouble() to o.getDouble(it) } } }.getOrNull()
+                ?.let { return it.filter { (m, s) -> Plausible.effort(w.sport, m, s) } }
         }
         val pts = points ?: db.track(t)
-        val best = wanted.mapNotNull { m -> Geo.bestEffort(pts, m)?.let { m to it } }.toMap()
+        // Un saut du GPS (ou un fichier abîmé) ne fait pas un record : vitesse impossible pour ce sport, écartée
+        val best = wanted.mapNotNull { m -> Geo.bestEffort(pts, m)?.takeIf { Plausible.effort(w.sport, m, it) }?.let { m to it } }.toMap()
         db.putKv("records:$t", JSONObject().apply { best.forEach { (m, s) -> put(m.toString(), s) } }.toString())
         return best
     }
@@ -242,11 +244,11 @@ class SportData(private val db: Db, private val repo: Repo) {
         workouts.groupBy { it.start.atZone(zone).toLocalDate() }.mapValues { (_, l) -> l.sumOf { effortOf(it, birth) } }
 
     /** Après l'enregistrement ou l'import d'une sortie : matériel d'office, records, segments. */
-    fun afterNewWorkout(w: Workout, points: List<GeoPoint>): List<Pair<Segment, SegmentEffort>> {
-        if (gearOf(w.id) == null) Gear.defaultFor(gear, w.sport)?.let { db.putKv("materiel-de:${w.id}", it.id) }
+    fun afterNewWorkout(w: Workout, points: List<GeoPoint>, withGear: Boolean = true, notify: Boolean = true): List<Pair<Segment, SegmentEffort>> {
+        if (withGear && gearOf(w.id) == null) Gear.defaultFor(gear, w.sport)?.let { db.putKv("materiel-de:${w.id}", it.id) }
         bestOf(w, points)
         val seg = matchSegments(w, points)
-        repo.changed()
+        if (notify) repo.changed()
         return seg
     }
 }

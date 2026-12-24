@@ -391,3 +391,17 @@ class RouteDraft {
 
     val meters: Double get() = Geo.length(points)
 }
+
+/** Ce qu'un humain peut faire : au-delà, c'est un saut du GPS ou un fichier abîmé, pas un record. */
+object Plausible {
+    /** Vitesse moyenne maximale (m/s) sur un effort de ce sport (un peu au-dessus des records du monde). */
+    fun maxSpeed(sport: Sport): Double = when (sport) {
+        Sport.RUNNING, Sport.TRAIL, Sport.TREADMILL -> 10.5     // 37,8 km/h (le 400 m du record du monde fait 33 km/h)
+        Sport.WALKING, Sport.HIKING -> 7.0
+        Sport.CYCLING, Sport.MTB, Sport.INDOOR_CYCLING -> 25.0  // 90 km/h
+        Sport.SWIMMING -> 2.6
+        else -> 35.0
+    }
+
+    fun effort(sport: Sport, meters: Double, seconds: Double): Boolean = seconds > 0 && meters / seconds <= maxSpeed(sport)
+}
