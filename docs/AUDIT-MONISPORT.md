@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.26*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.27*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -76,6 +76,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Rappels d'entraînement** | Runna, Nike Run Club, Garmin Coach | Dans « Coach et sécurité » : jours (L à D) et heure. Une notification « C'est l'heure de bouger » avec la séance du plan en cours (« Courir 5 km : 8 × 1 min de course »), rien si une séance est déjà faite ce jour-là. Dans les 10 min qui suivent l'heure, reprogrammé au redémarrage du téléphone. Vérifié sur l'émulateur avec l'alarme réelle. |
 | **Balise par SMS** | Strava Beacon (abonnés, internet), Garmin LiveTrack (internet) | Sans internet : le contact de sécurité reçoit un SMS au départ (« je pars, je suis ici ») puis toutes les 15 min, 30 min ou 1 h : distance, durée, lien de carte et batterie. Rien pendant les pauses. Vérifié sur l'émulateur (SMS de départ reçu). |
 | **Photos des sorties** | Strava (photos sur l'activité, envoyées sur ses serveurs) | Ajoutées depuis la galerie avec le sélecteur de photos d'Android (aucune permission, accès limité aux photos choisies). Rien n'est copié ni envoyé : l'appli garde un lien, la photo reste dans la galerie. Vignettes sur la fiche, ouverture dans la galerie, retrait. |
+| **Itinéraires sans réseau** | Komoot, OsmAnd, Locus (routage hors ligne) | Si l'appli libre BRouter (F-Droid, Google Play) est installée avec les données de la région, le créateur de parcours et les boucles proposées (rando, course, balade, vélo, VTT, roller) sont calculés sur le téléphone, sans réseau, avec les mêmes profils qu'en ligne (le profil course et balade est livré avec Moni-sport). Sinon, le serveur brouter.de prend le relais. Vérifié en mode avion : tracé de 1,45 km, boucles course de 8 km et VTT de 25 km. |
 | **Vitesse max** | Strava, Garmin | Sur chaque sortie GPS : la meilleure moyenne sur 5 s (un saut du GPS ne compte pas). C'est le chiffre du skate, du BMX, du roller et du VTT en descente. Masquée si la trace ne colle pas à la distance annoncée par la montre. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
@@ -85,7 +86,7 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 | Sport | Ce que Moni-sport fait | Ce qui reste hors de portée |
 |---|---|---|
 | **Course** | GPS écran éteint, coach vocal, fractionné, plans 5 km, 10 km, semi-marathon et marathon, tours, alertes d'allure et de pouls, meilleurs efforts, prédictions, VO₂max, forme et fatigue, segments en direct, course contre son record, capteurs de foulée et cardio, cadence mesurée par le téléphone, métronome de cadence | Temps de contact au sol et oscillation verticale (il faut une montre ou un capteur dédié) ; la cadence, elle, vient du téléphone |
-| **VTT** | Itinéraires balisés, boucles proposées, cartes hors ligne, montées, dénivelé restant, vitesse max, capteurs de cadence et de puissance, segments, retour par le même chemin, avant la nuit | Calcul d'itinéraire qui suit les chemins sans réseau |
+| **VTT** | Itinéraires balisés, boucles proposées, cartes hors ligne, montées, dénivelé restant, vitesse max, capteurs de cadence et de puissance, segments, retour par le même chemin, avant la nuit | Calcul d'itinéraire sans réseau avec BRouter installé (1.3.27) |
 | **BMX** | Sport à part entière, jeu de B.I.K.E. entre amis : sorties GPS avec vitesse max, sauts comptés (temps en l'air, hauteur), carnet de figures (réussies, ratées, maîtrisées), skateparks proches | Reconnaissance des figures (il faudrait un capteur fixé à la planche ou au vélo) |
 | **Skate** | Jeu de S.K.A.T.E. entre amis, sorties GPS, vitesse max, sauts comptés, carnet de figures et progression, skateparks proches | Pareil : pas de reconnaissance des figures |
 | **Randonnée** | Itinéraires GR et PR, cartes hors ligne, dénivelé restant, temps estimé à votre rythme, avant la nuit, retour par le même chemin, hors parcours à la voix, alerte d'immobilité par SMS, balise par SMS, envoyer sa position, alerte orage au baromètre | Prévisions météo (il faudrait du réseau) ; l'alerte orage au baromètre, elle, marche hors ligne |
@@ -94,7 +95,7 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 | **Roller** | Sorties GPS, vitesse max, boucles proposées, carnet de figures | Rien de notable |
 | **Escalade** | Minuteur de poutre guidé à la voix, voies et blocs, cotations 3 à 9c, style (à vue, flash, enchaînée), cotation max et progrès ; salles et sites naturels proches avec cotations, nombre de voies, hauteur et rocher | Topos détaillés voie par voie (données sous licence) |
 
-Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche de lieux et d'itinéraires (OpenStreetMap), le suivi des chemins pour le créateur de parcours et le téléchargement des cartes.
+Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche de lieux et d'itinéraires (OpenStreetMap), le suivi des chemins quand l'appli BRouter n'est pas installée et le téléchargement des cartes.
 
 ## Fluidité
 
@@ -113,13 +114,13 @@ Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche
 ## Laissé de côté, exprès
 
 - **Classements publics de segments, fil d'actualité, clubs, défis** : il faudrait un serveur et des comptes. Le classement Podium, facultatif, reste limité à des totaux.
-- **Créateur de parcours entièrement hors ligne qui suit les chemins** : il faudrait embarquer les données de routage d'une région (des centaines de Mo). Hors ligne, le tracé se fait donc en ligne droite ; le suivi des chemins demande du réseau.
+- ~~**Créateur de parcours entièrement hors ligne qui suit les chemins**~~ : fait en 1.3.27 avec l'appli libre BRouter (les données de la région, environ 100 Mo par carré de 5°, sont téléchargées dans BRouter, pas dans Moni-sport).
 - **Analyse vidéo, nutrition, sommeil** : c'est le rôle de Moni-vie.
 - **Montres connectées** : Moni-sport lit les séances des montres par Health Connect, et les capteurs Bluetooth standards. Il n'y a pas d'appli pour montre.
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 158 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 159 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;

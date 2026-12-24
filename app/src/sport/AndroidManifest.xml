@@ -46,6 +46,8 @@
         <!-- Récupérer les sorties déjà enregistrées dans Moni-vie -->
         <package android:name="app.monivie" />
         <package android:name="app.monivie.debug" />
+        <!-- BRouter (libre) : calcul d'itinéraire hors ligne, s'il est installé -->
+        <package android:name="btools.routingapp" />
     </queries>
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

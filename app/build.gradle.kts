@@ -97,6 +97,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // Moni-sport : interface de l'appli BRouter (itinéraires hors ligne)
+        aidl = true
     }
 
     packaging {

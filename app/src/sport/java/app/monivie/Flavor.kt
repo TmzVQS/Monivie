@@ -22,6 +22,7 @@ object Flavor {
     fun onCreate(a: MonivieApp) {
         app.monivie.geo.Overpass.init(a)
         runCatching { app.monivie.geo.Reminder.arm(a) }
+        app.monivie.geo.Suggest.context = a
         // Cartes : client HTTP de l'appli (nom, 4 requêtes à la fois au plus)
         runCatching { app.monivie.ui.map.MapStyles.init(a); app.monivie.geo.OfflineMaps.configureHttp() }
         // Widget : redessiné quand les séances changent (regroupé : un import de 500 sorties = un seul dessin)

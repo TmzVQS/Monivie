@@ -38,6 +38,29 @@ data class Suggestion(val points: List<GeoPoint>, val distanceM: Double, val asc
  * selon le sport), puis la taille du cercle est corrigée pour approcher la distance voulue.
  */
 object Suggest {
+    /** Contexte de l'appli (pour BRouter hors ligne), donné au démarrage. */
+    @Volatile var context: android.content.Context? = null
+
+    /**
+     * GeoJSON BRouter : d'abord l'appli BRouter du téléphone (hors ligne) si elle est installée,
+     * sinon le serveur brouter.de (il faut du réseau).
+     */
+    private suspend fun brouter(lonlats: String, profile: String, why: String): String {
+        context?.let { c -> BRouterLocal.route(c, lonlats, profile)?.let { return it } }
+        val url = "https://brouter.de/brouter?lonlats=$lonlats&profile=$profile&alternativeidx=0&format=geojson"
+        val req = Request.Builder().url(url).header("User-Agent", Http.userAgent + " (Android ; $why)").build()
+        return withContext(Dispatchers.IO) {
+            try {
+                Http.client.newCall(req).execute().use { r ->
+                    if (!r.isSuccessful) throw IOException("calcul impossible (${r.code})")
+                    r.body.string()
+                }
+            } catch (e: IOException) {
+                if (context?.let { BRouterLocal.installed(it) } == true) throw IOException("BRouter n'a pas les données de cette région, et pas de réseau", e)
+                throw IOException("pas de réseau (installez l'appli BRouter pour calculer sans réseau)", e)
+            }
+        }
+    }
     private const val R = 6_371_008.8
     /** Les chemins font des détours : un cercle de périmètre P donne environ 1,3 × P de trajet. */
     private const val DETOUR = 1.3
@@ -91,23 +114,13 @@ object Suggest {
 
     private suspend fun route(sport: LoopSport, pts: List<Pair<Double, Double>>, heading: Double): Suggestion = withContext(Dispatchers.IO) {
         val lonlats = pts.joinToString("|") { (la, lo) -> String.format(Locale.ROOT, "%.6f,%.6f", lo, la) }
-        val url = "https://brouter.de/brouter?lonlats=$lonlats&profile=${sport.profile}&alternativeidx=0&format=geojson"
-        val req = Request.Builder().url(url).header("User-Agent", Http.userAgent + " (Android ; propositions de boucles)").build()
-        Http.client.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("calcul impossible (${r.code})")
-            parse(r.body.string(), sport, heading.toInt())
-        }
+        parse(brouter(lonlats, sport.profile, "propositions de boucles"), sport, heading.toInt())
     }
 
     /** Le chemin de [from] à [to] pour ce sport (BRouter, sur OpenStreetMap ; il faut du réseau). */
     suspend fun path(sport: LoopSport, from: GeoPoint, to: GeoPoint): List<GeoPoint> = withContext(Dispatchers.IO) {
         val lonlats = String.format(Locale.ROOT, "%.6f,%.6f|%.6f,%.6f", from.lon, from.lat, to.lon, to.lat)
-        val url = "https://brouter.de/brouter?lonlats=$lonlats&profile=${sport.profile}&alternativeidx=0&format=geojson"
-        val req = Request.Builder().url(url).header("User-Agent", Http.userAgent + " (Android ; trace de parcours)").build()
-        Http.client.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("calcul impossible (${r.code})")
-            parse(r.body.string(), sport).points
-        }
+        parse(brouter(lonlats, sport.profile, "trace de parcours"), sport).points
     }
 
     fun parse(json: String, sport: LoopSport, heading: Int = 0): Suggestion {

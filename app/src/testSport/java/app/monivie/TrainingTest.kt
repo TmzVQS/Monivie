@@ -914,3 +914,13 @@ class BeaconTest {
     }
     @Test fun saved() = assertEquals(30, S.fromJson(S.toJson(app.monivie.geo.Safety.Settings(beacon = 30))).beacon)
 }
+
+class BRouterLocalTest {
+    @org.junit.Test fun profilsDeRepli() {
+        val b = app.monivie.geo.BRouterLocal
+        org.junit.Assert.assertEquals(listOf("mtb", "trekking"), b.profiles("mtb"))
+        org.junit.Assert.assertEquals("hiking-beta", b.profiles("hiking-beta").first())
+        org.junit.Assert.assertEquals(listOf("trekking"), b.profiles("trekking"))
+        app.monivie.geo.LoopSport.entries.forEach { org.junit.Assert.assertEquals(it.profile, b.profiles(it.profile).first()) }
+    }
+}

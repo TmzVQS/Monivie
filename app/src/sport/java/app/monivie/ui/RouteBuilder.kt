@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import app.monivie.geo.BRouterLocal
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -88,6 +89,7 @@ fun RouteBuilder(onDismiss: () -> Unit) {
     var naming by remember { mutableStateOf(false) }
     var handle by remember { mutableStateOf<MapHandle?>(null) }
     var centered by remember { mutableStateOf(false) }
+    val offline = remember { BRouterLocal.installed(context) }
 
     fun addPoint(p: GeoPoint) {
         val prev = draft.waypoints.lastOrNull()
@@ -95,7 +97,7 @@ fun RouteBuilder(onDismiss: () -> Unit) {
         busy = true
         scope.launch {
             val leg = runCatching { Suggest.path(sport, prev, p) }
-                .onFailure { note = "Pas de chemin calculé (réseau ?) : ce tronçon est en ligne droite." }
+                .onFailure { note = "Pas de chemin calculé (${it.message ?: "réseau ?"}) : ce tronçon est en ligne droite." }
                 .onSuccess { note = null }.getOrNull()
             draft.add(p, leg); version++; busy = false
         }
@@ -155,7 +157,7 @@ fun RouteBuilder(onDismiss: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Suivre les chemins", style = MaterialTheme.typography.bodyLarge, color = c.text)
-                        Text(if (follow) "Calcul BRouter sur OpenStreetMap (réseau)" else "Ligne droite, hors ligne",
+                        Text(if (!follow) "Ligne droite, hors ligne" else if (offline) "Calcul hors ligne avec l'appli BRouter" else "Calcul BRouter en ligne (installez l'appli BRouter pour le hors ligne)",
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     }
                     Switch(follow, { follow = it }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
