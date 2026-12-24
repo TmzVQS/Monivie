@@ -851,3 +851,24 @@ class TrophiesTest {
         assertEquals(2.0, c[1].value, 0.0); assertTrue(c[2].done); assertEquals(2.0, c[3].value, 0.0)
     }
 }
+
+class SkateGameTest {
+    private fun g() = app.monivie.geo.SkateGame("SKATE", listOf("A", "B", "C"))
+    @Test fun missPassesTheHand() = assertEquals(1, g().play(false).setter)
+    @Test fun copyMissGivesLetter() {
+        val x = g().play(true, "Ollie").play(false).play(true)   // B rate, C refait
+        assertEquals(listOf(0, 1, 0), x.letters); assertEquals(0, x.setter); assertTrue(x.toCopy.isEmpty())
+        assertEquals("S.", x.lettersOf(1))
+    }
+    @Test fun lastStandingWins() {
+        var x = app.monivie.geo.SkateGame("BIKE", listOf("A", "B"))
+        repeat(4) { x = x.play(true).play(false) }
+        assertEquals(0, x.winner); assertTrue(x.out(1))
+        assertEquals(x, x.play(true))
+    }
+    @Test fun outPlayersAreSkipped() {
+        var x = app.monivie.geo.SkateGame("BIKE", listOf("A", "B", "C"), letters = listOf(0, 4, 0))
+        x = x.play(false); assertEquals(2, x.setter)
+        x = x.play(true); assertEquals(listOf(0), x.toCopy)
+    }
+}

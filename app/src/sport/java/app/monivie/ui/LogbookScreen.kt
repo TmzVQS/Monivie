@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -589,6 +590,7 @@ private fun TricksPanel(s: Logbook.Session, bests: Logbook.Bests?, custom: List<
     val names = remember(s.sport, custom) { (Logbook.TRICKS[s.sport].orEmpty() + custom).distinct() }
     val known = bests?.tricksLanded?.get(s.sport).orEmpty()
     var adding by remember { mutableStateOf(false) }
+    var gaming by remember { mutableStateOf(false) }
     fun bump(name: String, landed: Boolean) {
         val cur = s.tricks.firstOrNull { it.name == name } ?: Logbook.TrickTry(name, 0, 0)
         val next = cur.copy(landed = cur.landed + (if (landed) 1 else 0), tries = cur.tries + 1)
@@ -616,9 +618,81 @@ private fun TricksPanel(s: Logbook.Session, bests: Logbook.Bests?, custom: List<
                 }
             }
         }
-        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) { Text("Ajouter une figure", color = c.text) }
+        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Ajouter une figure", color = c.text) }
+        val word = app.monivie.geo.SkateGame.wordFor(s.sport)
+        Button(onClick = { gaming = true }, colors = ButtonDefaults.buttonColors(containerColor = c.card, contentColor = c.text),
+            shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).heightIn(min = 48.dp)) {
+            Text("Jeu de " + word.toList().joinToString(".") + ". entre amis")
+        }
     }
     if (adding) NameDialog("Nouvelle figure", { adding = false }) { n -> addCustom(n) }
+    if (gaming) SkateGameDialog(app.monivie.geo.SkateGame.wordFor(s.sport), names) { gaming = false }
+}
+
+/** Jeu de S.K.A.T.E. : qui a quelles lettres, à qui c'est, plaquée ou ratée, et retour en arrière. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SkateGameDialog(word: String, tricks: List<String>, onDismiss: () -> Unit) {
+    val c = Palette.colors
+    val title = word.toList().joinToString(".") + "."
+    val players = remember { mutableStateListOf("Joueur 1", "Joueur 2") }
+    var game by remember { mutableStateOf<app.monivie.geo.SkateGame?>(null) }
+    val history = remember { mutableStateListOf<app.monivie.geo.SkateGame>() }
+    var trick by remember { mutableStateOf<String?>(null) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Fermer", tint = c.text) }
+                Text("Jeu de $title", style = MaterialTheme.typography.titleLarge, color = c.text)
+            }
+            val g = game
+            if (g == null) {
+                Text("Le meneur tente une figure. S'il la plaque, chacun doit la refaire : celui qui la rate prend une lettre. S'il la rate, la main passe. " +
+                    "Le mot complet ($title) élimine ; le dernier en jeu gagne.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(vertical = 8.dp))
+                players.forEachIndexed { i, n ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(n, { players[i] = it.take(20) }, singleLine = true, label = { Text("Joueur ${i + 1}") }, modifier = Modifier.weight(1f).padding(vertical = 2.dp))
+                        if (players.size > 2) IconButton(onClick = { players.removeAt(i) }) { Icon(Icons.Default.DeleteOutline, "Retirer", tint = c.textSecondary) }
+                    }
+                }
+                if (players.size < 6) TextButton(onClick = { players += "Joueur ${players.size + 1}" }) { Text("Ajouter un joueur", color = c.accent) }
+                Button(onClick = { game = app.monivie.geo.SkateGame(word, players.map { it.ifBlank { "?" } }); history.clear() },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent), shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp)) { Text("C'est parti") }
+                return@Column
+            }
+            g.players.forEachIndexed { i, n ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (i == g.turn && !g.over) c.accent.copy(alpha = 0.18f) else c.card).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(n + (if (i == g.setter && !g.over) " · meneur" else ""), style = MaterialTheme.typography.bodyLarge,
+                        color = if (g.out(i)) c.textSecondary else c.text, modifier = Modifier.weight(1f))
+                    Text(if (g.out(i)) "$title éliminé" else g.lettersOf(i).ifEmpty { "—" }, style = MaterialTheme.typography.titleMedium,
+                        color = if (g.letters[i] > 0) c.bad else c.textSecondary, fontWeight = FontWeight.Bold)
+                }
+            }
+            val w = g.winner
+            if (w != null) {
+                Text(g.players[w] + " gagne !", style = MaterialTheme.typography.headlineSmall, color = c.accent, modifier = Modifier.padding(top = 16.dp))
+                Button(onClick = { game = app.monivie.geo.SkateGame(word, g.players, setter = w); history.clear() },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent), shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp)) { Text("Revanche") }
+            } else {
+                val copying = g.toCopy.isNotEmpty()
+                Text(if (copying) g.players[g.turn] + " : refais " + (g.trick ?: "la figure") + " !" else g.players[g.turn] + " : à toi de proposer une figure",
+                    style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(top = 14.dp))
+                if (!copying && tricks.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    tricks.forEach { t -> FilterChip(t == trick, { trick = if (trick == t) null else t }, { Text(t) }) }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { history += g; game = g.play(false); trick = null }, colors = ButtonDefaults.buttonColors(containerColor = c.card, contentColor = c.text),
+                        shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("Ratée") }
+                    Button(onClick = { history += g; game = g.play(true, trick); trick = null }, colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                        shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("Plaquée") }
+                }
+            }
+            if (history.isNotEmpty()) TextButton(onClick = { game = history.removeAt(history.lastIndex) }) { Text("Annuler le dernier coup", color = c.textSecondary) }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- Fiche d'une séance du carnet
