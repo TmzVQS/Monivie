@@ -101,6 +101,52 @@ object Logbook {
         return p to (s.sets.size - s.programFrom).coerceIn(0, p.plan.size)
     }
 
+    // ------------------------------------------------------------ Natation guidée
+
+    /** Un bloc de nage : [reps] × [meters] m, [rest] s de repos après chaque. */
+    data class SwimBlock(val reps: Int, val meters: Int, val rest: Int, val what: String)
+
+    data class SwimProgram(val name: String, val level: String, val blocks: List<SwimBlock>) {
+        /** Chaque répétition à la suite : (bloc, n° dans le bloc). */
+        val plan get() = blocks.flatMapIndexed { b, bl -> (1..bl.reps).map { b to it } }
+        val total get() = blocks.sumOf { it.reps * it.meters }
+        fun describe() = blocks.joinToString(" · ") { (if (it.reps > 1) "${it.reps} × " else "") + "${it.meters} m " + it.what }
+    }
+
+    val SWIMS = listOf(
+        SwimProgram("Découverte", "Débutant", listOf(SwimBlock(1, 100, 30, "tranquille"), SwimBlock(6, 25, 30, "un peu plus vite"), SwimBlock(1, 100, 0, "souple"))),
+        SwimProgram("Un kilomètre", "Débutant", listOf(SwimBlock(1, 200, 30, "échauffement"), SwimBlock(6, 100, 20, "régulier"), SwimBlock(1, 200, 0, "retour au calme"))),
+        SwimProgram("Vitesse", "Intermédiaire", listOf(SwimBlock(1, 300, 30, "échauffement"), SwimBlock(8, 50, 15, "vite"), SwimBlock(4, 100, 20, "allure de course"), SwimBlock(1, 200, 0, "retour au calme"))),
+        SwimProgram("Fond 2 000 m", "Confirmé", listOf(SwimBlock(1, 400, 30, "échauffement"), SwimBlock(3, 400, 30, "régulier"), SwimBlock(1, 400, 0, "retour au calme"))),
+    )
+
+    /** Où en est la séance de nage guidée : n° de la répétition en cours, mètres déjà faits dedans ; null si pas de séance guidée. */
+    data class SwimAt(val program: SwimProgram, val index: Int, val doneInRep: Int) {
+        val finished get() = index >= program.plan.size
+        val block get() = program.plan.getOrNull(index)?.let { program.blocks[it.first] }
+        val rep get() = program.plan.getOrNull(index)?.second ?: 0
+    }
+
+    fun swimAt(s: Session): SwimAt? {
+        val p = SWIMS.firstOrNull { it.name == s.program } ?: return null
+        // En longueurs entières : 25 m en bassin de 33 m, c'est une longueur
+        var laps = (s.laps.size - s.programFrom).coerceAtLeast(0)
+        p.plan.forEachIndexed { i, (b, _) ->
+            val need = lapsFor(p.blocks[b].meters, s.poolM)
+            if (laps < need) return SwimAt(p, i, laps * s.poolM)
+            laps -= need
+        }
+        return SwimAt(p, p.plan.size, 0)
+    }
+
+    fun lapsFor(meters: Int, poolM: Int) = ((meters + poolM / 2) / poolM).coerceAtLeast(1)
+
+    /** Ce que dit la voix au début d'une répétition (ou à la fin). */
+    fun swimAnnounce(a: SwimAt): String {
+        val b = a.block ?: return "Séance terminée, bravo !"
+        return (if (b.reps > 1) "${a.rep} sur ${b.reps} : " else "") + "${b.meters} mètres, ${b.what}."
+    }
+
     /** Phrase du coach pour la série [i] du programme. */
     fun announce(p: Program, i: Int): String {
         if (i >= p.plan.size) return "Séance terminée, bravo !"

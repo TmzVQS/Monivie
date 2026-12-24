@@ -872,3 +872,21 @@ class SkateGameTest {
         x = x.play(true); assertEquals(listOf(0), x.toCopy)
     }
 }
+
+class SwimProgramTest {
+    private val L = app.monivie.geo.Logbook
+    private fun session(laps: Int, pool: Int = 25) = app.monivie.geo.Logbook.Session(app.monivie.data.Sport.SWIMMING, 0L, poolM = pool,
+        laps = (1..laps).map { it * 30_000L }, program = "Découverte", programFrom = 0)
+    @Test fun progress() {
+        assertEquals(0, L.swimAt(session(0))!!.index)
+        assertEquals(50, L.swimAt(session(2))!!.doneInRep)      // 2 longueurs sur les 100 m d'échauffement
+        assertEquals(1, L.swimAt(session(4))!!.index)           // 100 m faits : 1er 25 m
+        assertEquals("1 sur 6 : 25 mètres, un peu plus vite.", L.swimAnnounce(L.swimAt(session(4))!!))
+        assertTrue(L.swimAt(session(14))!!.finished)            // 100 + 6 × 25 + 100 = 14 longueurs
+    }
+    @Test fun pool33() {
+        assertEquals(1, L.lapsFor(25, 33)); assertEquals(3, L.lapsFor(100, 33))
+        assertTrue(L.swimAt(session(12, 33))!!.finished)        // 3 + 6 + 3
+    }
+    @Test fun total() = assertEquals(1000, L.SWIMS[1].total)
+}

@@ -547,10 +547,53 @@ private fun NameDialog(title: String, onDismiss: () -> Unit, onOk: (String) -> U
 @Composable
 private fun PoolPanel(s: Logbook.Session, update: (Logbook.Session) -> Unit) {
     val c = Palette.colors
+    val context = LocalContext.current
+    val speaker = remember { Speaker(context) }
+    DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
+    val swim = Logbook.swimAt(s)
+    var restEnd by remember { mutableStateOf(0L) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    // Nouvelle répétition (ou fin) : repos annoncé, puis la suivante
+    LaunchedEffect(swim?.program?.name, swim?.index) {
+        val a = swim ?: return@LaunchedEffect
+        val prev = a.program.plan.getOrNull(a.index - 1)?.let { a.program.blocks[it.first] }
+        if (a.index > 0 && !a.finished && prev != null && prev.rest > 0) {
+            restEnd = System.currentTimeMillis() + prev.rest * 1000L
+            speaker.say("Repos ${prev.rest} secondes. Ensuite : " + Logbook.swimAnnounce(a))
+            while (System.currentTimeMillis() < restEnd) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(250) }
+            restEnd = 0; speaker.buzz(); speaker.say("C'est reparti !")
+        } else speaker.say(Logbook.swimAnnounce(a))
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Bassin", style = MaterialTheme.typography.labelLarge, color = c.textSecondary, modifier = Modifier.padding(end = 8.dp))
             listOf(25, 33, 50).forEach { m -> FilterChip(m == s.poolM, { update(s.copy(poolM = m)) }, { Text("$m m") }, modifier = Modifier.padding(end = 6.dp)) }
+        }
+        if (swim == null) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Logbook.SWIMS.forEach { p ->
+                    Column(Modifier.width(170.dp).clip(RoundedCornerShape(14.dp)).background(c.card)
+                        .clickable { update(s.copy(program = p.name, programFrom = s.laps.size)) }.padding(10.dp)) {
+                        Text("Séance guidée · " + p.name, style = MaterialTheme.typography.labelLarge, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(p.level + " · " + Fmt.num(p.total.toDouble(), 0) + " m", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).background(c.accent.copy(alpha = 0.15f)).padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(swim.program.name, style = MaterialTheme.typography.labelLarge, color = c.accent, modifier = Modifier.weight(1f))
+                    Text(if (swim.finished) "Fermer" else "Arrêter", style = MaterialTheme.typography.labelLarge, color = c.textSecondary,
+                        modifier = Modifier.clickable { update(s.copy(program = null)) })
+                }
+                val b = swim.block
+                when {
+                    b == null -> Text("Séance terminée, bravo !", style = MaterialTheme.typography.titleMedium, color = c.text)
+                    restEnd > now -> Text("Repos " + clock((restEnd - now + 999) / 1000), style = MaterialTheme.typography.titleLarge, color = c.text)
+                    else -> Text((if (b.reps > 1) "${swim.rep}/${b.reps} · " else "") + "${b.meters} m ${b.what} · encore ${maxOf(0, Logbook.lapsFor(b.meters, s.poolM) * s.poolM - swim.doneInRep)} m",
+                        style = MaterialTheme.typography.titleMedium, color = c.text)
+                }
+            }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Stat("Longueurs", s.laps.size.toString(), Modifier.weight(1f))
