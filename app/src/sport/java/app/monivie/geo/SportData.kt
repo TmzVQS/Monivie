@@ -35,6 +35,11 @@ class SportData(private val db: Db, private val repo: Repo) {
         set(v) { db.putKv("champs", v.joinToString(",") { it.key }); repo.changed() }
 
     /** Tour automatique tous les N km (0 : non). */
+    /** Contact d'urgence et alerte d'immobilité. */
+    var safety: Safety.Settings
+        get() = Safety.fromJson(db.kv("securite"))
+        set(v) { db.putKv("securite", Safety.toJson(v)); repo.changed() }
+
     var autoLapKm: Double
         get() = db.kv("tour-auto")?.toDoubleOrNull() ?: 0.0
         set(v) { db.putKv("tour-auto", v.toString()); repo.changed() }

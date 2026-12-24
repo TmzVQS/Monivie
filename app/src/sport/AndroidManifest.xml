@@ -4,6 +4,10 @@
 
     <!-- Enregistrement des activités : GPS seulement pendant un enregistrement (service au premier plan) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Sécurité : SMS au contact d'urgence si l'on reste immobile sans répondre (réseau téléphonique, sans internet) -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- Recherche « autour de moi » : continue appli en fond, avec une notification -->

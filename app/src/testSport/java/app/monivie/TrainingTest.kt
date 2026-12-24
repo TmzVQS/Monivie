@@ -1,5 +1,6 @@
 package app.monivie
 
+import app.monivie.geo.Safety as S
 import app.monivie.geo.Logbook as L
 import app.monivie.data.Sport
 import app.monivie.data.Workout
@@ -563,5 +564,37 @@ class TopSpeedTest {
         val pts = line(List(30) { 2.5 } + listOf(200.0) + List(30) { 2.5 })   // un saut de 200 m en 1 s
         val v = app.monivie.geo.TopSpeed.of(pts, app.monivie.data.Sport.RUNNING)!!
         assertTrue(v < 4.0)
+    }
+}
+
+class SafetyTest {
+    @Test fun alarmThenSendOnceAfterGrace() {
+        val st = S.Stillness(limitMs = 600_000, graceMs = 60_000)
+        st.position(48.0, 2.0, 0)
+        assertEquals(null, st.check(599_000))
+        assertEquals(S.Stillness.Event.ALARM, st.check(600_000))
+        assertEquals(null, st.check(630_000))
+        assertEquals(S.Stillness.Event.SEND, st.check(660_000))
+        assertEquals(null, st.check(700_000))   // une seule fois
+    }
+
+    @Test fun movingOrOkResets() {
+        val st = S.Stillness(limitMs = 600_000)
+        st.position(48.0, 2.0, 0)
+        st.position(48.0001, 2.0, 300_000)            // 11 m : encore sur place
+        assertEquals(S.Stillness.Event.ALARM, st.check(600_000))
+        st.reset(610_000)                             // « Je vais bien »
+        assertEquals(null, st.check(1_200_000))
+        st.position(48.001, 2.0, 1_200_000)           // 111 m : il repart
+        assertEquals(null, st.check(1_700_000))
+        assertEquals(S.Stillness.Event.ALARM, st.check(1_800_000))
+    }
+
+    @Test fun settingsAndText() {
+        val s = S.Settings(true, "Léa", "+33 6 12 34 56 78", 15)
+        assertEquals(s, S.fromJson(S.toJson(s))); assertTrue(s.ready)
+        assertTrue(!S.Settings(true, "", "12").ready)
+        val t = S.alertText(app.monivie.data.Sport.HIKING, 15, 45.12345, 6.5, 42)
+        assertTrue("15 min" in t && "mlat=45.12345" in t && "Batterie 42 %" in t && "randonnée" in t)
     }
 }

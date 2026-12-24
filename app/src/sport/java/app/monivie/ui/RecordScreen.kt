@@ -1,6 +1,9 @@
 package app.monivie.ui
 
 import androidx.compose.foundation.layout.heightIn
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.ui.text.style.TextOverflow
 import android.Manifest
 import android.annotation.SuppressLint
@@ -221,12 +224,23 @@ fun RecordScreen(routeId: String?) {
                 )
             } else {
                 LivePanel(live, route?.name, routePts, fields ?: LiveField.DEFAULT, ghost?.second)
+                if (live.alarm) Button(onClick = { Recorder.safeOk(context) }, colors = ButtonDefaults.buttonColors(containerColor = c.bad, contentColor = Color.White),
+                    modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp).fillMaxWidth().heightIn(min = 64.dp), shape = RoundedCornerShape(18.dp)) {
+                    Text("Je vais bien", style = MaterialTheme.typography.titleLarge)
+                }
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     if (live.status == LiveRecording.Status.RUNNING) {
                         ControlButton(Icons.Default.Flag, "Tour", c.text, c.field, 60) { Recorder.lap(context) }
                         Spacer(Modifier.width(28.dp))
                         ControlButton(Icons.Default.Pause, "Pause", c.text, c.field, 76) { Recorder.pause(context) }
+                        val la = live.lat; val lo = live.lon
+                        if (la != null && lo != null) {
+                            Spacer(Modifier.width(28.dp))
+                            ControlButton(Icons.Default.Place, "Ma position", c.text, c.field, 60) {
+                                scope.launch { val ph = withContext(Dispatchers.IO) { app.sportData.safety.phone }; sharePositionBySms(context, la, lo, live.sport, ph) }
+                            }
+                        }
                     } else {
                         ControlButton(Icons.Default.Stop, "Terminer", Color.White, Color(0xFF1C2024), 68) { finishing = true }
                         Spacer(Modifier.width(28.dp))
@@ -504,7 +518,7 @@ private fun OptionChip(icon: ImageVector, label: String, on: Boolean, modifier: 
     }
 }
 
-/** Choix d'une séance de fractionné : les classiques, plus celles créées dans Coach et fractionné. */
+/** Choix d'une séance de fractionné : les classiques, plus celles créées dans Coach et sécurité. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PlanSheet(onDismiss: () -> Unit, onPick: (IntervalPlan?) -> Unit) {

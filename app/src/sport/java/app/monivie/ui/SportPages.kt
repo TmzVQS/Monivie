@@ -615,6 +615,7 @@ fun CoachPage() {
     val (v, plans, privacy) = saved ?: return
     fun set(n: Voice.Settings) { scope.launch(Dispatchers.IO) { app.sportData.voice = n } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SafetyCard()
         MvCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

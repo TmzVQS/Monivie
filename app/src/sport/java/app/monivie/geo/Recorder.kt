@@ -57,6 +57,8 @@ data class LiveRecording(
     val descent: Double = 0.0,
     val speed: Double = 0.0,
     val autoPaused: Boolean = false,
+    /** Alerte d'immobilité en cours : « Je vais bien » attendu. */
+    val alarm: Boolean = false,
     val accuracy: Double? = null,
     val lat: Double? = null,
     val lon: Double? = null,
@@ -91,6 +93,7 @@ object Recorder {
     fun lap(c: Context) = send(c, RecordService.LAP)
     fun pause(c: Context) = send(c, RecordService.PAUSE)
     fun resume(c: Context) = send(c, RecordService.RESUME)
+    fun safeOk(c: Context) = send(c, RecordService.SAFE_OK)
     fun setSport(c: Context, sport: Sport) = send(c, RecordService.SPORT) { putExtra("sport", sport.key) }
 
     /** Enregistrement interrompu (appli arrêtée par le système) à reprendre ou à enregistrer. */
@@ -182,8 +185,11 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private var laps = ArrayList<Long>()
     private var intervals: Intervals? = null
     private var autoLapKm = 0.0
+    private var safety = Safety.Settings()
+    private var still: Safety.Stillness? = null
+    private var ringtone: android.media.Ringtone? = null
     private val tick = object : Runnable {
-        override fun run() { publish(); handler.postDelayed(this, if (screenOn()) 1000 else 5000) }
+        override fun run() { publish(); safetyCheck(); handler.postDelayed(this, if (screenOn() || still?.alarming == true) 1000 else 5000) }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -222,6 +228,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                 status = LiveRecording.Status.RUNNING
                 p.edit { putBoolean("paused", false) }
                 gps()
+                still?.reset(System.currentTimeMillis())
                 if (voice.enabled && voice.sayPause) speaker?.say("Reprise.")
                 publish()
             }
@@ -234,6 +241,10 @@ class RecordService : Service(), LocationListener, SensorEventListener {
                     speaker?.say("Tour ${laps.size}" + (l?.let { ". " + Voice.duration(it.seconds) + ", " + Voice.distance(it.meters) } ?: "") + ".")
                 }
                 publish()
+            }
+            SAFE_OK -> {
+                still?.reset(System.currentTimeMillis()); stopAlarm(); publish()
+                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(ALERT_ID)
             }
             SPORT -> {
                 val s = Sport.of(intent.getStringExtra("sport"))
@@ -268,6 +279,8 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         laps = ArrayList(Laps.fromJson(p.getString("laps", null)))
         voice = app.sportData.voice
         autoLapKm = app.sportData.autoLapKm
+        safety = app.sportData.safety
+        still = if (safety.ready) Safety.Stillness(safety.minutes * 60_000L) else null
         intervals = p.getString("plan", null)?.let { j -> runCatching { IntervalPlan.fromJson(org.json.JSONObject(j)) }.getOrNull() }?.let { plan ->
             val e = p.getString("etape", null)?.split(";")
             Intervals(plan, e?.getOrNull(0)?.toIntOrNull() ?: 0, e?.getOrNull(1)?.toDoubleOrNull() ?: 0.0, e?.getOrNull(2)?.toDoubleOrNull() ?: 0.0)
@@ -316,6 +329,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             Recorder._state.value = Recorder._state.value.copy(accuracy = fix.acc, lat = fix.lat, lon = fix.lon)
             return
         }
+        still?.position(fix.lat, fix.lon, System.currentTimeMillis())
         val kept = b.add(fix)
         if (kept != null) track?.let { app.db.appendTrackPoint(it, index++, kept) }
         coach(b)
@@ -364,6 +378,69 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         }
     }
 
+    // ------------------------------------------------------------ Sécurité
+
+    /** Immobile trop longtemps : alarme, puis SMS au contact si personne ne répond. Rien pendant une pause demandée. */
+    private fun safetyCheck() {
+        val st = still ?: return
+        val now = System.currentTimeMillis()
+        if (status != LiveRecording.Status.RUNNING) { st.reset(now); if (ringtone != null) stopAlarm(); return }
+        when (st.check(now)) {
+            Safety.Stillness.Event.ALARM -> startAlarm()
+            Safety.Stillness.Event.SEND -> { stopAlarm(); sendAlert() }
+            null -> {}
+        }
+    }
+
+    private fun startAlarm() {
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(ALERT_CHANNEL) == null)
+            nm.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "Alertes de sécurité", NotificationManager.IMPORTANCE_HIGH))
+        val ok = PendingIntent.getService(this, 3, Intent(this, RecordService::class.java).setAction(SAFE_OK), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 4, Intent(this, MainActivity::class.java).setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+        runCatching {
+            nm.notify(ALERT_ID, NotificationCompat.Builder(this, ALERT_CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_record)
+                .setContentTitle("Tout va bien ?")
+                .setContentText("Sans réponse dans 1 minute, un SMS part vers " + safety.name.ifBlank { "votre contact" } + ".")
+                .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setContentIntent(open).setFullScreenIntent(open, true).setAutoCancel(true)
+                .addAction(0, "Je vais bien", ok).build())
+        }
+        runCatching {
+            val uri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+                ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)
+            ringtone = android.media.RingtoneManager.getRingtone(this, uri)?.apply {
+                audioAttributes = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build()
+                if (Build.VERSION.SDK_INT >= 28) isLooping = true
+                play()
+            }
+        }
+        if (speaker == null) speaker = Speaker(this)
+        speaker?.say("Tout va bien ? Touchez Je vais bien. Sinon, un message part dans une minute.")
+        speaker?.buzz()
+    }
+
+    private fun stopAlarm() { runCatching { ringtone?.stop() }; ringtone = null }
+
+    private fun sendAlert() {
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val f = builder?.lastFix
+        val battery = runCatching { (getSystemService(BATTERY_SERVICE) as android.os.BatteryManager).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) }.getOrNull()
+        val text = Safety.alertText(builder?.sport ?: Sport.OTHER, safety.minutes, f?.lat, f?.lon, battery?.takeIf { it in 0..100 })
+        val sent = ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED && runCatching {
+            val sms = if (Build.VERSION.SDK_INT >= 31) getSystemService(android.telephony.SmsManager::class.java) else @Suppress("DEPRECATION") android.telephony.SmsManager.getDefault()
+            sms.sendMultipartTextMessage(safety.phone, null, sms.divideMessage(text), null, null)
+        }.isSuccess
+        runCatching {
+            nm.notify(ALERT_ID, NotificationCompat.Builder(this, ALERT_CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_record)
+                .setContentTitle(if (sent) "Alerte envoyée à " + safety.name.ifBlank { safety.phone } else "Alerte non envoyée")
+                .setContentText(if (sent) "Votre position est partie par SMS." else "Autorisez les SMS dans Coach › Sécurité.")
+                .setPriority(NotificationCompat.PRIORITY_HIGH).build())
+        }
+    }
+
     private fun screenOn() = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
 
     private fun publish() {
@@ -382,6 +459,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             laps = laps.toList(),
             plan = intervals?.plan,
             step = intervals?.at(b.movingMs / 1000.0, b.distance),
+            alarm = still?.alarming == true,
         )
         if (System.currentTimeMillis() - lastNotif > 5000) {
             lastNotif = System.currentTimeMillis()
@@ -422,6 +500,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        stopAlarm()
         runCatching { (getSystemService(LOCATION_SERVICE) as LocationManager).removeUpdates(this) }
         runCatching { (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this) }
         runCatching { wake?.release() }
@@ -438,6 +517,9 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         const val SPORT = "app.monivie.enregistrement.SPORT"
         const val LAP = "app.monivie.enregistrement.TOUR"
         const val OPEN = "app.monivie.enregistrement.OUVRIR"
+        const val SAFE_OK = "app.monivie.enregistrement.TOUT_VA_BIEN"
+        private const val ALERT_CHANNEL = "securite"
+        private const val ALERT_ID = 43
         private const val CHANNEL = "enregistrement"
         private const val NOTIF_ID = 42
 

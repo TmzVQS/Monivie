@@ -39,7 +39,7 @@ enum class Page(val title: String) {
     LEADERBOARD("Classement public"),
     PROGRESS("Progrès"),
     GEAR("Matériel"),
-    COACH("Coach et fractionné"),
+    COACH("Coach et sécurité"),
     SEGMENTS("Segments"),
     HEATMAP("Carte de chaleur"),
     IPHONE("iPhone et Apple Watch"),

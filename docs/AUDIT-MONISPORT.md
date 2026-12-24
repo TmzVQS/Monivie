@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.3*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.4*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -57,6 +57,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Carnet de séance sans GPS** | Strava (séances manuelles), Hevy/Strong (muscu), Vertical-Life/KAYA (escalade), MySwimPro (piscine) | Pour les sports où le GPS ne dit rien. **Escalade** : voies et blocs, cotation française de 3 à 9c, style (à vue, flash, enchaînée, essai), cotation max. **Street workout et musculation** : séries, répétitions ou secondes tenues, lest, record signalé tout de suite, minuteur de repos qui vibre. **Natation en bassin** : gros bouton « +1 longueur », bassin 25, 33 ou 50 m, allure aux 100 m. **Skate, BMX, roller** : figures réussies ou ratées, celles déjà maîtrisées. Figures et exercices personnalisés. La séance est gardée à chaque geste (rien de perdu si l'appli est fermée) et l'écran reste allumé. « Vos records » réunit le tout, et « Vos progrès » montre la courbe de chaque exercice, de la cotation max (voie et bloc), de l'allure en bassin et des figures acquises, de la première séance à la dernière. |
 | **BMX et street workout** | Strava | Deux sports en plus : le BMX s'enregistre aussi au GPS, comme le skate et le roller ; les deux partent vers Health Connect (vélo, callisthénie). |
 | **Escalade en plein air** | Vertical-Life, theCrag | Explorer › Escalade montre aussi les falaises et blocs naturels d'OpenStreetMap (climbing=crag/area/boulder), avec cotations, nombre de voies, hauteur et rocher quand ils sont renseignés. Skateparks, pistes de BMX et de roller, parcs de street workout et piscines y étaient déjà. |
+| **Sécurité** | Strava Beacon, Garmin LiveTrack et détection d'incident, Komoot | Sans internet : si vous restez immobile (10 min par défaut) pendant une sortie, le téléphone sonne même en silencieux ; sans « Je vais bien » dans la minute, un SMS part vers votre contact avec la position (lien de carte) et la batterie. Un bouton « Ma position » pendant l'enregistrement prépare le SMS. La pause demandée ne déclenche rien. Réglage dans Coach et sécurité. |
 | **Vitesse max** | Strava, Garmin | Sur chaque sortie GPS : la meilleure moyenne sur 5 s (un saut du GPS ne compte pas). C'est le chiffre du skate, du BMX, du roller et du VTT en descente. Masquée si la trace ne colle pas à la distance annoncée par la montre. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
@@ -82,7 +83,7 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 114 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 117 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;
