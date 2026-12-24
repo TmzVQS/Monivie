@@ -224,6 +224,7 @@ fun SubScreen(page: Page, padding: PaddingValues) {
                 Page.UPDATES -> UpdatesPage()
                 Page.OFFLINE, Page.SENSORS, Page.LEADERBOARD, Page.PROGRESS, Page.GEAR, Page.COACH, Page.SEGMENTS, Page.HEATMAP -> Flavor.PageContent(page)
                 Page.IPHONE -> IphonePage()
+                Page.WEEK -> WeekPage()
                 Page.ABOUT -> AboutPage()
             }
         }

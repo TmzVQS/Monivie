@@ -53,6 +53,7 @@ import app.monivie.data.Category
 import app.monivie.data.Fmt
 import app.monivie.data.Metric
 import app.monivie.data.Period
+import app.monivie.data.WeekSummary
 import app.monivie.data.Scores
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -83,6 +84,7 @@ private fun Metric.showsLatest(): Boolean = category == Category.BODY || this in
 enum class TodaySection(val key: String, val title: String, val category: Category?) {
     SCORES("scores", "Scores du jour", null),
     ESSENTIALS("essentials", "L'essentiel", null),
+    WEEK("week", "Résumé de la semaine", null),
     SLEEP("sleep", "Sommeil de la nuit", Category.SLEEP),
     ENERGY("energy", "Énergie", null),
     HEART("heart", "Cœur et circulation", Category.HEART),
@@ -119,6 +121,8 @@ data class TodayModel(
     val sections: List<TodaySection>,
     val workouts: List<WorkoutRow> = emptyList(),
     val essentials: List<Essential> = emptyList(),
+    /** Dernière semaine terminée avant le jour affiché. */
+    val week: WeekSummary? = null,
 )
 
 /** Une mesure du bloc « L'essentiel » : dernière valeur (même ancienne) et les 30 derniers jours. */
@@ -150,6 +154,7 @@ fun MonivieApp.todayModel(day: LocalDate): TodayModel {
     val cards = CARD_METRICS.mapValues { (_, metrics) ->
         metrics.filter { it in have && it.key !in hiddenMetrics }.mapNotNull { m -> tile(m, day) }
     }.filterValues { it.isNotEmpty() }
+    val sections = TodaySection.ordered(prefs.todayOrder).filter { it.key !in prefs.todayHidden }
     return TodayModel(
         scores = Triple(Scores.recovery(src, day), Scores.sleep(src, day), Scores.strain(src, day)),
         sleepTotal = repo.value(Metric.SLEEP_TOTAL, day),
@@ -157,9 +162,10 @@ fun MonivieApp.todayModel(day: LocalDate): TodayModel {
         cards = cards,
         anyData = have.isNotEmpty(),
         energy = repo.energy(day),
-        sections = TodaySection.ordered(prefs.todayOrder).filter { it.key !in prefs.todayHidden },
+        sections = sections,
         workouts = repo.workouts(day, day).map { WorkoutRow(it, repo.workoutEnergy(it)) },
         essentials = prefs.todayEssentials.mapNotNull { k -> Metric.of(k)?.let { essential(it, day) } },
+        week = if (TodaySection.WEEK in sections) weekSummary(Period.WEEK.shift(day, -1)) else null,
     )
 }
 
@@ -259,6 +265,9 @@ fun TodayScreen(padding: PaddingValues) {
                         EnergyCard(m.energy, today = day == today, onInfo = { energyInfo = true }, onProfile = { nav.push(Route.Sub(Page.PROFILE)) })
                     }
                     TodaySection.ESSENTIALS -> if (m.essentials.isNotEmpty()) item(key = "essentials") { EssentialsCard(m.essentials, day) }
+                    TodaySection.WEEK -> m.week?.takeIf { it.sentences.isNotEmpty() }?.let { w ->
+                        item(key = "week") { WeekCard(w) { nav.openWeek(w.start) } }
+                    }
                     TodaySection.SPORT -> if (m.workouts.isNotEmpty()) item(key = "sport") {
                         MvCard(onClick = { nav.tab = Tab.SPORT }) {
                             CardHeader(Category.ACTIVITY, "Séances de sport", trailing = "${Fmt.num(m.workouts.sumOf { it.energy.activeKcal }, 0)} kcal")

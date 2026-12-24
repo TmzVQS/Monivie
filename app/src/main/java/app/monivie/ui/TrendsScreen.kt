@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,6 +87,12 @@ fun TrendsScreen(padding: PaddingValues) {
                 IconButton(onClick = { day = period.shift(day, 1) }, enabled = canNext) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Suivant", tint = if (canNext) c.text else c.separator)
                 }
+            }
+        }
+        if (period == Period.WEEK && rows?.isNotEmpty() == true) item(key = "resume") {
+            Spacer(Modifier.height(12.dp))
+            SettingGroup {
+                SettingRow("Résumé de la semaine", "En quelques phrases, avec les chiffres", Icons.AutoMirrored.Filled.Notes, c.accent) { nav.openWeek(day) }
             }
         }
         val r = rows

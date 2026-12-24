@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.monivie.data.Fmt
 import app.monivie.data.Metric
+import app.monivie.data.Plausible
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -47,21 +48,24 @@ import java.time.format.DateTimeFormatter
 
 /** Un formulaire de saisie : un ou plusieurs champs. */
 private data class Form(val title: String, val fields: List<Field>)
-private data class Field(val metric: Metric, val label: String, val min: Double, val max: Double, val optional: Boolean = false)
+private data class Field(val metric: Metric, val label: String, val optional: Boolean = false) {
+    val min get() = Plausible.range(metric).start
+    val max get() = Plausible.range(metric).endInclusive
+}
 
 private val FORMS = listOf(
     Form("Tension artérielle", listOf(
-        Field(Metric.SYSTOLIC, "Systolique (mmHg)", 60.0, 260.0),
-        Field(Metric.DIASTOLIC, "Diastolique (mmHg)", 30.0, 160.0),
-        Field(Metric.HR_SPOT, "Pouls (bpm, facultatif)", 25.0, 230.0, optional = true),
+        Field(Metric.SYSTOLIC, "Systolique (mmHg)"),
+        Field(Metric.DIASTOLIC, "Diastolique (mmHg)"),
+        Field(Metric.HR_SPOT, "Pouls (bpm, facultatif)", optional = true),
     )),
-    Form("Poids", listOf(Field(Metric.WEIGHT, "Poids (kg)", 20.0, 350.0))),
-    Form("Masse grasse", listOf(Field(Metric.FAT_RATIO, "Masse grasse (%)", 2.0, 75.0))),
-    Form("Fréquence cardiaque au repos", listOf(Field(Metric.HR_RESTING, "FC au repos (bpm)", 25.0, 200.0))),
-    Form("Pouls", listOf(Field(Metric.HR_SPOT, "Pouls (bpm)", 25.0, 230.0))),
-    Form("Saturation en oxygène", listOf(Field(Metric.SPO2, "SpO₂ (%)", 50.0, 100.0))),
-    Form("Température", listOf(Field(Metric.BODY_TEMP, "Température (°C)", 30.0, 44.0))),
-    Form("Glycémie", listOf(Field(Metric.GLUCOSE, "Glycémie (mmol/L)", 1.0, 40.0))),
+    Form("Poids", listOf(Field(Metric.WEIGHT, "Poids (kg)"))),
+    Form("Masse grasse", listOf(Field(Metric.FAT_RATIO, "Masse grasse (%)"))),
+    Form("Fréquence cardiaque au repos", listOf(Field(Metric.HR_RESTING, "FC au repos (bpm)"))),
+    Form("Pouls", listOf(Field(Metric.HR_SPOT, "Pouls (bpm)"))),
+    Form("Saturation en oxygène", listOf(Field(Metric.SPO2, "SpO₂ (%)"))),
+    Form("Température", listOf(Field(Metric.BODY_TEMP, "Température (°C)"))),
+    Form("Glycémie", listOf(Field(Metric.GLUCOSE, "Glycémie (mmol/L)"))),
 )
 
 private fun formFor(m: Metric?): Form = FORMS.firstOrNull { f -> f.fields.first().metric == m || (m == Metric.DIASTOLIC && f.title.startsWith("Tension")) } ?: FORMS[0]

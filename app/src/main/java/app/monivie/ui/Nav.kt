@@ -43,6 +43,7 @@ enum class Page(val title: String) {
     SEGMENTS("Segments"),
     HEATMAP("Carte de chaleur"),
     IPHONE("iPhone et Apple Watch"),
+    WEEK("Résumé de la semaine"),
     ABOUT("À propos et confidentialité"),
 }
 
@@ -66,6 +67,8 @@ class Nav {
     val stack = mutableStateListOf<Route>()
     /** Jour affiché sur « Aujourd'hui » (garde le jour choisi en revenant d'un détail). */
     var day by androidx.compose.runtime.mutableStateOf(LocalDate.now())
+    /** Un jour de la semaine résumée (page « Résumé de la semaine »). */
+    var weekDay by androidx.compose.runtime.mutableStateOf(LocalDate.now())
     /** Date du jour à la dernière ouverture de l'appli (pour passer au jour suivant après minuit). */
     var openedOn: LocalDate = LocalDate.now()
     /** Formulaire de saisie manuelle ouvert (mesure proposée par défaut). */
@@ -77,6 +80,7 @@ class Nav {
     fun push(r: Route) { stack += r }
     fun pop(): Boolean = if (stack.isNotEmpty()) { stack.removeAt(stack.lastIndex); true } else false
     fun openMetric(m: Metric, period: Period = Period.MONTH, day: LocalDate = LocalDate.now()) = push(Route.Detail(m, period, day))
+    fun openWeek(day: LocalDate) { weekDay = day; push(Route.Sub(Page.WEEK)) }
     fun openManual(m: Metric? = null) { manualEntry = m; manualOpen = true }
 }
 

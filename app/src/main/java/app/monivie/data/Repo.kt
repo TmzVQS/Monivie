@@ -299,6 +299,16 @@ class Repo(
     fun series(metric: Metric, from: LocalDate, to: LocalDate): Map<LocalDate, Double> =
         db.daily(metric, from, to).mapNotNull { (d, m) -> resolve(m, metric)?.let { d to it } }.toMap(sortedMapOf())
 
+    /**
+     * D'où vient la valeur retenue chaque jour : toutes les applis du groupe prioritaire (« hc:montre+hc:téléphone »).
+     * Sert à ne pas comparer deux périodes mesurées par des appareils différents.
+     */
+    fun origins(metric: Metric, from: LocalDate, to: LocalDate): Map<LocalDate, String> =
+        db.daily(metric, from, to).filterValues { it.isNotEmpty() }.mapValues { (_, bySource) ->
+            val best = bySource.keys.minOf(::rank)
+            bySource.keys.filter { rank(it) == best }.sorted().joinToString("+")
+        }
+
     fun value(metric: Metric, day: LocalDate): Double? = series(metric, day, day)[day]
 
     /** Dernière valeur connue au plus tard le jour donné. */

@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import app.monivie.BuildConfig
+import app.monivie.data.BloodPressure
 import app.monivie.data.Category
 import app.monivie.data.Fmt
 import app.monivie.data.Kind
@@ -163,33 +164,22 @@ class Report(private val context: Context, private val repo: Repo, private val p
         w.paragraph("Sources : " + sources.joinToString(", "), Styles.small)
     }
 
-    /** Classification d'une tension (seuils ESH 2023, mesure au cabinet). */
-    fun bpClass(sys: Double, dia: Double): String = when {
-        sys >= 180 || dia >= 110 -> "HTA grade 3"
-        sys >= 160 || dia >= 100 -> "HTA grade 2"
-        sys >= 140 || dia >= 90 -> "HTA grade 1"
-        sys >= 130 || dia >= 85 -> "Normale haute"
-        sys >= 120 || dia >= 80 -> "Normale"
-        else -> "Optimale"
-    }
-
     private fun bloodPressure(w: Writer, o: ReportOptions) {
-        val sys = repo.samples(Metric.SYSTOLIC, o.from, o.to)
-        val dia = repo.samples(Metric.DIASTOLIC, o.from, o.to).associateBy { it.time to it.source }
         val pulse = repo.samples(Metric.HR_SPOT, o.from, o.to).associateBy { it.time }
-        val readings = sys.mapNotNull { s -> dia[s.time to s.source]?.let { Triple(s, it, pulse[s.time]) } }
+        val readings = BloodPressure.readings(repo.samples(Metric.SYSTOLIC, o.from, o.to), repo.samples(Metric.DIASTOLIC, o.from, o.to))
+            .map { Triple(it.systolic, it.diastolic, pulse[it.systolic.time]) }
         if (readings.isEmpty()) return
         w.section("Tension artérielle", keep = 90f)
         val ms = readings.map { it.first.value }.average()
         val md = readings.map { it.second.value }.average()
-        val home = ms >= 135 || md >= 85
+        val home = BloodPressure.aboveHome(ms, md)
         w.paragraph(
             "${readings.size} mesures. Moyenne ${Fmt.num(ms, 0)}/${Fmt.num(md, 0)} mmHg. " +
                 (if (home) "Moyenne au-dessus du seuil d'hypertension en automesure (135/85 mmHg)."
                 else "Moyenne sous le seuil d'hypertension en automesure (135/85 mmHg)."),
             Styles.body,
         )
-        val counts = readings.groupingBy { bpClass(it.first.value, it.second.value) }.eachCount()
+        val counts = readings.groupingBy { BloodPressure.classify(it.first.value, it.second.value) }.eachCount()
         val order = listOf("Optimale", "Normale", "Normale haute", "HTA grade 1", "HTA grade 2", "HTA grade 3")
         w.paragraph("Répartition (seuils ESH) : " + order.filter { (counts[it] ?: 0) > 0 }.joinToString(" · ") { "$it ${counts[it]}" }, Styles.small)
         if (!o.bpReadings) return
@@ -201,7 +191,7 @@ class Report(private val context: Context, private val repo: Repo, private val p
             val t = Instant.ofEpochMilli(s.time).atZone(zone)
             w.tableRow(
                 listOf(Fmt.date(t.toLocalDate()), t.format(timeF), "${Fmt.num(s.value, 0)} / ${Fmt.num(d.value, 0)}",
-                    p?.let { Fmt.num(it.value, 0) } ?: "—", bpClass(s.value, d.value)),
+                    p?.let { Fmt.num(it.value, 0) } ?: "—", BloodPressure.classify(s.value, d.value)),
                 cols, shaded = i % 2 == 1,
             )
         }
