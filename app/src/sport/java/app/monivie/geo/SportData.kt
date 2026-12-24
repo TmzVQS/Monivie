@@ -330,7 +330,8 @@ class SportData(private val db: Db, private val repo: Repo) {
 enum class LiveField(val key: String, val label: String) {
     DISTANCE("distance", "Distance"), SPEED("allure", "Allure ou vitesse"), AVG("moyenne", "Allure ou vitesse moyenne"),
     ASCENT("denivele", "Dénivelé +"), HR("pouls", "Pouls"), MOVING("mouvement", "Temps en mouvement"),
-    ALTITUDE("altitude", "Altitude"), CADENCE("cadence", "Cadence"), LAP("tour", "Temps du tour");
+    ALTITUDE("altitude", "Altitude"), CADENCE("cadence", "Cadence"), LAP("tour", "Temps du tour"),
+    SUNSET("soleil", "Temps avant la nuit"), HOME("retour", "Retour au départ");
     companion object { val DEFAULT = listOf(DISTANCE, SPEED, ASCENT) }
 }
 

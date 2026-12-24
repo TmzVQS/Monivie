@@ -598,3 +598,29 @@ class SafetyTest {
         assertTrue("15 min" in t && "mlat=45.12345" in t && "Batterie 42 %" in t && "randonnée" in t)
     }
 }
+
+class DaylightTest {
+    private fun utc(s: String) = java.time.Instant.parse(s).toEpochMilli()
+    private fun near(expected: String, actual: Long?) =
+        assertTrue("$expected vs ${actual?.let { java.time.Instant.ofEpochMilli(it) }}", actual != null && kotlin.math.abs(actual - utc(expected)) < 4 * 60_000)
+
+    @Test fun sunsetParisAndSydney() {
+        // Paris : 24 déc. coucher 16:59 heure locale (15:59 UTC) ; 21 juin 21:58 (19:58 UTC)
+        near("2026-12-24T15:59:00Z", app.monivie.geo.Daylight.sunset(48.8566, 2.3522, utc("2026-12-24T09:00:00Z")))
+        near("2026-06-21T19:58:00Z", app.monivie.geo.Daylight.sunset(48.8566, 2.3522, utc("2026-06-21T18:00:00Z")))
+        // Chamonix, après le coucher : toujours le même jour
+        near("2026-12-24T15:50:00Z", app.monivie.geo.Daylight.sunset(45.92, 6.87, utc("2026-12-24T20:00:00Z")))
+        // Pas de coucher au cercle polaire en été
+        assertEquals(null, app.monivie.geo.Daylight.sunset(78.2, 15.6, utc("2026-06-21T12:00:00Z")))
+    }
+
+    @Test fun lateWhenReturnEndsAtNight() {
+        val D = app.monivie.geo.Daylight
+        val now = utc("2026-12-24T15:20:00Z")   // 40 min avant la nuit à Paris
+        val pts = listOf(GeoPoint(48.8566, 2.3522), GeoPoint(48.8566 + 0.045, 2.3522)) // 5 km au nord
+        val walk = D.status(pts, 1.2, now)!!    // 6,25 km à 1,2 m/s : ~87 min
+        assertTrue(walk.late); val w = D.warning(walk)
+        assertTrue(w, Regex("couche dans 3[6-9] minutes, et il vous faut environ 1 heure 2[5-9]").containsMatchIn(w))
+        assertTrue(!D.status(pts, 8.0, now)!!.late) // à vélo, 13 min : ça passe
+    }
+}

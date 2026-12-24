@@ -181,6 +181,9 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private var voice = Voice.Settings()
     private var announcer: Announcer? = null
     private var paceAlert: ZoneAlert? = null
+    /** Alerte « la nuit tombe » : dite une seule fois par sortie. */
+    private var nightWarned = false
+    private var lastDaylight = 0L
     private var hrAlert: ZoneAlert? = null
     private var laps = ArrayList<Long>()
     private var intervals: Intervals? = null
@@ -288,6 +291,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         val b = builder!!
         announcer = Announcer(voice).also { it.resumeAt(b.distance, b.movingMs / 1000.0) }
         // Les alertes d'allure et de pouls se taisent pendant un fractionné : ses récupérations sont lentes exprès.
+        nightWarned = false; lastDaylight = 0L
         paceAlert = if (voice.paceAlert && sport.usesPace && intervals == null) ZoneAlert(1000.0 / voice.paceSlow, 1000.0 / voice.paceFast) else null
         hrAlert = if (voice.hrAlert && intervals == null) ZoneAlert(voice.hrLow.toDouble(), voice.hrHigh.toDouble()) else null
         if (speaker == null && (voice.enabled || intervals != null || paceAlert != null || hrAlert != null)) speaker = Speaker(this)
@@ -371,6 +375,18 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         hrAlert?.let { a ->
             val hr = hub?.now()?.hr?.takeIf { it > 0 && !b.autoPaused }
             a.check(hr, moving)?.let { side -> hr?.let { speaker?.say(Voice.hrAlert(side, it)) }; if (side != 0) speaker?.buzz() }
+        }
+        // Rando, VTT… : prévenir une fois si le retour au départ risque de finir de nuit
+        if (!nightWarned && b.distance > 1000) {
+            val now = System.currentTimeMillis()
+            if (now - lastDaylight > 60_000) {
+                lastDaylight = now
+                Daylight.status(b.points, b.movingMs.takeIf { it > 0 }?.let { b.distance / (it / 1000.0) } ?: 0.0, now)?.takeIf { it.late }?.let { s ->
+                    nightWarned = true
+                    if (speaker == null) speaker = Speaker(this)
+                    speaker?.say(Daylight.warning(s)); speaker?.buzz()
+                }
+            }
         }
         if (voice.enabled && announcer?.due(b.distance, moving) == true) {
             val split = b.kmTimes.takeIf { it.isNotEmpty() }?.let { k -> (k.last() - (k.getOrNull(k.size - 2) ?: 0L)) / 1000.0 }

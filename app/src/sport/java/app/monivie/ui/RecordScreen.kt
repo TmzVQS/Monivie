@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import app.monivie.data.Fmt
 import app.monivie.data.Sport
 import app.monivie.geo.LiveField
+import app.monivie.geo.Daylight
 import app.monivie.geo.Geo
 import app.monivie.geo.GeoPoint
 import app.monivie.geo.IntervalPlan
@@ -268,8 +269,10 @@ fun RecordScreen(routeId: String?) {
 private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<GeoPoint>, fields: List<LiveField>, ghost: Ghost? = null) {
     val c = Palette.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        val night = if (live.distance > 1000) Daylight.status(live.points, live.avgSpeed, System.currentTimeMillis())?.takeIf { it.late } else null
         val banner = when {
             live.status == LiveRecording.Status.PAUSED -> "En pause" to c.textSecondary
+            night != null -> "Nuit dans " + minText(night.toSunsetMs) + " · retour ~" + minText(night.returnMs ?: 0) to Color(0xFFF5A524)
             live.autoPaused -> "Pause automatique : vous êtes arrêté" to Color(0xFFF5A524)
             else -> null
         }
@@ -326,6 +329,9 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
     }
 }
 
+/** « 15 min », « 1 h 05 » : une durée qu'on ne confond pas avec une heure. */
+private fun minText(ms: Long): String { val m = (ms / 60_000).toInt(); return if (m < 60) "$m min" else "${m / 60} h " + "%02d".format(m % 60) }
+
 /** Valeur, unité et nom d'un chiffre choisi pour l'écran d'enregistrement. */
 private fun liveValue(f: LiveField, live: LiveRecording): Triple<String, String?, String> = when (f) {
     LiveField.DISTANCE -> Triple(kmText(live.distance), "km", "Distance")
@@ -336,6 +342,10 @@ private fun liveValue(f: LiveField, live: LiveRecording): Triple<String, String?
     LiveField.MOVING -> Triple(RecordService.chrono(live.movingMs), null, "En mouvement")
     LiveField.ALTITUDE -> Triple(live.altitude?.let { Fmt.num(it, 0) } ?: "–", "m", "Altitude")
     LiveField.CADENCE -> Triple(live.sensors.cadence?.let { Fmt.num(it, 0) } ?: "–", if (live.sport.usesPace) "pas/min" else "tr/min", "Cadence")
+    LiveField.SUNSET -> Daylight.status(live.points, live.avgSpeed, System.currentTimeMillis())?.toSunsetMs
+        .let { ms -> Triple(if (ms == null) "–" else if (ms <= 0) "Nuit" else minText(ms), null, "Avant la nuit") }
+    LiveField.HOME -> Daylight.status(live.points, live.avgSpeed, System.currentTimeMillis())
+        .let { s -> Triple(s?.let { kmText(it.homeM * Daylight.DETOUR) } ?: "–", "km", s?.returnMs?.let { "Retour ~" + minText(it) } ?: "Retour au départ") }
     LiveField.LAP -> {
         val now = live.points.lastOrNull()?.t
         val start = live.laps.lastOrNull() ?: live.points.firstOrNull()?.t
