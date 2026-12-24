@@ -76,6 +76,12 @@ fun SafetyCard() {
             }
             Text("Une pause que vous demandez (bouton Pause) ne déclenche rien.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
                 modifier = Modifier.padding(top = 4.dp))
+            Text("Balise : ma position par SMS pendant la sortie", style = MaterialTheme.typography.labelLarge, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0 to "Non", 15 to "15 min", 30 to "30 min", 60 to "1 h").forEach { (m, l) -> FilterChip(cur.beacon == m, { save(cur.copy(beacon = m)) }, { Text(l) }) }
+            }
+            if (cur.beacon > 0) Text("Un SMS au départ, puis toutes les ${if (cur.beacon >= 60) "heures" else "${cur.beacon} minutes"} : distance, durée, position et batterie. " +
+                "Sans internet ; chaque SMS est compté par votre forfait.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
             when {
                 !smsOk -> Text("Autoriser l'envoi de SMS", style = MaterialTheme.typography.labelLarge, color = c.accent,
                     modifier = Modifier.padding(top = 8.dp).clickable { ask.launch(Manifest.permission.SEND_SMS) })

@@ -325,6 +325,8 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         autoLapKm = app.sportData.autoLapKm
         safety = app.sportData.safety
         still = if (safety.ready) Safety.Stillness(safety.minutes * 60_000L) else null
+        // Balise : un SMS au départ d'une nouvelle sortie ; à la reprise d'une sortie interrompue, le prochain point dans N minutes
+        beaconStartPending = saved.isEmpty(); lastBeacon = System.currentTimeMillis()
         intervals = p.getString("plan", null)?.let { j -> runCatching { IntervalPlan.fromJson(org.json.JSONObject(j)) }.getOrNull() }?.let { plan ->
             val e = p.getString("etape", null)?.split(";")
             Intervals(plan, e?.getOrNull(0)?.toIntOrNull() ?: 0, e?.getOrNull(1)?.toDoubleOrNull() ?: 0.0, e?.getOrNull(2)?.toDoubleOrNull() ?: 0.0)
@@ -505,7 +507,33 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     // ------------------------------------------------------------ Sécurité
 
     /** Immobile trop longtemps : alarme, puis SMS au contact si personne ne répond. Rien pendant une pause demandée. */
+    private var lastBeacon = 0L
+    private var beaconStartPending = false
+
+    /** Balise par SMS : au premier point GPS du départ, puis toutes les N minutes de sortie (pas en pause). */
+    private fun beaconCheck() {
+        if (!safety.ready || safety.beacon <= 0) return
+        val now = System.currentTimeMillis()
+        val f = builder?.lastFix
+        if (beaconStartPending) { if (f == null) return; beaconStartPending = false; lastBeacon = now; sendBeacon(true); return }
+        if (status == LiveRecording.Status.RUNNING && now - lastBeacon >= safety.beacon * 60_000L) { lastBeacon = now; sendBeacon(false) }
+    }
+
+    private fun sendBeacon(start: Boolean) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) return
+        val b = builder ?: return
+        val f = b.lastFix
+        val battery = runCatching { (getSystemService(BATTERY_SERVICE) as android.os.BatteryManager).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) }.getOrNull()
+        val elapsed = elapsedBefore + if (status == LiveRecording.Status.RUNNING) System.currentTimeMillis() - activeSince else 0
+        val text = Safety.beaconText(b.sport, start, f?.lat, f?.lon, b.distance / 1000, elapsed / 60_000, battery?.takeIf { it in 0..100 })
+        runCatching {
+            val sms = if (Build.VERSION.SDK_INT >= 31) getSystemService(android.telephony.SmsManager::class.java) else @Suppress("DEPRECATION") android.telephony.SmsManager.getDefault()
+            sms.sendMultipartTextMessage(safety.phone, null, sms.divideMessage(text), null, null)
+        }
+    }
+
     private fun safetyCheck() {
+        beaconCheck()
         val st = still ?: return
         val now = System.currentTimeMillis()
         if (status != LiveRecording.Status.RUNNING) { st.reset(now); if (ringtone != null) stopAlarm(); return }

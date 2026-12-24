@@ -904,3 +904,13 @@ class ReminderTest {
         assertEquals(null, R.next(s.copy(days = emptySet()), java.time.LocalDateTime.of(2026, 12, 22, 10, 0)))
     }
 }
+
+class BeaconTest {
+    private val S = app.monivie.geo.Safety
+    @Test fun texts() {
+        assertEquals("Moni-sport : je pars (randonnée). Je suis ici : https://www.openstreetmap.org/?mlat=45.00000&mlon=6.00000#map=17/45.00000/6.00000 Batterie 80 %.",
+            S.beaconText(app.monivie.data.Sport.HIKING, true, 45.0, 6.0, 0.0, 0, 80))
+        assertTrue(S.beaconText(app.monivie.data.Sport.HIKING, false, 45.0, 6.0, 12.34, 65, null).startsWith("Moni-sport : tout va bien, 12,3 km en 1 h 05."))
+    }
+    @Test fun saved() = assertEquals(30, S.fromJson(S.toJson(app.monivie.geo.Safety.Settings(beacon = 30))).beacon)
+}
