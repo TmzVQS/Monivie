@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.30*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.31*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -79,7 +79,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Itinéraires sans réseau** | Komoot, OsmAnd, Locus (routage hors ligne) | Si l'appli libre BRouter (F-Droid, Google Play) est installée avec les données de la région, le créateur de parcours et les boucles proposées (rando, course, balade, vélo, VTT, roller) sont calculés sur le téléphone, sans réseau, avec les mêmes profils qu'en ligne (le profil course et balade est livré avec Moni-sport). Sinon, le serveur brouter.de prend le relais. Vérifié en mode avion : tracé de 1,45 km, boucles course de 8 km et VTT de 25 km. |
 | **Météo** | Strava (météo de la sortie), Garmin, Komoot | Carte « Météo » sur l'accueil : prochaines heures (température, pluie, vent), meilleur créneau de la journée et conseils (orage, pluie, rafales, chaleur, gel, UV). Open-Meteo, gratuit et sans compte ; la position envoyée est arrondie à 10 km. La prévision est gardée : elle reste lisible hors ligne et sert à noter le temps qu'il faisait sur chaque sortie (« 9 °C · nuageux · vent 11 km/h »), même sans réseau. |
 | **Dynamique de course** | Garmin (longueur de foulée, analyse de la foulée), Coros | Sur chaque course : longueur de foulée (vitesse GPS ÷ cadence du capteur ou du téléphone), cadence en courant, tableau kilomètre par kilomètre (allure, cadence, foulée) et conseil : cadence basse, foulée qui raccourcit ou cadence qui baisse en fin de sortie (fatigue), ou endurance tenue. Les arrêts et la marche sont écartés. |
-| **Fiches technique** | Freeletics, Nike Training Club, Caliverse (vidéos de démonstration) | « Comment faire » sous chaque exercice de street workout et de musculation (23 fiches) : silhouette animée dessinée par l'appli (aucune vidéo, rien à télécharger), muscles travaillés, points clés, erreurs fréquentes, version plus facile et plus dure. |
+| **Fiches technique** | Freeletics, Nike Training Club, Caliverse (vidéos de démonstration) | « Comment faire » sous chaque exercice de street workout et de musculation (23 fiches, toutes animées depuis 1.3.31, dont le muscle-up en trois temps) : silhouette animée dessinée par l'appli (aucune vidéo, rien à télécharger), muscles travaillés, points clés, erreurs fréquentes, version plus facile et plus dure. |
 | **Vitesse max** | Strava, Garmin | Sur chaque sortie GPS : la meilleure moyenne sur 5 s (un saut du GPS ne compte pas). C'est le chiffre du skate, du BMX, du roller et du VTT en descente. Masquée si la trace ne colle pas à la distance annoncée par la montre. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.

@@ -21,13 +21,15 @@ object Technique {
     }
 
     /** Agrès dessiné : sol, barre fixe, barres parallèles, banc. */
-    enum class Prop { FLOOR, BAR, PARALLEL, BENCH }
+    enum class Prop { FLOOR, BAR, PARALLEL, BENCH, LEG_PRESS }
 
     data class Sheet(
         val name: String, val muscles: String, val cues: List<String>, val mistakes: List<String>,
         val easier: String, val harder: String, val a: Pose? = null, val b: Pose? = null, val prop: Prop = Prop.FLOOR,
         /** Vue de face : les deux côtés du corps dessinés pareil. */
         val front: Boolean = false,
+        /** Troisième position (muscle-up : suspendu → poitrine à la barre → au-dessus). */
+        val c: Pose? = null,
     )
 
     private fun p(x: Number, y: Number) = P(x.toFloat(), y.toFloat())
@@ -70,6 +72,22 @@ object Technique {
     private val curlLow = Pose(p(.52, .12), p(.50, .23), p(.50, .38), p(.52, .52), p(.50, .52), p(.50, .71), p(.50, .90))
     private val curlTop = curlLow.copy(hand = p(.60, .27))
 
+    private val muHang = Pose(p(.54, .49), p(.50, .54), p(.50, .46), p(.50, .38), p(.50, .80), p(.49, .90), p(.47, .99))
+    private val muChest = Pose(p(.53, .31), p(.47, .40), p(.40, .46), p(.50, .38), p(.45, .64), p(.44, .78), p(.42, .90))
+    private val muTop = Pose(p(.56, .08), p(.52, .18), p(.51, .28), p(.50, .38), p(.46, .42), p(.47, .56), p(.44, .68))
+    private val leverTuck = Pose(p(.66, .50), p(.58, .46), p(.66, .34), p(.74, .22), p(.42, .48), p(.47, .36), p(.36, .40))
+    private val leverFull = Pose(p(.66, .50), p(.58, .46), p(.66, .34), p(.74, .22), p(.36, .46), p(.22, .46), p(.08, .46))
+    private val hsA = Pose(p(.58, .74), p(.50, .66), p(.47, .78), p(.44, .90), p(.50, .40), p(.50, .23), p(.50, .06),
+        elbow2 = p(.53, .78), hand2 = p(.56, .90))
+    private val hsB = hsA.copy(hip = p(.49, .40), knee = p(.48, .23), foot = p(.47, .06))
+    private val plancheTuck = Pose(p(.70, .66), p(.60, .70), p(.55, .80), p(.50, .90), p(.45, .70), p(.52, .62), p(.42, .65))
+    private val plancheFull = Pose(p(.70, .66), p(.60, .70), p(.55, .80), p(.50, .90), p(.35, .70), p(.20, .70), p(.05, .70))
+    // Extension à la poulie, coudes collés au corps
+    private val triLow = Pose(p(.53, .12), p(.50, .23), p(.51, .38), p(.64, .30), p(.50, .52), p(.50, .71), p(.50, .90))
+    private val triTop = triLow.copy(hand = p(.58, .53))
+    private val legPressLow = Pose(p(.14, .50), p(.20, .58), p(.27, .72), p(.34, .76), p(.33, .80), p(.46, .56), p(.60, .64))
+    private val legPressTop = legPressLow.copy(knee = p(.54, .64), foot = p(.74, .52))
+
     val SHEETS: List<Sheet> = listOf(
         Sheet("Pompes", "Pectoraux, triceps, épaules, gainage",
             listOf("Mains un peu plus larges que les épaules, doigts vers l'avant", "Corps droit de la tête aux talons, fessiers serrés",
@@ -90,7 +108,7 @@ object Technique {
             listOf("Traction explosive vers la poitrine, pas vers le menton", "Passer les poignets au-dessus de la barre en penchant le buste",
                 "Finir par un dips sur la barre"),
             listOf("Passer un bras après l'autre (poulet)", "Prise trop basse sans fausse prise"),
-            "10 tractions strictes et 15 dips d'abord, puis tractions à la poitrine", "Muscle-up strict, lent, puis lesté", pullLow, pullTop, Prop.BAR, front = true),
+            "10 tractions strictes et 15 dips d'abord, puis tractions à la poitrine", "Muscle-up strict, lent, puis lesté", muHang, muChest, Prop.BAR, c = muTop),
         Sheet("Squats", "Cuisses, fessiers, gainage",
             listOf("Pieds largeur d'épaules, pointes légèrement ouvertes", "Hanches en arrière comme pour s'asseoir, dos droit",
                 "Genoux dans l'axe des pieds", "Descendre cuisses parallèles au sol, pousser dans les talons"),
@@ -123,11 +141,11 @@ object Technique {
             listOf("Bras tendus, épaules basses", "Jambes tendues à l'horizontale", "Pointes de pieds tendues"),
             listOf("Épaules qui remontent", "Genoux pliés sans le vouloir"), "Genoux pliés (tuck), un pied au sol", "V-sit", lsit, lsitHold, Prop.PARALLEL),
         Sheet("Front lever", "Dos, abdominaux, épaules", listOf("Bras tendus, épaules basses", "Corps à l'horizontale, gainé", "Tirer la barre vers les hanches"),
-            listOf("Bassin qui tombe", "Bras pliés"), "Tuck (genoux à la poitrine), puis une jambe tendue", "Front lever complet, puis tractions en front lever"),
+            listOf("Bassin qui tombe", "Bras pliés"), "Tuck (genoux à la poitrine), puis une jambe tendue", "Front lever complet, puis tractions en front lever", leverTuck, leverFull, Prop.BAR),
         Sheet("Équilibre sur les mains", "Épaules, poignets, gainage", listOf("Mains largeur d'épaules, doigts écartés", "Corps aligné, regard entre les mains",
-            "Corriger avec les doigts et la paume"), listOf("Dos cambré (banane)", "Bras pliés"), "Contre un mur, ventre face au mur", "Sans mur, puis pompes en équilibre"),
+            "Corriger avec les doigts et la paume"), listOf("Dos cambré (banane)", "Bras pliés"), "Contre un mur, ventre face au mur", "Sans mur, puis pompes en équilibre", hsA, hsB, front = true),
         Sheet("Planche", "Épaules, pectoraux, gainage", listOf("Bras tendus, épaules en avant des mains", "Corps à l'horizontale", "Omoplates écartées"),
-            listOf("Bras pliés", "Bassin trop haut"), "Planche groupée (tuck), avec élastique", "Planche jambes écartées, puis complète"),
+            listOf("Bras pliés", "Bassin trop haut"), "Planche groupée (tuck), avec élastique", "Planche jambes écartées, puis complète", plancheTuck, plancheFull),
         Sheet("Développé couché", "Pectoraux, triceps, épaules",
             listOf("Omoplates serrées sur le banc, pieds au sol", "Barre au-dessus des épaules, prise un peu plus large",
                 "Descendre au bas de la poitrine, coudes à 45°", "Pousser en ligne droite"),
@@ -145,9 +163,9 @@ object Technique {
         Sheet("Curl biceps", "Biceps, avant-bras", listOf("Coudes collés au corps", "Monter sans balancer", "Descendre lentement"),
             listOf("Élan du dos", "Coudes qui avancent"), "Haltères légers, assis", "Curl marteau, tempo lent", curlLow, curlTop),
         Sheet("Extension triceps", "Triceps", listOf("Coudes fixes", "Tendre complètement les bras", "Descendre en contrôle"),
-            listOf("Coudes qui s'écartent", "Mouvement trop court"), "Élastique ou charge légère", "Dips, pompes diamant"),
+            listOf("Coudes qui s'écartent", "Mouvement trop court"), "Élastique ou charge légère", "Dips, pompes diamant", triLow, triTop),
         Sheet("Presse à cuisses", "Cuisses, fessiers", listOf("Pieds largeur d'épaules au milieu du plateau", "Descendre jusqu'à 90° aux genoux", "Ne pas verrouiller les genoux en haut"),
-            listOf("Bas du dos qui décolle", "Genoux qui rentrent"), "Charge légère, amplitude complète", "Une jambe à la fois"),
+            listOf("Bas du dos qui décolle", "Genoux qui rentrent"), "Charge légère, amplitude complète", "Une jambe à la fois", legPressLow, legPressTop, Prop.LEG_PRESS),
         Sheet("Fentes", "Cuisses, fessiers, équilibre",
             listOf("Grand pas en avant, buste droit", "Les deux genoux à 90° en bas", "Genou avant au-dessus de la cheville", "Pousser dans le talon avant"),
             listOf("Genou avant qui dépasse beaucoup les orteils", "Buste penché", "Pas trop court"),
@@ -159,6 +177,18 @@ object Technique {
     /** Position à l'instant [ms] : aller-retour lissé entre a et b (cycle de 2,4 s, pauses aux extrêmes). */
     fun at(s: Sheet, ms: Long): Pose? {
         val a = s.a ?: return null; val b = s.b ?: return a
+        s.c?.let { c ->
+            // a → b → c, pause, retour lent c → a (cycle de 3,6 s)
+            val ph = (ms % 3600) / 3600f
+            fun sm(t: Float) = t * t * (3 - 2 * t)
+            return when {
+                ph < 0.10f -> a
+                ph < 0.35f -> a.lerp(b, sm((ph - 0.10f) / 0.25f))
+                ph < 0.50f -> b.lerp(c, sm((ph - 0.35f) / 0.15f))
+                ph < 0.65f -> c
+                else -> c.lerp(a, sm((ph - 0.65f) / 0.35f))
+            }
+        }
         val phase = (ms % 2400) / 2400f
         val t = when {
             phase < 0.15f -> 0f

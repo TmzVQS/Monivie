@@ -1024,12 +1024,15 @@ class TechniqueTest {
         org.junit.Assert.assertEquals(s.a, T.at(s, 2400))          // cycle complet
         val mid = T.at(s, 780)!!                                    // à mi-chemin de la descente
         org.junit.Assert.assertTrue(mid.shoulder.y > s.a!!.shoulder.y && mid.shoulder.y < s.b!!.shoulder.y)
-        org.junit.Assert.assertNull(T.at(T.of("Planche")!!, 0))    // fiche sans dessin
+        val mu = T.of("Muscle-up")!!
+        org.junit.Assert.assertEquals(mu.c, T.at(mu, 2000))         // au-dessus de la barre
+        org.junit.Assert.assertEquals(mu.a, T.at(mu, 3600))
     }
 
     @org.junit.Test fun silhouettesDansLeCadre() {
         T.SHEETS.forEach { s ->
-            listOfNotNull(s.a, s.b).forEach { p ->
+            org.junit.Assert.assertNotNull(s.name + " sans dessin", s.a)
+            listOfNotNull(s.a, s.b, s.c).forEach { p ->
                 listOf(p.head, p.shoulder, p.elbow, p.hip, p.knee, p.foot, p.elbow2, p.knee2, p.foot2).forEach {
                     org.junit.Assert.assertTrue(s.name, it.x in 0f..1f && it.y in -0.05f..1f)
                 }

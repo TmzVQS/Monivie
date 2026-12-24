@@ -68,6 +68,13 @@ fun TechniqueAnimation(sheet: Technique.Sheet, modifier: Modifier) {
             Technique.Prop.FLOOR -> line(prop, o(Technique.P(0.02f, 0.91f)), o(Technique.P(0.98f, 0.91f)), w * 0.4f)
             Technique.Prop.BAR -> line(prop, o(Technique.P(minOf(pose.hand.x, pose.hand2.x) - 0.15f, pose.hand.y)), o(Technique.P(maxOf(pose.hand.x, pose.hand2.x) + 0.15f, pose.hand.y)), w * 0.6f)
             Technique.Prop.PARALLEL -> line(prop, o(Technique.P(pose.hand.x - 0.25f, pose.hand.y + 0.01f)), o(Technique.P(pose.hand.x + 0.25f, pose.hand.y + 0.01f)), w * 0.6f)
+            Technique.Prop.LEG_PRESS -> {
+                // siège incliné sous le dos et plateau sous les pieds
+                line(prop, o(Technique.P(0.08f, 0.50f)), o(Technique.P(0.30f, 0.86f)), w * 0.9f)
+                line(prop, o(Technique.P(0.30f, 0.86f)), o(Technique.P(0.42f, 0.86f)), w * 0.9f)
+                line(prop, o(Technique.P(pose.foot.x + 0.05f, pose.foot.y - 0.10f)), o(Technique.P(pose.foot.x + 0.01f, pose.foot.y + 0.10f)), w * 0.9f)
+                line(prop, o(Technique.P(0.02f, 0.91f)), o(Technique.P(0.98f, 0.91f)), w * 0.4f)
+            }
             Technique.Prop.BENCH -> {
                 line(prop, o(Technique.P(0.15f, 0.64f)), o(Technique.P(0.9f, 0.64f)), w * 0.8f)
                 line(prop, o(Technique.P(pose.hand.x - 0.3f, pose.hand.y)), o(Technique.P(pose.hand.x + 0.3f, pose.hand.y)), w * 0.4f)
