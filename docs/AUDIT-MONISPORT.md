@@ -127,6 +127,7 @@ Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche
 
 - **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 173 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
+  - balise SMS toutes les 15 min (1.3.25) : SMS de départ, puis « tout va bien, 1,3 km en 15 min » avec la position à jour, reçu 15 min pile après (au numéro de l'émulateur lui-même) ;
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;
   - trois tours ;
