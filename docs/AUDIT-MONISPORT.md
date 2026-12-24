@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.11*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.12*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -65,6 +65,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Sauts** | Trace (appli de ski et snowboard), Woo (capteur payant) | En BMX, skate, roller et VTT, l'accéléromètre repère chaque saut : chute libre puis choc d'atterrissage (sans choc, ce n'était pas un saut). Compteur en direct, puis sur la sortie : nombre de sauts, plus long temps en l'air et hauteur estimée. Le capteur ne tourne que pour ces sports. |
 | **Cadence sans capteur** | Strava et NRC (podomètre du téléphone), Garmin (montre) | En course, trail, marche et rando, l'accéléromètre compte les pas quand aucun capteur Bluetooth ne donne la cadence : pas/min en direct (chiffre au choix) et cadence moyenne de la sortie. Aucune permission demandée. |
 | **Séances guidées** | Strava (renforcement guidé, octobre 2026, abonnés), Nike Training Club, Freeletics (payant) | En street workout et en salle : 7 programmes, du débutant à l'avancé (« Premiers pas », « Tout le corps », « Haut du corps », « Gainage et abdos », « Force avancée », « Salle : débuter », « 5 × 5 »). L'exercice et l'objectif s'affichent seuls, le repos est réglé, et la voix annonce chaque tour et l'exercice suivant. Les séries comptent dans les records et les progrès. Sans vidéo, hors ligne. |
+| **Alerte orage** | Garmin (alerte orage au baromètre), Suunto | Sans réseau, avec le baromètre du téléphone (s'il en a un) : la pression est ramenée au niveau de la mer avec l'altitude GPS, pour qu'une montée ne passe pas pour une dépression. Si elle baisse de plus de 2 hPa par heure, un bandeau et la voix préviennent une fois. Testé sur des mesures simulées (baisse, montée de 1 200 m, dérive lente) ; il faut une sortie d'au moins 45 min pour juger. |
 | **Vitesse max** | Strava, Garmin | Sur chaque sortie GPS : la meilleure moyenne sur 5 s (un saut du GPS ne compte pas). C'est le chiffre du skate, du BMX, du roller et du VTT en descente. Masquée si la trace ne colle pas à la distance annoncée par la montre. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
@@ -77,7 +78,7 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 | **VTT** | Itinéraires balisés, boucles proposées, cartes hors ligne, montées, dénivelé restant, vitesse max, capteurs de cadence et de puissance, segments, retour par le même chemin, avant la nuit | Calcul d'itinéraire qui suit les chemins sans réseau |
 | **BMX** | Sport à part entière : sorties GPS avec vitesse max, sauts comptés (temps en l'air, hauteur), carnet de figures (réussies, ratées, maîtrisées), skateparks proches | Reconnaissance des figures (il faudrait un capteur fixé à la planche ou au vélo) |
 | **Skate** | Sorties GPS, vitesse max, sauts comptés, carnet de figures et progression, skateparks proches | Pareil : pas de reconnaissance des figures |
-| **Randonnée** | Itinéraires GR et PR, cartes hors ligne, dénivelé restant, temps estimé à votre rythme, avant la nuit, retour par le même chemin, hors parcours à la voix, alerte d'immobilité par SMS, envoyer sa position | Météo (il faudrait du réseau) |
+| **Randonnée** | Itinéraires GR et PR, cartes hors ligne, dénivelé restant, temps estimé à votre rythme, avant la nuit, retour par le même chemin, hors parcours à la voix, alerte d'immobilité par SMS, envoyer sa position, alerte orage au baromètre | Prévisions météo (il faudrait du réseau) ; l'alerte orage au baromètre, elle, marche hors ligne |
 | **Natation** | Piscine : compteur de longueurs, bassin 25, 33 ou 50 m, allure aux 100 m, progrès ; eau libre au GPS | Comptage automatique des longueurs (il faut une montre) |
 | **Street workout** | Séances guidées à la voix, séries, répétitions, secondes tenues, lest, records, minuteur de repos, courbe par exercice, parcs de street workout proches | Vidéos de démonstration (trop lourdes pour rester hors ligne et léger) ; les séances guidées sont là, à la voix |
 | **Roller** | Sorties GPS, vitesse max, boucles proposées, carnet de figures | Rien de notable |
@@ -106,7 +107,7 @@ Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 135 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 138 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;

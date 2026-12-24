@@ -68,6 +68,8 @@ data class LiveRecording(
     val segBest: Double? = null,
     /** Sauts détectés (BMX, skate, roller, VTT). */
     val jumps: Int = 0,
+    /** Baisse rapide de la pression (hPa) : risque d'orage. */
+    val stormDrop: Double? = null,
     val accuracy: Double? = null,
     val lat: Double? = null,
     val lon: Double? = null,
@@ -201,6 +203,9 @@ class RecordService : Service(), LocationListener, SensorEventListener {
     private var jumpDet: Jumps.Detector? = null
     /** Cadence au téléphone, quand aucun capteur Bluetooth ne la donne. */
     private var stepCad: StepCadence? = null
+    private var pressure: Double? = null
+    private var storm: StormWatch? = null
+    private var stormDrop: Double? = null
     private fun phoneCadence(): Double? = stepCad?.cadence(android.os.SystemClock.elapsedRealtime())
     private val jumps = ArrayList<Jumps.Jump>()
     private var lastGuide = 0L
@@ -327,6 +332,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         jumps.clear(); jumps += Jumps.fromJson(p.getString("sauts", null))
         jumpDet = if (sport in Jumps.SPORTS) Jumps.Detector() else null
         stepCad = if (sport in StepCadence.SPORTS) StepCadence() else null
+        storm = StormWatch(); stormDrop = null
         setupGuide()
         liveSegs = runCatching { app.sportData.segments().filter { sport in it.sport.family() }.map { it to app.sportData.efforts(it.id).firstOrNull()?.seconds } }
             .getOrNull()?.takeIf { it.isNotEmpty() }?.let { LiveSegments(it) }
@@ -375,6 +381,9 @@ class RecordService : Service(), LocationListener, SensorEventListener {
         }
         still?.position(fix.lat, fix.lon, System.currentTimeMillis())
         val kept = b.add(fix)
+        if (kept != null && status == LiveRecording.Status.RUNNING) pressure?.let { storm?.sample(fix.t, it, alt) }?.let { drop ->
+            stormDrop = drop; say(StormWatch.say(drop)); speaker?.buzz(); publish()
+        }
         if (kept != null && status == LiveRecording.Status.RUNNING) liveSegs?.update(kept, b.distance)?.let { e ->
             LiveSegments.say(e)?.let { say(it) }
             if (e is LiveSegments.Event.Finish) speaker?.buzz()
@@ -401,6 +410,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             }
             return
         }
+        if (e.sensor.type == Sensor.TYPE_PRESSURE) pressure = e.values[0].toDouble()
         if (e.sensor.type == Sensor.TYPE_PRESSURE) baro = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, e.values[0]).toDouble()
     }
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -565,7 +575,7 @@ class RecordService : Service(), LocationListener, SensorEventListener {
             step = intervals?.at(b.movingMs / 1000.0, b.distance),
             alarm = still?.alarming == true,
             segName = liveSegs?.active?.segment?.name, segStart = liveSegs?.active?.startT ?: 0, segBest = liveSegs?.active?.best,
-            jumps = jumps.size,
+            jumps = jumps.size, stormDrop = stormDrop,
             backtrack = p.getInt("retour", 0), backFrom = p.getFloat("retour-km", 0f).toDouble(),
         )
         if (System.currentTimeMillis() - lastNotif > 5000) {

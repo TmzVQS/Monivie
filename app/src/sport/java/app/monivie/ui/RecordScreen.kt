@@ -281,6 +281,7 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
         val night = if (live.distance > 1000) Daylight.status(live.points, live.avgSpeed, System.currentTimeMillis())?.takeIf { it.late } else null
         val banner = when {
             live.status == LiveRecording.Status.PAUSED -> "En pause" to c.textSecondary
+            live.stormDrop != null -> "Pression en baisse (−" + Fmt.num(live.stormDrop, 0) + " hPa) : risque d'orage" to Color(0xFFF5A524)
             live.segName != null -> ("Segment " + live.segName + " · " + durationText(((live.points.lastOrNull()?.t ?: live.segStart) - live.segStart) / 1000.0)
                 + (live.segBest?.let { " · record " + durationText(it) } ?: "")) to c.accent
             night != null -> "Nuit dans " + minText(night.toSunsetMs) + " · retour ~" + minText(night.returnMs ?: 0) to Color(0xFFF5A524)

@@ -772,3 +772,20 @@ class GuidedProgramTest {
         app.monivie.geo.Logbook.PROGRAMS.forEach { pr -> pr.steps.forEach { st -> assertTrue(st.exercise in app.monivie.geo.Logbook.exercises(pr.sport)) } }
     }
 }
+
+class StormWatchTest {
+    /** Une mesure par seconde pendant [minutes], pression au niveau de la mer [p](t) et altitude [alt](t). */
+    private fun run(minutes: Int, p: (Double) -> Double, alt: (Double) -> Double): Double? {
+        val s = app.monivie.geo.StormWatch(); var out: Double? = null
+        for (sec in 0..minutes * 60 step 5) {
+            val m = sec / 60.0; val a = alt(m)
+            val measured = p(m) * (1 - a / 44330.0).let { Math.pow(it, 5.255) }
+            s.sample(sec * 1000L, measured, a + (sec % 7 - 3) * 2.0)?.let { out = it }
+        }
+        return out
+    }
+
+    @Test fun fallingPressureWarns() = assertTrue(run(150, { 1015 - it / 60 * 2.5 }, { 800.0 }) != null)
+    @Test fun climbingIsNotAStorm() = assertEquals(null, run(150, { 1015.0 }, { 500 + it * 8 })) // +1 200 m
+    @Test fun slowDriftIsFine() = assertEquals(null, run(150, { 1015 - it / 60 * 0.8 }, { 300.0 }))
+}
