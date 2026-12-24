@@ -253,6 +253,14 @@ class PlansTest {
         org.junit.Assert.assertEquals(24, t.sessions.size)
         org.junit.Assert.assertEquals(10_000, t.sessions.last().plan.work.meters)
         org.junit.Assert.assertEquals(t, app.monivie.geo.TrainingPlans.of("10k"))
+        val h = app.monivie.geo.TrainingPlans.HALF
+        org.junit.Assert.assertEquals(36, h.sessions.size); org.junit.Assert.assertEquals(12, h.weeks)
+        org.junit.Assert.assertEquals(21_098, h.sessions.last().plan.work.meters)
+        val m = app.monivie.geo.TrainingPlans.MARATHON
+        org.junit.Assert.assertEquals(64, m.sessions.size); org.junit.Assert.assertEquals(16, m.weeks)
+        org.junit.Assert.assertEquals(42_195, m.sessions.last().plan.work.meters)
+        // Plus longue sortie : 3 h, trois semaines avant la course
+        org.junit.Assert.assertEquals(180 * 60, m.sessions.filter { it.number == 4 }.dropLast(1).maxOf { it.plan.work.seconds ?: 0 })
     }
 }
 

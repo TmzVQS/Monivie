@@ -297,6 +297,48 @@ object TrainingPlans {
         TrainingPlan("10k", "Courir 10 km", "8 semaines, 3 séances par semaine : footing, fractionné, sortie longue. Pour qui court déjà 30 min.", s)
     }
 
-    val ALL = listOf(FIVE_K, TEN_K)
+    /** Séance de qualité de la semaine [w] : fractionné long et allure seuil en alternance. */
+    private fun quality(tag: String, w: Int, reps: Int): PlanSession =
+        if (w % 2 == 1) PlanSession(w, 2, "$reps × 1 km rapide", IntervalPlan("$tag · S$w fractionné", Step(Step.Kind.WARMUP, seconds = 900),
+            Step(Step.Kind.WORK, meters = 1000), Step(Step.Kind.REST, seconds = 120), reps, Step(Step.Kind.COOLDOWN, seconds = 600)))
+        else PlanSession(w, 2, "${reps / 2 + 1} × 8 min à allure seuil", IntervalPlan("$tag · S$w seuil", Step(Step.Kind.WARMUP, seconds = 900),
+            Step(Step.Kind.WORK, seconds = 480), Step(Step.Kind.REST, seconds = 120), reps / 2 + 1, Step(Step.Kind.COOLDOWN, seconds = 600)))
+
+    /** Semi-marathon en 12 semaines, 3 séances : footing, qualité, sortie longue (60 à 110 min), allègement les 2 dernières semaines. */
+    val HALF: TrainingPlan = run {
+        val long = listOf(60, 65, 70, 60, 80, 85, 90, 75, 100, 110, 80, 0)
+        val s = (1..12).flatMap { w ->
+            val easy = if (w >= 11) 30 else 35 + (w - 1) / 3 * 5
+            val reps = if (w >= 11) 3 else 4 + (w - 1) / 3
+            listOf(
+                PlanSession(w, 1, "Footing de $easy min", IntervalPlan("Semi · S$w footing", null, run(easy), null, 1, null)),
+                quality("Semi", w, reps),
+                PlanSession(w, 3, if (w == 12) "Course : semi-marathon !" else "Sortie longue de ${long[w - 1]} min",
+                    if (w == 12) IntervalPlan("Semi-marathon · course", warm5, Step(Step.Kind.WORK, meters = 21_098), null, 1, null)
+                    else IntervalPlan("Semi · S$w sortie longue", null, run(long[w - 1]), null, 1, null)),
+            )
+        }
+        TrainingPlan("semi", "Courir un semi-marathon", "12 semaines, 3 séances par semaine : footing, fractionné ou seuil, sortie longue jusqu'à 1 h 50. Pour qui court déjà 10 km.", s)
+    }
+
+    /** Marathon en 16 semaines, 4 séances : 2 footings, qualité, sortie longue (75 à 180 min), allègement les 3 dernières semaines. */
+    val MARATHON: TrainingPlan = run {
+        val long = listOf(75, 85, 95, 80, 105, 115, 125, 100, 135, 150, 160, 120, 180, 120, 90, 0)
+        val s = (1..16).flatMap { w ->
+            val easy = if (w >= 14) 35 else 40 + (w - 1) / 4 * 5
+            val reps = if (w >= 14) 4 else 5 + (w - 1) / 4
+            listOf(
+                PlanSession(w, 1, "Footing de $easy min", IntervalPlan("Marathon · S$w footing", null, run(easy), null, 1, null)),
+                quality("Marathon", w, reps).copy(number = 2),
+                PlanSession(w, 3, "Footing de ${easy + 10} min", IntervalPlan("Marathon · S$w footing", null, run(easy + 10), null, 1, null)),
+                PlanSession(w, 4, if (w == 16) "Course : marathon !" else "Sortie longue de ${long[w - 1]} min",
+                    if (w == 16) IntervalPlan("Marathon · course", warm5, Step(Step.Kind.WORK, meters = 42_195), null, 1, null)
+                    else IntervalPlan("Marathon · S$w sortie longue", null, run(long[w - 1]), null, 1, null)),
+            )
+        }
+        TrainingPlan("marathon", "Courir un marathon", "16 semaines, 4 séances par semaine, sortie longue jusqu'à 3 h. Pour qui a déjà couru un semi-marathon.", s)
+    }
+
+    val ALL = listOf(FIVE_K, TEN_K, HALF, MARATHON)
     fun of(id: String?) = ALL.firstOrNull { it.id == id }
 }
