@@ -82,6 +82,7 @@ import app.monivie.geo.SportData
 import app.monivie.geo.Step
 import app.monivie.geo.Training
 import app.monivie.geo.Voice
+import app.monivie.geo.YearReview
 import app.monivie.geo.family
 import app.monivie.geo.sportData
 import app.monivie.ui.map.MvMap
@@ -176,6 +177,9 @@ fun ProgressPage() {
         // Calendrier
         MvCard { TrainingCalendar(m.workouts, m.efforts) }
 
+        // Bilan de l'année
+        if (m.workouts.isNotEmpty()) MvCard { YearReviewBlock(m.workouts) }
+
         // Records et prédictions
         if (m.runRecords.isNotEmpty()) MvCard {
             Text("Course à pied : records", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.padding(bottom = 6.dp))
@@ -183,9 +187,10 @@ fun ProgressPage() {
             if (m.predictions.isNotEmpty()) {
                 HorizontalDivider(color = c.separator, modifier = Modifier.padding(vertical = 10.dp))
                 Text("Temps possibles en course", style = MaterialTheme.typography.titleSmall, color = c.text)
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    listOf(5000.0 to "5 km", 10_000.0 to "10 km", 21_097.5 to "Semi", 42_195.0 to "Marathon").forEach { (d, l) ->
-                        m.predictions[d]?.let { BigStat(durationText(it), null, l, Modifier.weight(1f), align = Alignment.Start) }
+                // Deux par ligne : « 4:01:45 » ne tient pas à quatre de front.
+                listOf(5000.0 to "5 km", 10_000.0 to "10 km", 21_097.5 to "Semi", 42_195.0 to "Marathon").chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        row.forEach { (d, l) -> m.predictions[d]?.let { BigStat(durationText(it), null, l, Modifier.weight(1f), align = Alignment.Start) } ?: Spacer(Modifier.weight(1f)) }
                     }
                 }
                 m.vo2max?.let {
@@ -738,3 +743,92 @@ private fun NumField(value: String, label: String, modifier: Modifier, onChange:
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = modifier)
 }
 
+
+// =====================================================================================  Bilan de l'année
+
+/** « 53 min », « 1 h 27 » : une durée de bilan, sans les secondes. */
+private fun hoursText(seconds: Double): String {
+    val m = (seconds / 60).toInt()
+    return if (m < 60) "$m min" else "${m / 60} h " + (m % 60).toString().padStart(2, '0')
+}
+
+private val MOMENTS = listOf("le matin", "le midi", "l'après-midi", "le soir")
+
+/** Le bilan d'une année : totaux, comparaison avec l'année d'avant, sports, mois par mois, habitudes. */
+@Composable
+private fun YearReviewBlock(workouts: List<Workout>) {
+    val c = Palette.colors
+    val nav = LocalNav.current
+    val years = remember(workouts) { YearReview.years(workouts) }
+    var year by remember(workouts) { mutableStateOf(years.first()) }
+    val r = remember(workouts, year) { YearReview.of(workouts, year) }
+    val before = remember(workouts, year) { YearReview.of(workouts, year - 1).takeIf { it.count > 0 } }
+    val i = years.indexOf(year)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { year = years[i + 1] }, enabled = i < years.lastIndex) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Année d'avant") }
+        Text("Bilan $year", style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+        IconButton(onClick = { year = years[i - 1] }, enabled = i > 0) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Année d'après") }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        BigStat(r.count.toString(), null, if (r.count > 1) "sorties" else "sortie", Modifier.weight(1f), align = Alignment.Start)
+        BigStat(Fmt.num(r.meters / 1000, 0), "km", "distance", Modifier.weight(1f), align = Alignment.Start)
+        BigStat(Fmt.num(r.seconds / 3600, 0), "h", "de sport", Modifier.weight(1f), align = Alignment.Start)
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        BigStat(Fmt.num(r.ascent, 0), "m", "D+", Modifier.weight(1f), align = Alignment.Start)
+        BigStat(r.activeDays.toString(), null, "jours actifs", Modifier.weight(1f), align = Alignment.Start)
+        BigStat(r.longestStreakDays.toString(), null, "jours d'affilée", Modifier.weight(1f), align = Alignment.Start)
+    }
+    before?.let { b ->
+        fun pct(now: Double, was: Double) = if (was <= 0) null else ((now - was) / was * 100)
+        val parts = listOfNotNull(
+            pct(r.seconds, b.seconds)?.let { "temps " + (if (it >= 0) "+" else "") + Fmt.num(it, 0) + " %" },
+            pct(r.meters, b.meters)?.let { "distance " + (if (it >= 0) "+" else "") + Fmt.num(it, 0) + " %" },
+        )
+        if (parts.isNotEmpty()) Text("Par rapport à ${year - 1} : " + parts.joinToString(", ") + ".",
+            style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.padding(top = 10.dp))
+    }
+    // Mois par mois
+    val max = r.months.maxOrNull()?.takeIf { it > 0 } ?: 1.0
+    val accent = c.accent
+    val track = c.separator
+    Canvas(Modifier.fillMaxWidth().height(64.dp).padding(top = 12.dp)) {
+        val bw = size.width / 12
+        r.months.forEachIndexed { k, v ->
+            val h = (v / max * size.height).toFloat().coerceAtLeast(if (v > 0) 3f else 1f)
+            drawRect(if (v > 0) accent else track, Offset(k * bw + bw * 0.15f, size.height - h), androidx.compose.ui.geometry.Size(bw * 0.7f, h))
+        }
+    }
+    Row(Modifier.fillMaxWidth()) {
+        "JFMAMJJASOND".forEach { Text(it.toString(), style = MaterialTheme.typography.labelSmall, color = c.textSecondary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center) }
+    }
+    // Sports
+    r.sports.take(4).forEach { (s, n, secs) ->
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(s.label, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+            Text("$n · " + hoursText(secs), style = MaterialTheme.typography.bodyMedium.merge(TabularNums), color = c.textSecondary)
+        }
+        LinearProgressIndicator(progress = { (secs / r.seconds).toFloat() }, color = accent, trackColor = track,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(4.dp).clip(RoundedCornerShape(2.dp)))
+    }
+    // Habitudes
+    val habits = listOfNotNull(
+        r.favoriteDay?.let { "Votre jour : le " + it.getDisplayName(TextStyle.FULL, Locale.FRENCH) + "." },
+        r.favoriteMoment?.let { "Vous sortez surtout " + MOMENTS[it] + "." },
+        r.bestMonth?.let { (mo, secs) -> "Mois le plus actif : " + java.time.Month.of(mo).getDisplayName(TextStyle.FULL, Locale.FRENCH) + " (" + hoursText(secs) + ")." },
+    )
+    if (habits.isNotEmpty()) Text(habits.joinToString(" "), style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.padding(top = 10.dp))
+    r.longest?.let { w ->
+        val d = w.start.atZone(ZoneId.systemDefault()).toLocalDate()
+        val label = (w.title ?: w.sport.label) + " · " + d.dayOfMonth + " " + d.month.getDisplayName(TextStyle.FULL, Locale.FRENCH) +
+            (w.distanceM?.takeIf { it > 0 }?.let { " · " + Fmt.num(it / 1000, 1) + " km" } ?: "")
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = w.trackId != null) { w.trackId?.let { nav.push(Route.Activity(it)) } }
+            .padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.EmojiEvents, null, tint = Gold, modifier = Modifier.size(18.dp))
+            Column(Modifier.padding(start = 8.dp).weight(1f)) {
+                Text("Plus longue sortie", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = c.text, maxLines = 1)
+            }
+        }
+    }
+}

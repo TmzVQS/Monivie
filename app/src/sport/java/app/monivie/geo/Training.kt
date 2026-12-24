@@ -182,3 +182,57 @@ object Climbs {
         return out
     }
 }
+
+/** Le bilan d'une année, comme le « Year in Sport » de Strava, calculé sur le téléphone. */
+data class YearReview(
+    val year: Int,
+    val count: Int,
+    val meters: Double,
+    val seconds: Double,
+    val ascent: Double,
+    val activeDays: Int,
+    /** Sports, du plus pratiqué (en temps) au moins pratiqué : sport, sorties, secondes. */
+    val sports: List<Triple<app.monivie.data.Sport, Int, Double>>,
+    val longest: app.monivie.data.Workout?,
+    /** Mois (1 à 12) le plus actif en temps, et ses secondes. */
+    val bestMonth: Pair<Int, Double>?,
+    val favoriteDay: DayOfWeek?,
+    /** 0 matin (avant 11 h), 1 midi (11 h–14 h), 2 après-midi (14 h–18 h), 3 soir. */
+    val favoriteMoment: Int?,
+    /** Secondes par mois, de janvier à décembre. */
+    val months: List<Double>,
+    val longestStreakDays: Int,
+) {
+    companion object {
+        fun of(workouts: List<app.monivie.data.Workout>, year: Int, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): YearReview {
+            val ws = workouts.filter { it.start.atZone(zone).year == year }
+            val dates = ws.map { it.start.atZone(zone) }
+            val secs = { w: app.monivie.data.Workout -> java.time.Duration.between(w.start, w.end).seconds.toDouble().coerceAtLeast(0.0) }
+            val months = MutableList(12) { 0.0 }
+            ws.forEachIndexed { i, w -> months[dates[i].monthValue - 1] += secs(w) }
+            val days = dates.map { it.toLocalDate() }.toSortedSet()
+            var streak = 0; var run = 0; var prev: LocalDate? = null
+            for (d in days) { run = if (prev != null && prev.plusDays(1) == d) run + 1 else 1; streak = maxOf(streak, run); prev = d }
+            fun moment(h: Int) = when { h < 11 -> 0; h < 14 -> 1; h < 18 -> 2; else -> 3 }
+            return YearReview(
+                year = year,
+                count = ws.size,
+                meters = ws.sumOf { it.distanceM ?: 0.0 },
+                seconds = ws.sumOf(secs),
+                ascent = ws.sumOf { it.ascentM ?: 0.0 },
+                activeDays = days.size,
+                sports = ws.groupBy { it.sport }.map { (s, l) -> Triple(s, l.size, l.sumOf(secs)) }.sortedByDescending { it.third },
+                longest = ws.filter { (it.distanceM ?: 0.0) > 0 }.maxByOrNull { it.distanceM!! } ?: ws.maxByOrNull(secs),
+                bestMonth = months.withIndex().filter { it.value > 0 }.maxByOrNull { it.value }?.let { it.index + 1 to it.value },
+                favoriteDay = dates.groupingBy { it.dayOfWeek }.eachCount().maxByOrNull { it.value }?.key,
+                favoriteMoment = dates.groupingBy { moment(it.hour) }.eachCount().maxByOrNull { it.value }?.key,
+                months = months,
+                longestStreakDays = streak,
+            )
+        }
+
+        /** Les années qui ont au moins une sortie, de la plus récente à la plus ancienne. */
+        fun years(workouts: List<app.monivie.data.Workout>, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<Int> =
+            workouts.map { it.start.atZone(zone).year }.distinct().sortedDescending()
+    }
+}

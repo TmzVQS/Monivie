@@ -291,3 +291,36 @@ class DensifyTest {
         org.junit.Assert.assertTrue(app.monivie.ui.routeProgress(d, 45.2, 5.025).first < 10)
     }
 }
+
+class YearReviewTest {
+    private val z = java.time.ZoneOffset.UTC
+    private fun w(id: String, date: String, hour: Int, minutes: Long, km: Double, sport: Sport = Sport.RUNNING): Workout {
+        val s = java.time.LocalDate.parse(date).atTime(hour, 0).toInstant(z)
+        return Workout(id, "test", sport, s, s.plusSeconds(minutes * 60), distanceM = km * 1000, ascentM = 10.0)
+    }
+
+    @Test fun totals() {
+        val ws = listOf(
+            w("a", "2026-03-02", 7, 30, 5.0), w("b", "2026-03-03", 8, 60, 10.0), w("c", "2026-03-04", 18, 90, 30.0, Sport.CYCLING),
+            w("d", "2026-07-10", 7, 40, 6.0), w("e", "2025-12-31", 9, 30, 5.0),
+        )
+        val r = app.monivie.geo.YearReview.of(ws, 2026, z)
+        assertEquals(4, r.count)
+        assertEquals(51_000.0, r.meters, 0.1)
+        assertEquals(220 * 60.0, r.seconds, 0.1)
+        assertEquals(40.0, r.ascent, 0.1)
+        assertEquals(4, r.activeDays)
+        assertEquals(3, r.longestStreakDays)
+        assertEquals(Sport.RUNNING, r.sports.first().first) // 130 min de course, 90 de vélo
+        assertEquals(3, r.sports.first().second)
+        assertEquals("c", r.longest?.id)
+        assertEquals(3, r.bestMonth?.first)
+        assertEquals(0, r.favoriteMoment)
+        assertEquals(listOf(2026, 2025), app.monivie.geo.YearReview.years(ws, z))
+    }
+
+    @Test fun empty() {
+        val r = app.monivie.geo.YearReview.of(emptyList(), 2026)
+        assertEquals(0, r.count); assertEquals(null, r.longest); assertEquals(null, r.bestMonth); assertEquals(0, r.longestStreakDays)
+    }
+}
