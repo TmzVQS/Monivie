@@ -145,6 +145,7 @@ object Recorder {
         app.repo.addWorkout(w, toHc)
         runCatching { app.sportData.afterNewWorkout(w, points) }
         runCatching { app.sportData.sessionDone(planName) }
+        runCatching { app.sportData.markNewTrophies(w) }
         app.scope.launch { Podium.syncQuietly(app) }
         return w
     }

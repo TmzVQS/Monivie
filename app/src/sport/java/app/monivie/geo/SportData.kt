@@ -159,7 +159,7 @@ class SportData(private val db: Db, private val repo: Repo) {
 
     /** Une sortie supprimée : ses passages et son matériel s'en vont avec elle. */
     fun forget(w: Workout) {
-        db.putKv("materiel-de:${w.id}", null); db.putKv("ressenti:${w.id}", null)
+        db.putKv("materiel-de:${w.id}", null); db.putKv("ressenti:${w.id}", null); db.putKv("trophees:${w.id}", null)
         w.trackId?.let { t ->
             db.putKv("tours:$t", null); db.putKv("records:$t", null); db.putKv("chaleur:$t", null); db.putKv("sauts:$t", null)
             for (s in segments()) {
@@ -250,10 +250,11 @@ class SportData(private val db: Db, private val repo: Repo) {
         logDraft = null
         val toHc = runCatching { (app.hc.workoutWritePermissions - app.hc.grantedPermissions()).isEmpty() }.getOrDefault(false)
         repo.addWorkout(w, toHc)
+        runCatching { markNewTrophies(w) }
         return w
     }
 
-    suspend fun deleteLog(w: Workout) { db.putKv("seance:${w.id}", null); repo.deleteWorkout(w) }
+    suspend fun deleteLog(w: Workout) { db.putKv("seance:${w.id}", null); db.putKv("trophees:${w.id}", null); repo.deleteWorkout(w) }
 
         fun allWorkouts(): List<Workout> = repo.workouts(LocalDate.of(2000, 1, 1), LocalDate.now().plusDays(1))
 
@@ -306,6 +307,17 @@ class SportData(private val db: Db, private val repo: Repo) {
         val max = birth?.let { 208 - 0.7 * Energy.age(it, day) }
         return rest to max
     }
+
+    /** Trophées que [w] vient de faire gagner (comparés à l'historique sans elle), gardés pour sa fiche. */
+    fun markNewTrophies(w: Workout) {
+        val all = allWorkouts(); val logs = allLogs().values
+        val before = Trophies.badges(all.filter { it.id != w.id }, logs.filter { it.startMs != w.start.toEpochMilli() })
+            .filter { it.earned != null }.map { it.id }.toSet()
+        val won = Trophies.badges(all, logs).filter { it.earned != null && it.id !in before }.map { it.title }
+        db.putKv("trophees:${w.id}", won.takeIf { it.isNotEmpty() }?.joinToString("\n"))
+    }
+
+    fun newTrophies(workoutId: String): List<String> = db.kv("trophees:$workoutId")?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
 
     /** Ressenti (1 à 10) et note personnelle d'une sortie. */
     data class Feel(val rpe: Int?, val note: String)

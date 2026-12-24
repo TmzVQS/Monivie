@@ -102,6 +102,7 @@ private class ActivityModel(
     val segments: List<SportData.SegmentResult>, val gear: List<Gear>, val gearId: String?,
     val similar: List<SportData.SimilarRun> = emptyList(),
     val feel: SportData.Feel = SportData.Feel(null, ""),
+    val trophies: List<String> = emptyList(),
 )
 
 /** Une séance avec sa trace : carte, chiffres, profil, kilomètres, records. */
@@ -118,7 +119,7 @@ fun ActivityScreen(trackId: String) {
         val sd = sportData
         ActivityModel(WorkoutRow(w, repo.workoutEnergy(w)), pts, Laps.of(pts, sd.laps(trackId)), sd.effortOf(w, prefs.birthDate),
             sd.segmentResults(trackId), sd.gear.filter { !it.retired || it.id == sd.gearOf(w.id) }, sd.gearOf(w.id),
-            runCatching { sd.similar(w, pts) }.getOrDefault(emptyList()), sd.feelOf(w.id))
+            runCatching { sd.similar(w, pts) }.getOrDefault(emptyList()), sd.feelOf(w.id), sd.newTrophies(w.id))
     }
     val m = model
     var confirmDelete by remember { mutableStateOf(false) }
@@ -166,6 +167,12 @@ fun ActivityScreen(trackId: String) {
                             Text(Fmt.dayLong(z.toLocalDate()) + " à " + z.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm")) + " · " + w.sport.label,
                                 style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
                         }
+                    }
+                    if (m.trophies.isNotEmpty()) Row(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(androidx.compose.ui.graphics.Color(0xFFF5A524).copy(alpha = 0.18f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(androidx.compose.material.icons.Icons.Default.EmojiEvents, null, tint = androidx.compose.ui.graphics.Color(0xFFF5A524), modifier = Modifier.size(24.dp))
+                        Text((if (m.trophies.size > 1) "Nouveaux trophées : " else "Nouveau trophée : ") + m.trophies.joinToString(", "),
+                            style = MaterialTheme.typography.bodyLarge, color = c.text, modifier = Modifier.padding(start = 10.dp))
                     }
                     Spacer(Modifier.height(18.dp))
                     Row(Modifier.fillMaxWidth()) {
