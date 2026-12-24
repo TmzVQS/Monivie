@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.3.7*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.3.8*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -61,9 +61,26 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Avant la nuit** | Gaia GPS, Komoot (heure du coucher), Garmin (alerte coucher du soleil) | Calculé sur le téléphone, sans réseau : heure du coucher du soleil là où vous êtes, et temps pour revenir au départ d'après votre vitesse moyenne. Si le retour risque de finir de nuit, un bandeau « Nuit dans 35 min · retour ~50 min » s'affiche et le coach le dit une fois, même coupé. « Avant la nuit » et « Retour au départ » se choisissent aussi parmi les chiffres de l'écran d'enregistrement. |
 | **Retour par le même chemin, hors parcours à la voix** | Garmin TracBack, Komoot et Gaia (alerte sonore hors itinéraire) | Pendant une sortie, « Revenir par le même chemin » retourne la trace déjà faite : elle devient le parcours à suivre, avec la distance qui reste. Sur ce retour comme sur un parcours choisi au départ, la voix prévient « Vous avez quitté le parcours » (à plus de 60 m, trois fois d'affilée, pour ignorer un saut du GPS) puis « De retour sur le parcours », écran éteint et même coach coupé. |
 | **Segments en direct** | Strava Live Segments (abonnés, réseau, montre ou téléphone) | En passant au départ d'un de vos segments, la voix dit « Segment Côte, c'est parti. Record : 3 minutes 20 » et l'écran affiche le chrono du segment ; à l'arrivée, le temps et l'écart avec le record. Abandonné en silence si vous quittez le segment. Le passage officiel est toujours recalculé après la sortie. |
+| **Dénivelé restant** | Komoot, Gaia GPS | Sur un parcours suivi qui a des altitudes : « Reste 0,82 km · ↑81 m », la montée qui reste jusqu'à l'arrivée. |
 | **Vitesse max** | Strava, Garmin | Sur chaque sortie GPS : la meilleure moyenne sur 5 s (un saut du GPS ne compte pas). C'est le chiffre du skate, du BMX, du roller et du VTT en descente. Masquée si la trace ne colle pas à la distance annoncée par la montre. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
+
+## Bilan par sport
+
+| Sport | Ce que Moni-sport fait | Ce qui reste hors de portée |
+|---|---|---|
+| **Course** | GPS écran éteint, coach vocal, fractionné, plans 5 et 10 km, tours, alertes d'allure et de pouls, meilleurs efforts, prédictions, VO₂max, forme et fatigue, segments en direct, course contre son record, capteurs de foulée et cardio | Analyse de foulée avancée (il faut une montre ou un capteur dédié) |
+| **VTT** | Itinéraires balisés, boucles proposées, cartes hors ligne, montées, dénivelé restant, vitesse max, capteurs de cadence et de puissance, segments, retour par le même chemin, avant la nuit | Calcul d'itinéraire qui suit les chemins sans réseau |
+| **BMX** | Sport à part entière : sorties GPS avec vitesse max, carnet de figures (réussies, ratées, maîtrisées), skateparks proches | Détection automatique des sauts (capteurs peu fiables sur téléphone) |
+| **Skate** | Sorties GPS et vitesse max, carnet de figures et progression, skateparks proches | Pareil : pas de détection des figures |
+| **Randonnée** | Itinéraires GR et PR, cartes hors ligne, dénivelé restant, temps estimé à votre rythme, avant la nuit, retour par le même chemin, hors parcours à la voix, alerte d'immobilité par SMS, envoyer sa position | Météo (il faudrait du réseau) |
+| **Natation** | Piscine : compteur de longueurs, bassin 25, 33 ou 50 m, allure aux 100 m, progrès ; eau libre au GPS | Comptage automatique des longueurs (il faut une montre) |
+| **Street workout** | Séries, répétitions, secondes tenues, lest, records, minuteur de repos, courbe par exercice, parcs de street workout proches | Séances vidéo guidées |
+| **Roller** | Sorties GPS, vitesse max, boucles proposées, carnet de figures | Rien de notable |
+| **Escalade** | Voies et blocs, cotations 3 à 9c, style (à vue, flash, enchaînée), cotation max et progrès ; salles et sites naturels proches avec cotations, nombre de voies, hauteur et rocher | Topos détaillés voie par voie (données sous licence) |
+
+Tout cela marche sans compte, sans abonnement et sans réseau, sauf la recherche de lieux et d'itinéraires (OpenStreetMap), le suivi des chemins pour le créateur de parcours et le téléchargement des cartes.
 
 ## Fluidité
 
@@ -86,7 +103,7 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 125 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 126 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;

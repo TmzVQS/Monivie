@@ -687,3 +687,17 @@ class LiveSegmentsTest {
         assertTrue(e.none { it is app.monivie.geo.LiveSegments.Event.Finish })
     }
 }
+
+class AscentAheadTest {
+    @Test fun remainingClimbOnly() {
+        // Monte de 0 à 200 m sur 2 km, puis redescend
+        val up = (0..20).map { GeoPoint(45.0 + it * 0.0009, 6.0, ele = it * 10.0) }
+        val down = (1..20).map { GeoPoint(45.018 + it * 0.0009, 6.0, ele = 200.0 - it * 10.0) }
+        val r = app.monivie.geo.densify(up + down)
+        val mid = app.monivie.ui.routeAt(r, 45.009, 6.0)!!.second
+        assertEquals(100.0, app.monivie.ui.ascentAhead(r, mid)!!, 15.0)
+        val top = app.monivie.ui.routeAt(r, 45.018, 6.0)!!.second
+        assertTrue(app.monivie.ui.ascentAhead(r, top)!! < 10)
+        assertEquals(null, app.monivie.ui.ascentAhead(listOf(GeoPoint(45.0, 6.0), GeoPoint(45.1, 6.0)), 0))
+    }
+}

@@ -330,7 +330,10 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
             // Parcours suivi : ce qu'il reste, et l'écart s'il y en a un
             if (routePts.size >= 2 && live.lat != null && live.lon != null) {
                 val progress = remember(routePts, live.lat, live.lon) { routeProgress(routePts, live.lat, live.lon, live.distance - live.backFrom) }
-                SmallFact("Reste", kmText(progress.second) + " km")
+                val up = remember(routePts, progress.second.toInt() / 50) {
+                    routeAt(routePts, live.lat, live.lon, live.distance - live.backFrom)?.let { ascentAhead(routePts, it.second) }
+                }
+                SmallFact("Reste" + (up?.takeIf { it >= 5 }?.let { " · ↑" + Fmt.num(it, 0) + " m" } ?: ""), kmText(progress.second) + " km")
                 if (progress.first > 60) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Warning, null, tint = Color(0xFFF5A524), modifier = Modifier.size(14.dp))
                     Text(" Hors parcours (" + Fmt.num(progress.first, 0) + " m)", style = MaterialTheme.typography.labelMedium, color = Color(0xFFF5A524))
@@ -370,11 +373,25 @@ private fun liveValue(f: LiveField, live: LiveRecording): Triple<String, String?
  * qui correspond le mieux à la distance déjà parcourue [done].
  */
 fun routeProgress(route: List<GeoPoint>, lat: Double, lon: Double, done: Double = 0.0): Pair<Double, Double> {
+    val (best, at) = routeAt(route, lat, lon, done) ?: return 0.0 to 0.0
+    val cum = Geo.cumulative(route)
+    return best to (cum.last() - cum[at]).coerceAtLeast(0.0)
+}
+
+/** Distance au parcours (m) et indice du point où l'on en est. */
+fun routeAt(route: List<GeoPoint>, lat: Double, lon: Double, done: Double = 0.0): Pair<Double, Int>? {
     val cum = Geo.cumulative(route)
     val dist = DoubleArray(route.size) { Geo.distance(lat, lon, route[it].lat, route[it].lon) }
-    val best = dist.minOrNull() ?: return 0.0 to 0.0
+    val best = dist.minOrNull() ?: return null
     val at = route.indices.filter { dist[it] <= best + 30 }.minByOrNull { kotlin.math.abs(cum[it] - done) } ?: 0
-    return best to (cum.last() - cum[at]).coerceAtLeast(0.0)
+    return best to at
+}
+
+/** Dénivelé positif (m) qui reste d'ici à l'arrivée du parcours, ou null si le parcours n'a pas d'altitudes. */
+fun ascentAhead(route: List<GeoPoint>, at: Int): Double? {
+    val rest = route.subList(at.coerceIn(0, route.lastIndex), route.size)
+    if (rest.size < 2 || rest.count { it.ele != null } < rest.size / 2) return null
+    return Geo.climb(rest).first
 }
 
 @Composable
