@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import app.monivie.geo.RecordService
@@ -20,6 +23,11 @@ object Flavor {
         app.monivie.geo.Overpass.init(a)
         // Cartes : client HTTP de l'appli (nom, 4 requêtes à la fois au plus)
         runCatching { app.monivie.ui.map.MapStyles.init(a); app.monivie.geo.OfflineMaps.configureHttp() }
+        // Widget : redessiné quand les séances changent (regroupé : un import de 500 sorties = un seul dessin)
+        a.scope.launch {
+            @OptIn(kotlinx.coroutines.FlowPreview::class)
+            a.repo.version.drop(1).debounce(1500).collect { app.monivie.geo.SportWidget.refresh(a) }
+        }
     }
 
     fun handleIntent(activity: Activity, intent: Intent, nav: Nav): Boolean {

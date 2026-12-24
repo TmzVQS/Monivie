@@ -445,3 +445,19 @@ class PlausibleTest {
         assertFalse(app.monivie.geo.Plausible.effort(Sport.RUNNING, 1000.0, 0.0))
     }
 }
+
+class WeekSummaryTest {
+    @Test fun week() {
+        val z = java.time.ZoneOffset.UTC
+        fun w(id: String, date: String, min: Long, km: Double): Workout {
+            val s = java.time.LocalDate.parse(date).atTime(8, 0).toInstant(z)
+            return Workout(id, "test", Sport.RUNNING, s, s.plusSeconds(min * 60), distanceM = km * 1000)
+        }
+        // jeudi 24 décembre 2026 : semaine du lundi 21 au dimanche 27
+        val ws = listOf(w("a", "2026-12-20", 30, 5.0), w("b", "2026-12-21", 45, 8.0), w("c", "2026-12-24", 80, 12.5), w("d", "2026-12-28", 30, 5.0))
+        val s = app.monivie.geo.WeekSummary.of(ws, java.time.LocalDate.parse("2026-12-24"), z)
+        assertEquals(2, s.count); assertEquals(20_500.0, s.meters, 0.1)
+        assertEquals("2 sorties · 2 h 05", s.subtitle())
+        assertEquals("Aucune sortie : c'est le moment !", app.monivie.geo.WeekSummary(0.0, 0, 0.0).subtitle())
+    }
+}

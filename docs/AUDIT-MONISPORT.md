@@ -1,6 +1,6 @@
 # Audit de Moni-sport face à Strava et aux autres applis de sport
 
-*Décembre 2026 — Moni-sport 1.2.0 à 1.2.9*
+*Décembre 2026 — Moni-sport 1.2.0 à 1.2.10*
 
 Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans compte ni serveur. Nous avons regardé ce que font Strava, Komoot, Runkeeper, Garmin Connect, Nike Run Club, et deux applis libres, OpenTracks et FitoTrack. Puis nous avons ajouté à Moni-sport ce qui lui manquait et qui peut se faire sur le téléphone seul.
 
@@ -53,6 +53,7 @@ Le but : une appli de sport très utile, **hors ligne, gratuite, fluide**, sans 
 | **Temps de récupération** | Garmin, Polar | Après une sortie, les heures de repos conseillées (6 à 72 h) selon son effort comparé à votre forme, dans « Forme et fatigue ». |
 | **Créateur de parcours** | Strava (payant), Komoot | « Tracer un parcours sur la carte » : chaque touche ajoute un point. Les points suivent les chemins (BRouter sur OpenStreetMap, gratuit et sans compte, s'il y a du réseau) ou se relient en ligne droite, hors ligne, pratique hors sentier ; si le calcul échoue, le tronçon passe en ligne droite. On peut revenir en arrière, boucler vers le départ et choisir le sport. Distance et D+ en direct ; le parcours gardé se suit comme les autres. |
 | **Reprendre son historique Strava** | Garmin, Runkeeper, FitoTrack (fichier par fichier) | L'archive .zip que Strava donne sur demande est lue sur le téléphone, d'un coup : traces GPX, TCX et FIT (même compressées), sport, nom, et les séances sans GPS (salle, saisies à la main). L'archive est parcourue en flux, sans la charger en mémoire ; on peut relancer sans doublons. Le matériel n'est pas compté pour l'historique. |
+| **Widget d'écran d'accueil** | Strava, Garmin, Nike Run Club | Les km et les sorties de la semaine, la barre du premier objectif, et un bouton pour partir tout de suite. Redessiné seulement quand une sortie change (et toutes les 3 h pour passer au lundi) : aucune minuterie, rien pour la batterie. |
 
 Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauvegardes chiffrées.
 
@@ -74,7 +75,7 @@ Tout est rangé dans la base de l'appli (table `sport_kv`), donc dans les sauveg
 
 ## Vérifié
 
-- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 101 tests et Moni-vie 34 ; tous passent.
+- **Tests JVM** : 13 tests pour ces calculs (montées, forme et fatigue, prédictions, VO₂max, série, objectifs, matériel, tours, segments, y compris un aller-retour et un raccourci, zone privée, fractionné, phrases du coach, rythme des annonces). Avec le reste, l'appli sport compte 102 tests et Moni-vie 34 ; tous passent.
 - **Sur l'émulateur**, avec un GPS simulé :
   - coach activé et voix française trouvée ;
   - fractionné 30/30 : l'échauffement se décompte en temps de mouvement ;

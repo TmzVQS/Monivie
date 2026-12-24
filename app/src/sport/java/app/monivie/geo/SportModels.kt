@@ -405,3 +405,20 @@ object Plausible {
 
     fun effort(sport: Sport, meters: Double, seconds: Double): Boolean = seconds > 0 && meters / seconds <= maxSpeed(sport)
 }
+
+/** Ce que montre le widget : la semaine en cours (lundi-dimanche). */
+data class WeekSummary(val meters: Double, val count: Int, val seconds: Double) {
+    companion object {
+        fun of(workouts: List<app.monivie.data.Workout>, today: java.time.LocalDate, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): WeekSummary {
+            val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+            val ws = workouts.filter { val d = it.start.atZone(zone).toLocalDate(); !d.isBefore(monday) && !d.isAfter(monday.plusDays(6)) }
+            return WeekSummary(ws.sumOf { it.distanceM ?: 0.0 }, ws.size, ws.sumOf { java.time.Duration.between(it.start, it.end).seconds.toDouble() })
+        }
+    }
+
+    /** « 3 sorties · 2 h 05 », ou une invitation s'il n'y en a pas. */
+    fun subtitle(): String = if (count == 0) "Aucune sortie : c'est le moment !" else {
+        val m = (seconds / 60).toInt()
+        "$count sortie" + (if (count > 1) "s" else "") + " · " + (if (m < 60) "$m min" else "${m / 60} h " + (m % 60).toString().padStart(2, '0'))
+    }
+}

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Moni-sport</string>
+    <string name="widget_description">Vos km de la semaine, votre objectif, et un bouton pour partir</string>
+    <string name="widget_label">Moni-sport : la semaine</string>
 </resources>
