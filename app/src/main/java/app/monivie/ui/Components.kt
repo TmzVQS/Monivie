@@ -219,14 +219,15 @@ fun DeltaText(metric: Metric, now: Double?, before: Double?, suffix: String = ""
     }
 }
 
-/** Choix parmi quelques valeurs : contrôle à curseur s'il y a la place, sinon des capsules qui défilent. */
+/** Choix parmi quelques valeurs : contrôle à curseur s'il y a la place, sinon des capsules, sur plusieurs lignes (tout se voit d'un coup). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     if (options.size <= 5 && options.maxOf { label(it).length } <= 60 / options.size) {
         Segmented(options.map { it to label(it) }, selected, modifier, onSelect)
         return
     }
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o -> FilterChip(o == selected, { onSelect(o) }, { Text(label(o)) }) }
     }
 }

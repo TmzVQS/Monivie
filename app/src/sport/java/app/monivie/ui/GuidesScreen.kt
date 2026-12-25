@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -325,7 +326,7 @@ private fun GuideDetail(g: Guide, prefs: android.content.SharedPreferences, bott
             Section("À prévoir") {
                 g.gear.forEach { item ->
                     val on = item in checked
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).toggleable(on, role = androidx.compose.ui.semantics.Role.Checkbox) {
                         checked = if (on) checked - item else checked + item
                         prefs.edit().putStringSet("prevu_${g.id}", checked).apply()
                     }.heightIn(min = 44.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

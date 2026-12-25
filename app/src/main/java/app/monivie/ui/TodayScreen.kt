@@ -195,7 +195,8 @@ fun TodayScreen(padding: PaddingValues) {
                 actions = { IconButton(onClick = { nav.openManual() }) { Icon(Icons.Default.Add, "Ajouter une mesure", tint = c.accent) } }) {
                 item {
                     PeriodBar(Fmt.dayLong(day).replaceFirstChar { it.uppercase() }, day < today, "Jour précédent", "Jour suivant",
-                        { nav.day = day.minusDays(1) }, { nav.day = day.plusDays(1) }, detail = syncText(sync.running, sync.last))
+                        { nav.day = day.minusDays(1) }, { nav.day = day.plusDays(1) }, detail = syncText(sync.running, sync.last),
+                        detailColor = if (sync.errors.isNotEmpty()) c.bad else c.textSecondary)
                 }
                 if (sync.errors.isNotEmpty()) item {
                     MvCard(onClick = { nav.push(Route.Sub(Page.DATA)) }) {

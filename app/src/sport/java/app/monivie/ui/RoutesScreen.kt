@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -216,7 +217,8 @@ fun RouteDetailScreen(id: String) {
     Box(Modifier.fillMaxSize().background(c.background)) {
         val (r, pts) = data ?: return@Box
         val color = r.kind.color()
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
+        val list = rememberLazyListState()
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 110.dp)) {
             item {
                 Box(Modifier.fillMaxWidth().height(400.dp)) {
                     MvMap(Modifier.fillMaxSize(), dark = mapDark(), compassTopDp = 64, onReady = { h ->
@@ -228,7 +230,6 @@ fun RouteDetailScreen(id: String) {
                         h.fit(pts, intArrayOf(40, 90, 40, 56))
                     })
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp).background(Brush.verticalGradient(listOf(Color.Transparent, c.background))))
-                    Box(Modifier.statusBarsPadding().padding(12.dp)) { RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "Retour") { nav.pop() } }
                 }
             }
             item {
@@ -276,6 +277,7 @@ fun RouteDetailScreen(id: String) {
                 }
             }
         }
+        MapBar(r.name, list, 400.dp) { nav.close(Route.RouteDetail(id)) }
         // Bouton principal, toujours visible
         Button(onClick = { nav.pop(); nav.push(Route.Record(id)) },
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp).fillMaxWidth().heightIn(min = 56.dp)) {

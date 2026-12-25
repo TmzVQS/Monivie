@@ -147,6 +147,8 @@ private fun Root() {
     BackHandler(enabled = top != null) { nav.pop() }
     BackHandler(enabled = top == null && nav.tab != Tab.shown.first()) { nav.tab = Tab.shown.first() }
     val behind = rememberGraphicsLayer()
+    // Un onglet retrouve sa position et ses choix (période, notes du rapport…) au retour d'un autre écran
+    val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val low = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val typing = WindowInsets.isImeVisible
 
@@ -180,7 +182,7 @@ private fun Root() {
                                 }
                                 is Route.Activity, is Route.RouteDetail, is Route.Record -> Flavor.RouteContent(route)
                                 // Onglets : le contenu défile sous la barre d'état sans la chevaucher
-                                null -> Box(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+                                null -> kept.SaveableStateProvider(place.tab.name) { Box(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
                                     when (place.tab) {
                                         Tab.TODAY -> TodayScreen(padding)
                                         Tab.TRENDS -> TrendsScreen(padding)
@@ -189,7 +191,7 @@ private fun Root() {
                                         Tab.REPORT -> ReportScreen(padding)
                                         Tab.SETTINGS -> SettingsScreen(padding)
                                     }
-                                }
+                                } }
                             }
                         }
                     }

@@ -261,6 +261,21 @@ fun MoreMenu(items: List<MenuItem>, label: String = "Actions", tint: Color = Loc
 
 // ---------------------------------------------------------------------- fenêtres
 
+/**
+ * Feuille que l'on a fait descendre alors que l'écran veut la garder (import en cours…) : elle remonte.
+ * Sans cela, elle resterait ouverte mais invisible, et bloquerait tout l'écran.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KeepVisible(state: androidx.compose.material3.SheetState) {
+    androidx.compose.runtime.LaunchedEffect(state) {
+        var shown = false
+        androidx.compose.runtime.snapshotFlow { state.isVisible }.collect { v ->
+            if (v) shown = true else if (shown) { kotlinx.coroutines.delay(400); state.show() }
+        }
+    }
+}
+
 /** Fond et cellules d'une fenêtre : en sombre, un cran plus clair que l'écran derrière. */
 @Composable
 private fun SheetColors(content: @Composable () -> Unit) {
@@ -280,6 +295,7 @@ fun AlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> U
     val c = MaterialTheme.colorScheme
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    KeepVisible(state)
     ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = state, containerColor = c.background, contentColor = c.onBackground, tonalElevation = 0.dp, shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
         scrimColor = Color.Black.copy(alpha = .38f), dragHandle = { Box(Modifier.padding(top = 7.dp, bottom = 4.dp).size(38.dp, 5.dp).background(c.surfaceContainerHighest, CircleShape)) }) {
         CompositionLocalProvider(LocalInCard provides false, LocalInBar provides false, LocalActions provides Actions.NONE, LocalTextStyle provides MaterialTheme.typography.bodyLarge) {
@@ -400,10 +416,10 @@ fun Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Mo
 
 /** Case ronde des listes. */
 @Composable
-fun Checkbox(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun Checkbox(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true, role: Role = Role.Checkbox) {
     val c = MaterialTheme.colorScheme
     val s by animateFloatAsState(if (checked) 1f else 0f, spring(.6f, 700f), label = "coche")
-    Box(modifier.then(if (onCheckedChange != null) Modifier.size(44.dp).clip(CircleShape).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange) else Modifier), contentAlignment = Alignment.Center) {
+    Box(modifier.then(if (onCheckedChange != null) Modifier.size(44.dp).clip(CircleShape).toggleable(checked, enabled = enabled, role = role, onValueChange = onCheckedChange) else Modifier), contentAlignment = Alignment.Center) {
         Box(Modifier.size(25.dp).then(if (checked) Modifier.background(c.primary, CircleShape) else Modifier.border(1.7.dp, c.outline, CircleShape)), contentAlignment = Alignment.Center) {
             if (s > 0f) Icon(Icons.Rounded.Check, null, Modifier.size(17.dp).scale(s), tint = c.onPrimary)
         }
@@ -481,7 +497,7 @@ fun OutlinedTextField(value: String, onValueChange: (String) -> Unit, modifier: 
 /** Coche d'une ligne à choix unique. */
 @Composable
 fun RadioButton(selected: Boolean, onClick: (() -> Unit)?, modifier: Modifier = Modifier) =
-    Checkbox(selected, if (onClick != null) ({ onClick() }) else null, modifier)
+    Checkbox(selected, if (onClick != null) ({ onClick() }) else null, modifier, role = Role.RadioButton)
 
 /** Liste d'un onglet : grand titre en tête (boutons ronds à droite), qui devient une petite barre quand on descend. */
 @Composable
@@ -503,6 +519,7 @@ fun TitledList(title: String, bottom: Dp, modifier: Modifier = Modifier, eyebrow
 fun ModalBottomSheet(onDismissRequest: () -> Unit, sheetState: androidx.compose.material3.SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), content: @Composable ColumnScope.() -> Unit) = SheetColors {
     val c = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    KeepVisible(sheetState)
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, containerColor = c.background, contentColor = c.onBackground, tonalElevation = 0.dp, shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
         scrimColor = Color.Black.copy(alpha = .38f), dragHandle = { Box(Modifier.padding(top = 7.dp, bottom = 4.dp).size(38.dp, 5.dp).background(c.surfaceContainerHighest, CircleShape)) }) {
         CompositionLocalProvider(LocalInCard provides false, LocalInBar provides false, LocalActions provides Actions.NONE, LocalTextStyle provides MaterialTheme.typography.bodyLarge) {
@@ -532,13 +549,12 @@ fun LinearProgressIndicator(modifier: Modifier = Modifier, color: Color = Materi
 
 /** Précédent, titre de la période, suivant. */
 @Composable
-fun PeriodBar(title: String, canNext: Boolean, before: String, after: String, onBefore: () -> Unit, onAfter: () -> Unit, modifier: Modifier = Modifier, detail: String? = null) {
-    val c = MaterialTheme.colorScheme
+fun PeriodBar(title: String, canNext: Boolean, before: String, after: String, onBefore: () -> Unit, onAfter: () -> Unit, modifier: Modifier = Modifier, detail: String? = null, detailColor: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBefore) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, before) }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            if (detail != null) Text(detail, fontSize = 13.sp, lineHeight = 17.sp, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
+            if (detail != null) Text(detail, fontSize = 13.sp, lineHeight = 17.sp, color = detailColor, textAlign = TextAlign.Center)
         }
         IconButton(onClick = onAfter, enabled = canNext) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, after) }
     }

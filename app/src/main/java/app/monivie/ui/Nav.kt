@@ -78,6 +78,8 @@ class Nav {
     var importUri by androidx.compose.runtime.mutableStateOf<android.net.Uri?>(null)
 
     fun push(r: Route) { stack += r }
+    /** Ferme [r] s'il est encore devant : deux appuis rapides sur « Retour » ne ferment qu'un écran. */
+    fun close(r: Route) { if (stack.lastOrNull() == r) pop() }
     fun pop(): Boolean = if (stack.isNotEmpty()) { stack.removeAt(stack.lastIndex); true } else false
     fun openMetric(m: Metric, period: Period = Period.MONTH, day: LocalDate = LocalDate.now()) = push(Route.Detail(m, period, day))
     fun openWeek(day: LocalDate) { weekDay = day; push(Route.Sub(Page.WEEK)) }

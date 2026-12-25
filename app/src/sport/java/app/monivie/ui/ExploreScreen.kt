@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -618,7 +619,7 @@ private fun KindsSheet(trails: Set<String>, places: Set<String>, onDismiss: () -
 @Composable
 private fun KindRow(label: String, icon: ImageVector, color: Color, on: Boolean, onClick: () -> Unit) {
     val c = Palette.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleable(on, role = androidx.compose.ui.semantics.Role.Checkbox) { onClick() }.padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         // Même pictogramme et même couleur que les repères sur la carte
         IconBadge(icon, color, 32.dp)

@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -134,7 +135,8 @@ fun ActivityScreen(trackId: String) {
         val top = remember(pts) { TopSpeed.of(pts, w.sport) }
         val jumpList by load(trackId, "sauts") { sportData.jumps(trackId) }
         val bests by load(trackId, "records") { geoStore.bestEfforts(w, pts) }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        val list = rememberLazyListState()
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
                 Box(Modifier.fillMaxWidth().height(380.dp)) {
                     MvMap(Modifier.fillMaxSize(), dark = mapDark(), compassTopDp = 64, onReady = { h ->
@@ -149,7 +151,6 @@ fun ActivityScreen(trackId: String) {
                     // Fondu vers le contenu
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp)
                         .background(Brush.verticalGradient(listOf(Color.Transparent, c.background))))
-                    Box(Modifier.statusBarsPadding().padding(12.dp)) { RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "Retour") { nav.pop() } }
                 }
             }
             item {
@@ -411,6 +412,7 @@ fun ActivityScreen(trackId: String) {
                 }
             }
         }
+        MapBar(w.title ?: w.sport.label, list, 380.dp) { nav.close(Route.Activity(trackId)) }
         picking?.let { kind ->
             RangeSheet(kind, w.sport, pts, onPreview = { a, b -> handle?.line("choix", pts.subList(a, b + 1), Color(0xFF3E9BEA), 7f) },
                 onDismiss = { picking = null; handle?.line("choix", emptyList(), Color(0xFF3E9BEA), 7f) }) { a, b, name ->

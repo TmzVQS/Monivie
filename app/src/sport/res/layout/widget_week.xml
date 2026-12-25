@@ -6,7 +6,8 @@
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="14dp">
+    android:paddingHorizontal="14dp"
+    android:paddingVertical="6dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -18,6 +19,7 @@
             android:id="@+id/widget_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:ellipsize="end"
             android:text="Cette semaine"
@@ -28,16 +30,18 @@
             android:id="@+id/widget_main"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="12,4 km"
             android:textColor="#FFFFFFFF"
-            android:textSize="24sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_sub"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="Aucune sortie"
             android:textColor="#B3FFFFFF"
@@ -48,7 +52,7 @@
             style="@android:style/Widget.ProgressBar.Horizontal"
             android:layout_width="match_parent"
             android:layout_height="6dp"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="5dp"
             android:max="100"
             android:progressTint="#FFFF8A3D"
             android:progressBackgroundTint="#33FFFFFF"

@@ -72,6 +72,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -172,7 +174,7 @@ fun RecordScreen(routeId: String?) {
 
         // Haut : retour, état du GPS
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "Retour") { nav.pop() }
+            RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "Retour") { nav.close(Route.Record(routeId)) }
             Spacer(Modifier.width(10.dp))
             GpsPill(granted, acc)
             Spacer(Modifier.weight(1f))
@@ -276,11 +278,11 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
         val night = if (live.distance > 1000) Daylight.status(live.points, live.avgSpeed, System.currentTimeMillis())?.takeIf { it.late } else null
         val banner = when {
             live.status == LiveRecording.Status.PAUSED -> "En pause" to c.textSecondary
-            live.stormDrop != null -> "Pression en baisse (−" + Fmt.num(live.stormDrop, 0) + " hPa) : risque d'orage" to Color(0xFFF5A524)
+            live.stormDrop != null -> "Pression en baisse (−" + Fmt.num(live.stormDrop, 0) + " hPa) : risque d'orage" to Palette.gold
             live.segName != null -> ("Segment " + live.segName + " · " + durationText(((live.points.lastOrNull()?.t ?: live.segStart) - live.segStart) / 1000.0)
                 + (live.segBest?.let { " · record " + durationText(it) } ?: "")) to c.accent
-            night != null -> "Nuit dans " + minText(night.toSunsetMs) + " · retour ~" + minText(night.returnMs ?: 0) to Color(0xFFF5A524)
-            live.autoPaused -> "Pause automatique : vous êtes arrêté" to Color(0xFFF5A524)
+            night != null -> "Nuit dans " + minText(night.toSunsetMs) + " · retour ~" + minText(night.returnMs ?: 0) to Palette.gold
+            live.autoPaused -> "Pause automatique : vous êtes arrêté" to Palette.gold
             else -> null
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -311,7 +313,7 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
             // Contre son record sur ce parcours : en avance (vert) ou en retard (orange)
             val behind = if (live.distance > 50) ghost?.at(live.distance)?.let { live.movingMs / 1000.0 - it } else null
             if (behind != null) SmallFact(if (behind <= 0) "Avance / record" else "Retard / record",
-                (if (behind <= 0) "−" else "+") + durationText(kotlin.math.abs(behind)), if (behind <= 0) Color(0xFF2ECC71) else Color(0xFFF5A524))
+                (if (behind <= 0) "−" else "+") + durationText(kotlin.math.abs(behind)), if (behind <= 0) Palette.colors.good else Palette.gold)
             else live.altitude?.let { SmallFact("Altitude", Fmt.num(it, 0) + " m") }
             if (live.laps.isNotEmpty() && LiveField.LAP !in fields) {
                 val since = remember(live.points.size, live.laps.size) {
@@ -448,6 +450,28 @@ private fun ControlButton(icon: ImageVector, label: String, tint: Color, bg: Col
             Icon(icon, label, tint = tint, modifier = Modifier.size((sizeDp * 0.42).dp))
         }
         Text(label, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/**
+ * Haut d'une fiche qui commence par une carte : le bouton « Retour » reste là, et une barre avec le titre
+ * apparaît quand la carte est sortie de l'écran (le contenu ne passe plus sous l'heure).
+ */
+@Composable
+fun MapBar(title: String, list: androidx.compose.foundation.lazy.LazyListState, mapHeight: androidx.compose.ui.unit.Dp, onBack: () -> Unit) {
+    val c = Palette.colors
+    val limit = with(androidx.compose.ui.platform.LocalDensity.current) { (mapHeight - 110.dp).roundToPx() }
+    val far by remember(list, limit) { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > limit } }
+    val a by androidx.compose.animation.core.animateFloatAsState(if (far) 1f else 0f, androidx.compose.animation.core.tween(180), label = "barre")
+    val line = MaterialTheme.colorScheme.outlineVariant
+    Box(Modifier.fillMaxWidth()) {
+        if (a > 0f) Box(Modifier.matchParentSize().alpha(a).background(c.background)
+            .drawBehind { drawLine(line, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(size.width, size.height), 1f) })
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(Icons.AutoMirrored.Filled.ArrowBack, "Retour", onBack)
+            if (a > 0f) Text(title, style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f).padding(start = 8.dp, end = 52.dp).alpha(a))
+        }
     }
 }
 

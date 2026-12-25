@@ -34,6 +34,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -379,7 +380,8 @@ private fun WithingsPage() {
     }
 
     if (confirmDisconnect) {
-        Alert(
+        // Deux actions possibles, et la croix pour ne rien faire
+        AlertDialog(
             onDismissRequest = { confirmDisconnect = false },
             title = { Text("Se déconnecter de Withings ?") },
             text = { Text("${Edition.name} ne lira plus votre compte. Les données déjà importées peuvent être gardées ou effacées.") },
@@ -883,7 +885,7 @@ private fun TodayLayoutPage() {
                         val ess = sec == TodaySection.ESSENTIALS
                         val on = if (ess) m.key in essentials else m.key !in hiddenMetrics
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                            .clickable {
+                            .toggleable(on, role = androidx.compose.ui.semantics.Role.Checkbox) {
                                 if (ess) essentials = if (on) essentials - m.key else essentials + m.key
                                 else hiddenMetrics = if (on) hiddenMetrics + m.key else hiddenMetrics - m.key
                                 save()
