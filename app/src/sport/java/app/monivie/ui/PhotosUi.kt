@@ -62,7 +62,7 @@ fun PhotosRow(photos: List<String>, onChange: (List<String>) -> Unit) {
         }
     }
     removing?.let { u ->
-        AlertDialog(onDismissRequest = { removing = null },
+        Alert(onDismissRequest = { removing = null },
             title = { Text("Retirer cette photo de la sortie ?") },
             text = { Text("Elle reste dans votre galerie.") },
             confirmButton = { TextButton(onClick = { onChange(photos - u); removing = null }) { Text("Retirer") } },

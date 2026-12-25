@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.heightIn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -52,23 +53,16 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material3.LinearProgressIndicator
 import app.monivie.geo.TrainingPlans
 import app.monivie.geo.Ghost
 import app.monivie.geo.densify
@@ -137,7 +131,8 @@ fun RecordScreen(routeId: String?) {
     var choosePlan by remember { mutableStateOf(false) }
     val voiceOn by load { sportData.voice.enabled }
     val fields by load { sportData.liveFields }
-    var centered by remember(map) { mutableStateOf<Pair<Double, Double>?>(null) }
+    var panel by remember { mutableStateOf(0) }
+    var centered by remember(map, panel) { mutableStateOf<Pair<Double, Double>?>(null) }
 
     val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
@@ -154,7 +149,7 @@ fun RecordScreen(routeId: String?) {
     val accent = c.accent
 
     // Carte : position, trace, parcours suivi
-    LaunchedEffect(map, lat, lon, live.points.size, routePts, follow) {
+    LaunchedEffect(map, lat, lon, live.points.size, routePts, follow, panel) {
         val m = map ?: return@LaunchedEffect
         if (routePts.isNotEmpty()) m.line("route", routePts, (route?.kind?.color() ?: c.accent), 6f, opacity = 0.55f)
         if (live.points.size >= 2) m.line("trace", live.points, accent, 5f)
@@ -162,7 +157,7 @@ fun RecordScreen(routeId: String?) {
             m.me(lat, lon, acc, accent)
             // Carte recentrée seulement après un vrai déplacement : à l'arrêt, elle ne se redessine pas sans cesse
             if (follow && (centered?.let { (a, b) -> Geo.distance(a, b, lat, lon) > 4 } != false || m.zoom < 13)) {
-                m.center(lat, lon, if (m.zoom < 13) 16.0 else null)
+                m.center(lat, lon, if (m.zoom < 13) 16.0 else null, bottomPx = panel)
                 centered = lat to lon
             }
             if (!follow) centered = null
@@ -188,6 +183,7 @@ fun RecordScreen(routeId: String?) {
 
         // Bas : panneau de commande
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .onSizeChanged { panel = it.height }
             .shadow(24.dp, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(c.card)
             .navigationBarsPadding().padding(top = 18.dp, bottom = 16.dp)) {
@@ -214,8 +210,7 @@ fun RecordScreen(routeId: String?) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (!granted) {
                         Button(onClick = { askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
-                            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
-                            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp)) {
+                            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().heightIn(min = 54.dp)) {
                             Icon(Icons.Default.GpsFixed, null); Spacer(Modifier.width(8.dp)); Text("Autoriser la position")
                         }
                     } else StartButton(ready = acc != null && acc <= 30) { Recorder.start(context, sport, routeId, plan) }
@@ -234,8 +229,8 @@ fun RecordScreen(routeId: String?) {
                     Icon(if (back < 2) Icons.Default.Undo else Icons.Default.Close, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
                     Text(if (back < 2) "Revenir par le même chemin" else "Arrêter le retour")
                 }
-                if (live.alarm) Button(onClick = { Recorder.safeOk(context) }, colors = ButtonDefaults.buttonColors(containerColor = c.bad, contentColor = Color.White),
-                    modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp).fillMaxWidth().heightIn(min = 64.dp), shape = RoundedCornerShape(18.dp)) {
+                if (live.alarm) Button(onClick = { Recorder.safeOk(context) }, bg = c.bad, fg = Color.White,
+                    modifier = Modifier.padding(horizontal = 20.dp).padding(top = 10.dp).fillMaxWidth().heightIn(min = 64.dp)) {
                     Text("Je vais bien", style = MaterialTheme.typography.titleLarge)
                 }
                 Spacer(Modifier.height(14.dp))
@@ -252,7 +247,7 @@ fun RecordScreen(routeId: String?) {
                             }
                         }
                     } else {
-                        ControlButton(Icons.Default.Stop, "Terminer", Color.White, Color(0xFF1C2024), 68) { finishing = true }
+                        ControlButton(Icons.Default.Stop, "Terminer", c.card, c.text, 68) { finishing = true }
                         Spacer(Modifier.width(28.dp))
                         ControlButton(Icons.Default.PlayArrow, "Reprendre", c.onAccent, c.accent, 76) { Recorder.resume(context) }
                     }
@@ -339,7 +334,7 @@ private fun LivePanel(live: LiveRecording, routeName: String?, routePts: List<Ge
                 SmallFact("Reste" + (up?.takeIf { it >= 5 }?.let { " · ↑" + Fmt.num(it, 0) + " m" } ?: ""), kmText(progress.second) + " km")
                 if (progress.first > 60) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Warning, null, tint = Color(0xFFF5A524), modifier = Modifier.size(14.dp))
-                    Text(" Hors parcours (" + Fmt.num(progress.first, 0) + " m)", style = MaterialTheme.typography.labelMedium, color = Color(0xFFF5A524))
+                    Text(" Hors parcours (" + Fmt.num(progress.first, 0) + " m)", style = MaterialTheme.typography.labelMedium, color = Palette.gold)
                 }
             }
         }
@@ -433,7 +428,7 @@ private fun StartButton(ready: Boolean, onClick: () -> Unit) {
         Box(Modifier.size(96.dp).graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }.clip(CircleShape).background(c.accent.copy(alpha = 0.18f)))
         Box(
             Modifier.size(84.dp).shadow(12.dp, CircleShape).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(c.accent, Color(0xFFFF8A4C))))
+                .background(Brush.linearGradient(listOf(Color(0xFFD25A10), Color(0xFFA84200))))
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
@@ -505,9 +500,9 @@ private fun FinishSheet(live: LiveRecording, onDismiss: () -> Unit, onDone: (sav
     var title by remember { mutableStateOf(Recorder.autoTitle(live.sport, java.time.Instant.ofEpochMilli(live.startedAt.takeIf { it > 0 } ?: System.currentTimeMillis()))) }
     var confirmDelete by remember { mutableStateOf(false) }
     val tooShort = live.distance < 50
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
-            Text("Terminer l'activité", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            SheetTitle("Terminer l'activité")
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth()) {
                 BigStat(kmText(live.distance), "km", "Distance", Modifier.weight(1f), align = Alignment.Start)
@@ -518,11 +513,10 @@ private fun FinishSheet(live: LiveRecording, onDismiss: () -> Unit, onDone: (sav
             if (tooShort) Text("Moins de 50 m parcourus : il n'y a presque rien à enregistrer.", style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))
-            Button(onClick = { onDone(true, title) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Enregistrer l'activité") }
+            Button(onClick = { onDone(true, title) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Enregistrer l'activité") }
             Spacer(Modifier.height(8.dp))
-            if (!confirmDelete) TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Supprimer sans enregistrer", color = c.bad) }
-            else OutlinedButton(onClick = { onDone(false, title) }, modifier = Modifier.fillMaxWidth()) { Text("Confirmer : supprimer cette activité", color = c.bad) }
+            if (!confirmDelete) TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth(), danger = true) { Text("Supprimer sans enregistrer") }
+            else OutlinedButton(onClick = { onDone(false, title) }, modifier = Modifier.fillMaxWidth(), danger = true) { Text("Confirmer : supprimer cette activité") }
         }
     }
 }
@@ -565,15 +559,15 @@ private fun PlanSheet(onDismiss: () -> Unit, onPick: (IntervalPlan?) -> Unit) {
     val c = Palette.colors
     val nav = LocalNav.current
     val mine by load { sportData.intervalPlans }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Text("Fractionné guidé", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            SheetTitle("Fractionné guidé")
             Text("La voix annonce chaque étape et le téléphone vibre (utile sans écouteurs).", style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
             TrainingPlanBlock(onPick)
             PlanRow("Sans fractionné", "Sortie libre") { onPick(null) }
             (mine.orEmpty() + IntervalPlan.PRESETS).forEach { p -> PlanRow(p.name, p.summary()) { onPick(p) } }
-            TextButton(onClick = { onDismiss(); nav.push(Route.Sub(Page.COACH)) }) { Text("Créer une séance…", color = c.accent) }
+            TextButton(onClick = { onDismiss(); nav.push(Route.Sub(Page.COACH)) }) { Text("Créer une séance…") }
         }
     }
 }
@@ -604,9 +598,9 @@ private fun TrainingPlanBlock(onPick: (IntervalPlan?) -> Unit) {
             LinearProgressIndicator(progress = { n.toFloat() / p.sessions.size }, color = c.accent, trackColor = c.background,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp))
         } else PlanRow("${p.name} : plan terminé, bravo !", "${p.sessions.size} séances faites") { }
-        Row {
-            TextButton(onClick = { choosing = true }) { Text("Changer de plan", color = c.accent) }
-            TextButton(onClick = { data.trainingPlan = null; current = null }) { Text("Arrêter le plan", color = c.textSecondary) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { choosing = true }) { Text("Changer de plan") }
+            TextButton(onClick = { data.trainingPlan = null; current = null }) { Text("Arrêter le plan") }
         }
     } else {
         TrainingPlans.ALL.forEach { p ->

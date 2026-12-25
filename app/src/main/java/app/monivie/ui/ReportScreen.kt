@@ -1,38 +1,28 @@
 package app.monivie.ui
 
+import androidx.compose.foundation.selection.toggleable
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -94,15 +84,10 @@ fun ReportScreen(padding: PaddingValues) {
         else -> today.minusDays(span.days!! - 1) to today
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    TitledList("Rapport", padding.calculateBottomPadding()) {
         item {
-            Text("Rapport", style = MaterialTheme.typography.headlineSmall, color = c.text, modifier = Modifier.padding(start = 4.dp))
             Text("Un PDF clair à montrer ou envoyer à un médecin : synthèse, tension, sommeil et courbes.",
-                style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+                style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(start = 4.dp))
         }
         item {
             MvCard {
@@ -114,21 +99,26 @@ fun ReportScreen(padding: PaddingValues) {
             }
         }
         item {
-            MvCard {
-                Text("Contenu", style = MaterialTheme.typography.titleMedium, color = c.text)
+            GroupLabel("Contenu")
+            MenuCard {
                 Category.entries.forEach { cat ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(cat in cats, { on -> cats = if (on) cats + cat else cats - cat; made = null },
-                            colors = CheckboxDefaults.colors(checkedColor = c.accent, checkmarkColor = c.onAccent))
-                        Text(cat.label, style = MaterialTheme.typography.bodyLarge, color = c.text)
+                    Row(Modifier.fillMaxWidth().toggleable(cat in cats, role = androidx.compose.ui.semantics.Role.Checkbox) { on -> cats = if (on) cats + cat else cats - cat; made = null }
+                        .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(cat.icon(), c.category(cat))
+                        Text(cat.label, style = MaterialTheme.typography.bodyLarge, color = c.text, modifier = Modifier.weight(1f).padding(horizontal = 14.dp))
+                        Checkbox(cat in cats, null)
                     }
                 }
-                ToggleRow("Courbes d'évolution", charts) { charts = it; made = null }
-                ToggleRow("Tableau des mesures de tension", bpTable) { bpTable = it; made = null }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(notes, { notes = it; made = null }, label = { Text("Notes pour le médecin (facultatif)") },
-                    modifier = Modifier.fillMaxWidth(), minLines = 2)
             }
+        }
+        item {
+            MenuCard(inset = 16.dp) {
+                SwitchRow("Courbes d'évolution", null, charts) { charts = it; made = null }
+                SwitchRow("Tableau des mesures de tension", null, bpTable) { bpTable = it; made = null }
+            }
+            Spacer(Modifier.height(4.dp))
+            OutlinedTextField(notes, { notes = it; made = null }, label = { Text("Notes pour le médecin (facultatif)") },
+                modifier = Modifier.fillMaxWidth(), minLines = 2)
         }
         item {
             MvCard {
@@ -136,7 +126,7 @@ fun ReportScreen(padding: PaddingValues) {
                 val who = listOfNotNull(p.name.takeIf { it.isNotBlank() }, p.birthDate?.let { "né(e) le ${Fmt.date(it)}" }).joinToString(", ")
                 Text("En-tête du rapport", style = MaterialTheme.typography.titleMedium, color = c.text)
                 Text(if (who.isNotBlank()) who else "Nom et date de naissance non renseignés", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-                TextButton(onClick = { nav.push(Route.Sub(Page.PROFILE)) }) { Text("Modifier le profil", color = c.accent) }
+                TextButton(onClick = { nav.push(Route.Sub(Page.PROFILE)) }) { Text("Modifier le profil") }
             }
         }
         item {
@@ -155,10 +145,9 @@ fun ReportScreen(padding: PaddingValues) {
                     }
                 },
                 enabled = !busy && cats.isNotEmpty() && !from.isAfter(to),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) {
-                if (busy) CircularProgressIndicator(Modifier.height(20.dp).width(20.dp), color = c.onAccent, strokeWidth = 2.dp)
+                if (busy) CircularProgressIndicator(Modifier.height(20.dp).width(20.dp), color = androidx.compose.material3.LocalContentColor.current, strokeWidth = 2.dp)
                 else { Icon(Icons.Default.PictureAsPdf, null); Spacer(Modifier.width(8.dp)); Text("Créer le PDF") }
             }
             error?.let { Text(it, color = c.bad, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
@@ -178,8 +167,8 @@ fun ReportScreen(padding: PaddingValues) {
                     Text("${f.length() / 1024} Ko", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { open(context, f, "application/pdf") }, modifier = Modifier.weight(1f)) { Text("Ouvrir", color = c.text) }
-                        OutlinedButton(onClick = { share(context, f, "application/pdf") }, modifier = Modifier.weight(1f)) { Text("Partager", color = c.text) }
+                        OutlinedButton(onClick = { open(context, f, "application/pdf") }, modifier = Modifier.weight(1f)) { Text("Ouvrir") }
+                        OutlinedButton(onClick = { share(context, f, "application/pdf") }, modifier = Modifier.weight(1f)) { Text("Partager") }
                     }
                     OutlinedButton(onClick = {
                         scope.launch {
@@ -192,7 +181,7 @@ fun ReportScreen(padding: PaddingValues) {
                             }
                             r.onSuccess { sealed = it }.onFailure { error = "Chiffrement impossible : ${it.message}" }
                         }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Envoi chiffré à un soignant (lien ou QR code)", color = c.text) }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Envoi chiffré à un soignant (lien ou QR code)") }
                 }
             }
         }
@@ -209,7 +198,7 @@ fun ReportScreen(padding: PaddingValues) {
                         if (f != null) share(context, f, "text/csv") else error = "Export CSV impossible."
                     }
                 }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.TableChart, null, tint = c.text); Spacer(Modifier.width(8.dp)); Text("Exporter en CSV", color = c.text)
+                    Icon(Icons.Default.TableChart, null); Spacer(Modifier.width(8.dp)); Text("Exporter en CSV")
                 }
             }
         }
@@ -236,18 +225,6 @@ fun ReportScreen(padding: PaddingValues) {
         ) {
             DateRangePicker(state, Modifier.weight(1f), title = { Text("Période du rapport", Modifier.padding(start = 24.dp, top = 16.dp)) })
         }
-    }
-}
-
-@Composable
-fun ToggleRow(title: String, checked: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) {
-    val c = Palette.colors
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = c.text)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-        }
-        Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = c.accent, checkedThumbColor = c.onAccent))
     }
 }
 

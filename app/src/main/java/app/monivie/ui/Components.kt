@@ -1,5 +1,7 @@
 package app.monivie.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -24,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Favorite
@@ -37,8 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,38 +83,46 @@ fun Category.icon(): ImageVector = when (this) {
     Category.CYCLE -> Icons.Default.WaterDrop
 }
 
+/** Carte blanche arrondie, sans contour. */
 @Composable
 fun MvCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val c = Palette.colors
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(c.card)
+            .clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(16.dp),
-        content = content,
-    )
+    ) { androidx.compose.runtime.CompositionLocalProvider(LocalInCard provides true) { content() } }
+}
+
+/** Contenu d'une carte qui ouvre un écran : pastille colorée, titre, explication, flèche. */
+@Composable
+fun CardLink(icon: ImageVector, tint: Color, title: String, subtitle: String? = null) {
+    val c = Palette.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconBadge(icon, tint)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = c.text)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        }
+        Chevron()
+    }
 }
 
 @Composable
 fun CardHeader(category: Category, title: String = category.label, trailing: String? = null) {
     val c = Palette.colors
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        Icon(category.icon(), null, tint = c.category(category), modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
+        IconBadge(category.icon(), c.category(category), 28.dp)
+        Spacer(Modifier.width(10.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f))
         if (trailing != null) Text(trailing, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
     }
 }
 
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text.uppercase(), style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
-        color = Palette.colors.textSecondary, modifier = modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
-    )
-}
+fun SectionTitle(text: String, modifier: Modifier = Modifier) = SectionLabel(text, modifier)
 
 /** Anneau de score sur 100. */
 @Composable
@@ -136,7 +143,7 @@ fun ScoreRing(value: Int?, label: String, color: Color, modifier: Modifier = Mod
             Text(value?.toString() ?: "—", style = MaterialTheme.typography.headlineSmall, color = c.text)
         }
         Spacer(Modifier.height(6.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = c.text)
+        OneLine(label, MaterialTheme.typography.labelLarge.copy(color = c.text), 15.sp)
         // Score impossible : on dit ce qui manque, sur deux lignes au plus
         if (value == null && hint != null) Text(hint, style = MaterialTheme.typography.labelSmall, color = c.textSecondary,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, modifier = Modifier.padding(horizontal = 4.dp))
@@ -156,7 +163,7 @@ fun MetricTile(
     val c = Palette.colors
     Column(
         modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(c.field.copy(alpha = if (c.isDark) 0.55f else 0.6f))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -212,25 +219,15 @@ fun DeltaText(metric: Metric, now: Double?, before: Double?, suffix: String = ""
     }
 }
 
-/** Sélecteur de période (puces). */
+/** Choix parmi quelques valeurs : contrôle à curseur s'il y a la place, sinon des capsules qui défilent. */
 @Composable
 fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
-    val c = Palette.colors
-    Row(
-        modifier.clip(RoundedCornerShape(12.dp)).background(c.field).padding(3.dp).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        options.forEach { o ->
-            val sel = o == selected
-            Box(
-                Modifier.clip(RoundedCornerShape(10.dp))
-                    .background(if (sel) c.card else Color.Transparent)
-                    .clickable { onSelect(o) }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-            ) {
-                Text(label(o), style = MaterialTheme.typography.labelLarge, color = if (sel) c.text else c.textSecondary)
-            }
-        }
+    if (options.size <= 5 && options.maxOf { label(it).length } <= 60 / options.size) {
+        Segmented(options.map { it to label(it) }, selected, modifier, onSelect)
+        return
+    }
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { o -> FilterChip(o == selected, { onSelect(o) }, { Text(label(o)) }) }
     }
 }
 
@@ -397,30 +394,24 @@ private fun niceStep(raw: Double): Double {
 
 /** Ligne de réglage avec flèche. */
 @Composable
-fun SettingRow(title: String, subtitle: String? = null, icon: ImageVector? = null, iconTint: Color? = null, onClick: () -> Unit) {
+fun SettingRow(title: String, subtitle: String? = null, icon: ImageVector, iconTint: Color? = null, onClick: () -> Unit) =
+    MenuRow(icon, iconTint ?: Palette.colors.accent, title, subtitle, onClick = onClick)
+
+/** Groupe de lignes sur une carte, séparées par un trait fin en retrait. */
+@Composable
+fun SettingGroup(inset: androidx.compose.ui.unit.Dp = 64.dp, content: @Composable () -> Unit) = MenuCard(inset = inset, content = content)
+
+/** Réglage à l'intérieur d'une carte : nom, explication, interrupteur ; toute la ligne se touche. */
+@Composable
+fun ToggleRow(title: String, checked: Boolean, subtitle: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val c = Palette.colors
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Box(Modifier.size(34.dp).clip(CircleShape).background((iconTint ?: c.accent).copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = iconTint ?: c.accent, modifier = Modifier.size(19.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-        }
+    Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange).heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = c.text)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.textSecondary)
+        Spacer(Modifier.width(12.dp)); Switch(checked, null, enabled = enabled)
     }
-}
-
-/** Groupe de lignes sur fond de carte. */
-@Composable
-fun SettingGroup(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Palette.colors.card), content = content)
 }
 
 /** Barre des phases de sommeil. */

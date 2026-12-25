@@ -76,8 +76,8 @@ object Flavor {
     @Composable fun TabContent(t: Tab, padding: PaddingValues) {
         when (t) {
             Tab.EXPLORE -> app.monivie.ui.SportTab("Explorer") { app.monivie.ui.ExploreView(padding.calculateBottomPadding()) }
-            Tab.ROUTES -> app.monivie.ui.SportTab("Parcours") { app.monivie.ui.RoutesView(padding.calculateBottomPadding()) }
-            Tab.GUIDES -> app.monivie.ui.SportTab("Débuter") { app.monivie.ui.GuidesView(padding.calculateBottomPadding()) }
+            Tab.ROUTES -> app.monivie.ui.RoutesView(padding.calculateBottomPadding())
+            Tab.GUIDES -> app.monivie.ui.GuidesView(padding.calculateBottomPadding())
             else -> Unit
         }
     }

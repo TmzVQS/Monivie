@@ -15,26 +15,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,7 +87,7 @@ private fun JoinCard(onDone: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFFF5A524), Color(0xFFE5484D)))).padding(20.dp)) {
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFFB45309), Color(0xFFB4232A)))).padding(20.dp)) {
             Column {
                 Icon(Icons.Default.EmojiEvents, null, tint = Color.White, modifier = Modifier.size(34.dp))
                 Text("Classement public", style = MaterialTheme.typography.headlineSmall, color = Color.White, modifier = Modifier.padding(top = 6.dp))
@@ -115,9 +105,8 @@ private fun JoinCard(onDone: () -> Unit) {
                     runCatching { Podium.join(context, choices) }.onSuccess { onDone() }.onFailure { error = it.message }
                     busy = false
                 }
-            }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(50.dp), shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = c.onAccent, strokeWidth = 2.dp) else Text("Rejoindre le classement")
+            }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 50.dp)) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = androidx.compose.material3.LocalContentColor.current, strokeWidth = 2.dp) else Text("Rejoindre le classement")
             }
         }
     }
@@ -127,7 +116,7 @@ private fun JoinCard(onDone: () -> Unit) {
 private fun ZoneDialog(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val c = Palette.colors
     var q by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, containerColor = c.card, title = { Text("Département") },
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Département") },
         text = {
             Column {
                 OutlinedTextField(q, { q = it }, label = { Text("Chercher (nom ou numéro)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -141,7 +130,7 @@ private fun ZoneDialog(current: String, onPick: (String) -> Unit, onDismiss: () 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer", color = c.textSecondary) } })
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } })
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -175,7 +164,7 @@ private fun Board(onLeft: () -> Unit) {
         MvCard {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Podium.sports.forEach { (k, l) ->
-                    FilterChip(k == sport, { sport = k }, { Text(l) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent.copy(alpha = 0.18f)))
+                    FilterChip(k == sport, { sport = k }, { Text(l) })
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -194,7 +183,7 @@ private fun Board(onLeft: () -> Unit) {
         val b = board
         if (b != null) {
             // Ma place, en grand
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(c.accent, Color(0xFFFF8A4C)))).padding(18.dp),
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Color(0xFFC2500A), Color(0xFF9A3B00)))).padding(18.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(Podium.pseudo(context), style = MaterialTheme.typography.titleMedium, color = Color.White)
@@ -231,8 +220,8 @@ private fun Board(onLeft: () -> Unit) {
         if (loading && b == null) CircularProgressIndicator(color = c.accent, modifier = Modifier.padding(8.dp))
         error?.let { Text(it, color = c.bad, style = MaterialTheme.typography.bodyMedium) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { editing = true }, modifier = Modifier.weight(1f)) { Text("Ce que je montre", color = c.text) }
-            OutlinedButton(onClick = { leaving = true }, modifier = Modifier.weight(1f)) { Text("Quitter", color = c.bad) }
+            OutlinedButton(onClick = { editing = true }, modifier = Modifier.weight(1f)) { Text("Ce que je montre") }
+            OutlinedButton(onClick = { leaving = true }, modifier = Modifier.weight(1f), danger = true) { Text("Quitter") }
         }
         Text("Seules les sorties enregistrées au GPS ou importées comptent. Les totaux sont envoyés après chaque sortie ; les chiffres impossibles sont écartés par le serveur.",
             style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
@@ -241,7 +230,7 @@ private fun Board(onLeft: () -> Unit) {
     if (editing) {
         var choices by remember { mutableStateOf(Podium.choices(context)) }
         var err by remember { mutableStateOf<String?>(null) }
-        AlertDialog(onDismissRequest = { editing = false }, containerColor = c.card, title = { Text("Ce que je montre") },
+        AlertDialog(onDismissRequest = { editing = false }, title = { Text("Ce que je montre") },
             text = {
                 Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     PrivacyForm(choices) { choices = it; err = null }
@@ -250,13 +239,13 @@ private fun Board(onLeft: () -> Unit) {
             },
             confirmButton = { TextButton(enabled = choices.pseudo.trim().length >= 3 && choices.sports.isNotEmpty(), onClick = {
                 scope.launch { runCatching { Podium.update(context, choices) }.onSuccess { editing = false; onLeft() }.onFailure { err = it.message } }
-            }) { Text("Enregistrer", color = c.accent) } },
-            dismissButton = { TextButton(onClick = { editing = false }) { Text("Annuler", color = c.textSecondary) } })
+            }) { Text("Enregistrer") } },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Annuler") } })
     }
-    if (leaving) AlertDialog(onDismissRequest = { leaving = false }, containerColor = c.card, title = { Text("Quitter le classement ?") },
+    if (leaving) Alert(onDismissRequest = { leaving = false }, title = { Text("Quitter le classement ?") },
         text = { Text("Votre pseudo et tous vos totaux seront effacés du serveur. Vos activités restent sur le téléphone.") },
-        confirmButton = { TextButton(onClick = { scope.launch { runCatching { Podium.leave(context) }.onSuccess { leaving = false; onLeft() }.onFailure { error = it.message; leaving = false } } }) { Text("Tout effacer", color = c.bad) } },
-        dismissButton = { TextButton(onClick = { leaving = false }) { Text("Annuler", color = c.textSecondary) } })
+        confirmButton = { TextButton(onClick = { scope.launch { runCatching { Podium.leave(context) }.onSuccess { leaving = false; onLeft() }.onFailure { error = it.message; leaving = false } } }, danger = true) { Text("Tout effacer") } },
+        dismissButton = { TextButton(onClick = { leaving = false }) { Text("Annuler") } })
 }
 
 
@@ -281,8 +270,7 @@ fun PrivacyForm(ch: Podium.Choices, onChange: (Podium.Choices) -> Unit) {
     ).forEach { (k, title, sub) ->
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onChange(ch.copy(display = k)) }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.RadioButton(ch.display == k, { onChange(ch.copy(display = k)) },
-                colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = c.accent))
+            RadioButton(ch.display == k, { onChange(ch.copy(display = k)) })
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, color = c.text)
                 Text(sub, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -292,7 +280,7 @@ fun PrivacyForm(ch: Podium.Choices, onChange: (Podium.Choices) -> Unit) {
 
     Text("Département", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
     OutlinedButton(onClick = { pickZone = true }, modifier = Modifier.fillMaxWidth()) {
-        Text(if (ch.zone.isEmpty()) "Aucun (facultatif)" else Podium.zoneName(ch.zone), color = c.text)
+        Text(if (ch.zone.isEmpty()) "Aucun (facultatif)" else Podium.zoneName(ch.zone))
     }
     if (ch.zone.isNotEmpty() && ch.zone != "autre") SwitchLine("Montrer mon département",
         if (ch.showZone) "Visible à côté de votre nom, et vous apparaissez dans le classement du département."
@@ -307,8 +295,7 @@ fun PrivacyForm(ch: Podium.Choices, onChange: (Podium.Choices) -> Unit) {
     Text("Sports envoyés", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Podium.sports.forEach { (k, l) ->
-            FilterChip(k in ch.sports, { onChange(ch.copy(sports = if (k in ch.sports) ch.sports - k else ch.sports + k)) }, { Text(l) },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent.copy(alpha = 0.18f)))
+            FilterChip(k in ch.sports, { onChange(ch.copy(sports = if (k in ch.sports) ch.sports - k else ch.sports + k)) }, { Text(l) })
         }
     }
     Text("Les sports non cochés ne quittent jamais le téléphone. Vos tracés GPS, eux, ne sont jamais envoyés, quel que soit le sport.",
@@ -326,7 +313,6 @@ private fun SwitchLine(title: String, sub: String, checked: Boolean, enabled: Bo
             Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) c.text else c.textSecondary)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }
-        androidx.compose.material3.Switch(checked, onChange, enabled = enabled,
-            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = c.accent))
+        Switch(checked, onChange, enabled = enabled)
     }
 }

@@ -22,15 +22,10 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -111,10 +106,10 @@ fun SensorsPage() {
                         !Sensors.enabled(context) -> runCatching { enableBt.launch(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
                         else -> scanning = Sensors.startScan(context)
                     }
-                }, colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent), modifier = Modifier.fillMaxWidth()) {
+                }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Bluetooth, null); Text("  Rechercher des capteurs")
                 }
-                else -> TextButton(onClick = { Sensors.stopScan(context); scanning = false }) { Text("Arrêter la recherche", color = c.textSecondary) }
+                else -> TextButton(onClick = { Sensors.stopScan(context); scanning = false }) { Text("Arrêter la recherche") }
             }
             if (scanning && found.isEmpty()) Text("Recherche en cours…", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
             found.forEach { f ->
@@ -122,7 +117,7 @@ fun SensorsPage() {
                     val already = paired.any { it.address == f.address && it.kind == k }
                     SensorRow(k.icon(), f.name, k.label + " · signal " + signal(f.rssi)) {
                         if (already) Text("Associé", style = MaterialTheme.typography.labelLarge, color = c.good)
-                        else TextButton(onClick = { Sensors.pair(context, PairedSensor(f.address, f.name, k)); version++ }) { Text("Associer", color = c.accent) }
+                        else TextButton(onClick = { Sensors.pair(context, PairedSensor(f.address, f.name, k)); version++ }) { Text("Associer") }
                     }
                 }
             }

@@ -4,8 +4,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import app.monivie.Edition
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
@@ -19,22 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -46,7 +34,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.monivie.MonivieApp
 import app.monivie.data.Category
@@ -204,25 +191,11 @@ fun TodayScreen(padding: PaddingValues) {
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(isRefreshing = sync.running, onRefresh = { scope.launch { app.repo.syncNow() } }, modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 96.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
+            TitledList(when (day) { today -> "Aujourd'hui"; today.minusDays(1) -> "Hier"; else -> "Journée" }, padding.calculateBottomPadding(),
+                actions = { IconButton(onClick = { nav.openManual() }) { Icon(Icons.Default.Add, "Ajouter une mesure", tint = c.accent) } }) {
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        IconButton(onClick = { nav.day = day.minusDays(1) }) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Jour précédent", tint = c.text)
-                        }
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(Period.DAY.title(day, today), style = MaterialTheme.typography.headlineSmall, color = c.text)
-                            Text(syncText(sync.running, sync.last), style = MaterialTheme.typography.bodySmall,
-                                color = if (sync.errors.isNotEmpty()) c.bad else c.textSecondary)
-                        }
-                        IconButton(onClick = { nav.day = day.plusDays(1) }, enabled = day < today) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Jour suivant", tint = if (day < today) c.text else c.separator)
-                        }
-                    }
+                    PeriodBar(Fmt.dayLong(day).replaceFirstChar { it.uppercase() }, day < today, "Jour précédent", "Jour suivant",
+                        { nav.day = day.minusDays(1) }, { nav.day = day.plusDays(1) }, detail = syncText(sync.running, sync.last))
                 }
                 if (sync.errors.isNotEmpty()) item {
                     MvCard(onClick = { nav.push(Route.Sub(Page.DATA)) }) {
@@ -291,17 +264,12 @@ fun TodayScreen(padding: PaddingValues) {
                 }
             }
         }
-        FloatingActionButton(
-            onClick = { nav.openManual() },
-            containerColor = c.accent, contentColor = c.onAccent,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = padding.calculateBottomPadding() + 20.dp),
-        ) { Icon(Icons.Default.Add, "Ajouter une mesure") }
     }
 
     if (energyInfo) model?.energy?.let { e ->
-        ModalBottomSheet(onDismissRequest = { energyInfo = false }, containerColor = c.card) {
+        ModalBottomSheet(onDismissRequest = { energyInfo = false }) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
-                Text("Énergie", style = MaterialTheme.typography.headlineSmall, color = c.text)
+                SheetTitle("Énergie")
                 Spacer(Modifier.height(8.dp))
                 e.notes.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.padding(top = 4.dp)) }
                 Spacer(Modifier.height(12.dp))
@@ -313,9 +281,9 @@ fun TodayScreen(padding: PaddingValues) {
     }
 
     explain?.let { (title, score) ->
-        ModalBottomSheet(onDismissRequest = { explain = null }, containerColor = c.card) {
+        ModalBottomSheet(onDismissRequest = { explain = null }) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, color = c.text)
+                SheetTitle(title)
                 Text((score.value?.let { "$it/100 · " } ?: "") + score.label, style = MaterialTheme.typography.titleMedium, color = c.accent)
                 Spacer(Modifier.height(8.dp))
                 Text(score.detail, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
@@ -363,12 +331,11 @@ private fun Onboarding() {
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
         )
         Spacer(Modifier.height(16.dp))
-        Button(onClick = { nav.push(Route.Sub(Page.HEALTH_CONNECT)) }, modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Connecter Health Connect") }
+        Button(onClick = { nav.push(Route.Sub(Page.HEALTH_CONNECT)) }, modifier = Modifier.fillMaxWidth()) { Text("Connecter Health Connect") }
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { nav.push(Route.Sub(Page.WITHINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Connecter un compte Withings", color = c.text) }
+        OutlinedButton(onClick = { nav.push(Route.Sub(Page.WITHINGS)) }, modifier = Modifier.fillMaxWidth()) { Text("Connecter un compte Withings") }
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { nav.openManual() }, modifier = Modifier.fillMaxWidth()) { Text("Saisir une mesure à la main", color = c.text) }
+        OutlinedButton(onClick = { nav.openManual() }, modifier = Modifier.fillMaxWidth()) { Text("Saisir une mesure à la main") }
     }
 }
 
@@ -405,7 +372,7 @@ private fun EnergyCard(e: app.monivie.data.Energy.Day, today: Boolean, onInfo: (
         if (need != null && need > 0) {
             Spacer(Modifier.height(12.dp))
             val eaten = e.eaten ?: 0.0
-            if (e.eaten != null) androidx.compose.material3.LinearProgressIndicator(
+            if (e.eaten != null) LinearProgressIndicator(
                 progress = { (eaten / need).toFloat().coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(8.dp),
                 color = if (eaten > need * 1.05) c.bad else c.category(Category.NUTRITION), trackColor = c.field,
@@ -425,7 +392,7 @@ private fun EnergyCard(e: app.monivie.data.Energy.Day, today: Boolean, onInfo: (
             Spacer(Modifier.height(8.dp))
             Text("Indiquez votre date de naissance, votre sexe et votre taille dans le profil pour estimer votre dépense et votre besoin.",
                 style = MaterialTheme.typography.bodySmall, color = c.accent,
-                modifier = Modifier.clickable(onClick = onProfile))
+                modifier = Modifier.clickable(onClick = onProfile).padding(vertical = 8.dp))
         }
     }
 }
@@ -452,7 +419,7 @@ private fun EssentialsCard(items: List<Essential>, day: LocalDate) {
                     Text(e.note, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                 }
                 Sparkline(e.last30, color, Modifier.width(120.dp).height(40.dp))
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Voir la courbe", tint = c.textSecondary, modifier = Modifier.padding(start = 4.dp))
+                Spacer(Modifier.width(4.dp)); Chevron()
             }
             if (i < items.lastIndex) HorizontalDivider(color = c.separator)
         }

@@ -31,24 +31,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Whatshot
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -75,8 +63,6 @@ import app.monivie.data.Sport
 import app.monivie.data.Workout
 import app.monivie.geo.LiveField
 import app.monivie.geo.Gear
-import app.monivie.geo.Geo
-import app.monivie.geo.GeoPoint
 import app.monivie.geo.Goal
 import app.monivie.geo.IntervalPlan
 import app.monivie.geo.Segment
@@ -164,7 +150,7 @@ fun ProgressPage() {
             m.goals.forEach { g ->
                 GoalRow(g, m.workouts, today) { app.sportData.goals = m.goals.filter { it.id != g.id } }
             }
-            TextButton(onClick = { addGoal = true }) { Icon(Icons.Default.Add, null, tint = c.accent); Text(" Ajouter un objectif", color = c.accent) }
+            TextButton(onClick = { addGoal = true }) { Icon(Icons.Default.Add, null); Text(" Ajouter un objectif") }
         }
 
         // Forme et fatigue
@@ -179,7 +165,7 @@ fun ProgressPage() {
             Text(Training.formText(now), style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.padding(top = 8.dp))
             m.recovery?.let { (left, total) ->
                 Text("Récupération : encore ${left.toInt().coerceAtLeast(1)} h sur ${total.toInt()} h conseillées après votre dernière sortie. Une sortie facile reste possible.",
-                    style = MaterialTheme.typography.bodyMedium, color = Gold, modifier = Modifier.padding(top = 6.dp))
+                    style = MaterialTheme.typography.bodyMedium, color = Palette.gold, modifier = Modifier.padding(top = 6.dp))
             }
             LoadChart(m.load, Modifier.fillMaxWidth().height(120.dp).padding(top = 12.dp))
             Row(Modifier.padding(top = 6.dp)) {
@@ -224,9 +210,7 @@ fun ProgressPage() {
         // Plus loin
         SettingGroup {
             SettingRow("Carte de chaleur", "Toutes vos traces sur une carte", Icons.Default.Whatshot, c.accent) { nav.push(Route.Sub(Page.HEATMAP)) }
-            HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
             SettingRow("Segments", "Vos passages chronométrés", Icons.Default.Timeline, Blue) { nav.push(Route.Sub(Page.SEGMENTS)) }
-            HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
             SettingRow("Matériel", "Chaussures, vélos, usure", Icons.AutoMirrored.Filled.DirectionsRun, Green) { nav.push(Route.Sub(Page.GEAR)) }
         }
     }
@@ -296,12 +280,12 @@ private fun GoalSheet(onDismiss: () -> Unit, onAdd: (Goal) -> Unit) {
     var metric by remember { mutableStateOf(Goal.Metric.DISTANCE) }
     var sport by remember { mutableStateOf<Sport?>(Sport.RUNNING) }
     var target by remember { mutableStateOf("20") }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Nouvel objectif", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            SheetTitle("Nouvel objectif")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Goal.Period.entries.forEach { p -> Choice(p.label, p == period) { period = p } } }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Goal.Metric.entries.forEach { x -> Choice(x.label, x == metric) { metric = x } } }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Choice("Tous les sports", sport == null) { sport = null }
                 MAIN_SPORTS.forEach { s -> Choice(s.label, s == sport) { sport = s } }
             }
@@ -310,18 +294,14 @@ private fun GoalSheet(onDismiss: () -> Unit, onAdd: (Goal) -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
             val value = target.replace(',', '.').toDoubleOrNull()
             Button(onClick = { onAdd(Goal(app.sportData.newId("objectif"), period, metric, value!!, sport)) }, enabled = value != null && value > 0,
-                modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Ajouter") }
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Ajouter") }
         }
     }
 }
 
 @Composable
 private fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
-    val c = Palette.colors
-    Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) c.accent else c.text,
-        modifier = Modifier.clip(CircleShape).background(if (selected) c.accent.copy(alpha = 0.14f) else c.field.copy(alpha = 0.6f))
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp))
+    FilterChip(selected, onClick, { Text(text) })
 }
 
 @Composable
@@ -398,8 +378,8 @@ fun ProgressCard() {
     val (first, streak, count) = data ?: return
     MvCard(onClick = { nav.push(Route.Sub(Page.PROGRESS)) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Flag, null, tint = c.accent, modifier = Modifier.size(24.dp))
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            IconBadge(Icons.Default.Flag, Color(0xFF1F6FC0))
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(first?.first?.title()?.replaceFirstChar { it.uppercase() } ?: "Progrès", style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(when {
                     first != null -> Fmt.num(first.second.first, 1) + " / " + Fmt.num(first.first.target, 0) + " " + first.first.metric.unit +
@@ -407,7 +387,7 @@ fun ProgressCard() {
                     else -> "Objectifs, forme, calendrier, records"
                 } + (if (streak > 1) " · $streak sem. d'affilée" else ""), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.textSecondary)
+            Chevron()
         }
         first?.let { (_, p) ->
             LinearProgressIndicator(progress = { p.second.toFloat().coerceIn(0f, 1f) }, color = if (p.second >= 1) Green else c.accent, trackColor = c.field,
@@ -445,7 +425,7 @@ fun HeatmapPage() {
     }
     @OptIn(ExperimentalLayoutApi::class)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Choice("Tout", sport == null) { sport = null }
             listOf(Sport.RUNNING, Sport.CYCLING, Sport.HIKING).forEach { s -> Choice(s.family().joinToString(", ") { it.label.substringBefore(" à pied") }, sport == s) { sport = s } }
         }
@@ -484,13 +464,13 @@ fun SegmentsPage() {
                         Text(s.sport.label + " · " + kmText(s.meters) + " km · ${efforts.size} passage" + (if (efforts.size > 1) "s" else ""),
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     }
-                    efforts.firstOrNull()?.let { Text(durationText(it.seconds), style = MaterialTheme.typography.titleMedium.merge(TabularNums), color = Gold) }
+                    efforts.firstOrNull()?.let { Text(durationText(it.seconds), style = MaterialTheme.typography.titleMedium.merge(TabularNums), color = Palette.gold) }
                 }
                 if (open == s.id) {
                     Spacer(Modifier.height(8.dp))
                     efforts.take(10).forEachIndexed { i, e -> EffortRow(i + 1, e, s) { nav.push(Route.Activity(e.trackId)) } }
-                    if (confirm != s.id) TextButton(onClick = { confirm = s.id }) { Text("Supprimer ce segment", color = c.bad) }
-                    else OutlinedButton(onClick = { app.sportData.deleteSegment(s.id); confirm = null }) { Text("Confirmer la suppression", color = c.bad) }
+                    if (confirm != s.id) TextButton(onClick = { confirm = s.id }, danger = true) { Text("Supprimer ce segment") }
+                    else OutlinedButton(onClick = { app.sportData.deleteSegment(s.id); confirm = null }, danger = true) { Text("Confirmer la suppression") }
                 }
             }
         }
@@ -502,7 +482,7 @@ private fun EffortRow(rank: Int, e: SegmentEffort, s: Segment, onClick: () -> Un
     val c = Palette.colors
     val day = Instant.ofEpochMilli(e.start).atZone(ZoneId.systemDefault()).toLocalDate()
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("$rank", style = MaterialTheme.typography.labelLarge, color = if (rank == 1) Gold else c.textSecondary, modifier = Modifier.width(28.dp))
+        Text("$rank", style = MaterialTheme.typography.labelLarge, color = if (rank == 1) Palette.gold else c.textSecondary, modifier = Modifier.width(28.dp))
         Text(Fmt.dayLong(day), style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
         val (v, u) = speedOrPace(s.sport, s.meters / e.seconds)
         Text("$v $u", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(end = 10.dp))
@@ -543,16 +523,16 @@ fun GearPage() {
                         trackColor = c.field, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(6.dp).clip(CircleShape))
                     if (g.worn(k)) Text("Usé : plus de ${Fmt.num(lim, 0)} km. Pensez à le remplacer.", style = MaterialTheme.typography.bodySmall, color = c.bad, modifier = Modifier.padding(top = 6.dp))
                 }
-                Row {
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { app.sportData.gear = list.map { if (it.id == g.id) it.copy(retired = !it.retired) else it } }) {
-                        Text(if (g.retired) "Remettre en service" else "Mettre à la retraite", color = c.accent)
+                        Text(if (g.retired) "Remettre en service" else "Mettre à la retraite")
                     }
-                    TextButton(onClick = { app.sportData.gear = list.filter { it.id != g.id } }) { Text("Supprimer", color = c.bad) }
+                    TextButton(onClick = { app.sportData.gear = list.filter { it.id != g.id } }, danger = true) { Text("Supprimer") }
                 }
             }
         }
-        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
-            Icon(Icons.Default.Add, null, tint = c.accent); Text(" Ajouter du matériel", color = c.text)
+        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Icon(Icons.Default.Add, null); Text(" Ajouter du matériel")
         }
     }
     if (adding) GearSheet(onDismiss = { adding = false }) { g -> app.sportData.gear = list + g; adding = false }
@@ -568,9 +548,9 @@ private fun GearSheet(onDismiss: () -> Unit, onAdd: (Gear) -> Unit) {
     var sports by remember { mutableStateOf(setOf(Sport.RUNNING, Sport.TRAIL)) }
     var start by remember { mutableStateOf("0") }
     var limit by remember { mutableStateOf("700") }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Nouveau matériel", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            SheetTitle("Nouveau matériel")
             OutlinedTextField(name, { name = it }, label = { Text("Nom (marque, modèle…)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Gear.Kind.entries.forEach { k -> Choice(k.label, k == kind) {
@@ -580,7 +560,7 @@ private fun GearSheet(onDismiss: () -> Unit, onAdd: (Gear) -> Unit) {
                 } }
             }
             Text("Compté d'office pour :", style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (GPS_SPORTS - Sport.OTHER).forEach { s -> Choice(s.label, s in sports) { sports = if (s in sports) sports - s else sports + s } }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -591,8 +571,7 @@ private fun GearSheet(onDismiss: () -> Unit, onAdd: (Gear) -> Unit) {
             }
             Button(onClick = {
                 onAdd(Gear(app.sportData.newId("materiel"), name.trim(), kind, sports, start.toDoubleOrNull() ?: 0.0, limit.toDoubleOrNull()?.takeIf { it > 0 }))
-            }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Ajouter") }
+            }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Ajouter") }
         }
     }
 }
@@ -618,21 +597,15 @@ fun CoachPage() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SafetyCard()
         MvCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Coach vocal", style = MaterialTheme.typography.titleMedium, color = c.text)
-                    Text("Annonces dans les écouteurs pendant l'enregistrement, écran éteint. La musique baisse le temps de la phrase.",
-                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                }
-                Switch(v.enabled, { set(v.copy(enabled = it)) }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
-            }
+            Text("Coach vocal", style = MaterialTheme.typography.titleMedium, color = c.text)
+            ToggleRow("Annonces à la voix", v.enabled, "Dans les écouteurs pendant l'enregistrement, écran éteint. La musique baisse le temps de la phrase.") { set(v.copy(enabled = it)) }
             if (v.enabled) {
                 Text("Une annonce tous les…", style = MaterialTheme.typography.labelLarge, color = c.textSecondary, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0.0 to "Sans (distance)", 0.5 to "500 m", 1.0 to "1 km", 2.0 to "2 km", 5.0 to "5 km").forEach { (k, l) -> Choice(l, v.everyKm == k) { set(v.copy(everyKm = k)) } }
                 }
                 Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0 to "Sans (durée)", 5 to "5 min", 10 to "10 min", 15 to "15 min", 30 to "30 min").forEach { (k, l) -> Choice(l, v.everyMin == k) { set(v.copy(everyMin = k)) } }
                 }
                 ToggleRow("Allure ou vitesse moyenne", v.sayPace) { set(v.copy(sayPace = it)) }
@@ -643,7 +616,7 @@ fun CoachPage() {
                     val s = speaker ?: Speaker(context).also { speaker = it }
                     s.say(Voice.update(v, Sport.RUNNING, true, 5000.0, 1650.0, 320.0, 152.0))
                     scope.launch { kotlinx.coroutines.delay(2500); ttsFailed = s.failed }
-                }, modifier = Modifier.padding(top = 8.dp)) { Text("Écouter un exemple", color = c.text) }
+                }, modifier = Modifier.padding(top = 8.dp)) { Text("Écouter un exemple") }
                 if (ttsFailed) Text("Pas de voix française sur ce téléphone : installez une synthèse vocale (par exemple RHVoice ou eSpeak NG, sur F-Droid) " +
                     "puis choisissez-la dans Paramètres › Accessibilité › Synthèse vocale.", style = MaterialTheme.typography.bodySmall, color = c.bad, modifier = Modifier.padding(top = 6.dp))
             }
@@ -695,7 +668,7 @@ fun CoachPage() {
                     }
                 }
             }
-            TextButton(onClick = { creating = true }) { Icon(Icons.Default.Add, null, tint = c.accent); Text(" Créer une séance", color = c.accent) }
+            TextButton(onClick = { creating = true }) { Icon(Icons.Default.Add, null); Text(" Créer une séance") }
         }
 
         screen?.let { (fields, autoLap) ->
@@ -708,7 +681,7 @@ fun CoachPage() {
                     fields.forEachIndexed { i, f -> Box(Modifier.weight(1f)) { Choice(f.label, slot == i) { slot = if (slot == i) null else i } } }
                 }
                 slot?.let { s ->
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
                         LiveField.entries.forEach { f ->
                             Choice(f.label, fields[s] == f) {
                                 scope.launch(Dispatchers.IO) { app.sportData.liveFields = fields.toMutableList().also { it[s] = f } }; slot = null
@@ -729,7 +702,7 @@ fun CoachPage() {
             Text("Confidentialité des exports", style = MaterialTheme.typography.titleMedium, color = c.text)
             Text("À l'export GPX, le début et la fin de la trace sont retirés : on ne voit pas d'où vous partez (votre domicile). La trace gardée sur le téléphone reste entière.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0 to "Rien", 200 to "200 m", 500 to "500 m", 1000 to "1 km").forEach { (mtr, l) ->
                     Choice(l, privacy == mtr) { scope.launch(Dispatchers.IO) { app.sportData.privacyMeters = mtr } }
                 }
@@ -743,21 +716,9 @@ private fun paceText(secondsPerKm: Int) = "${secondsPerKm / 60}'" + (secondsPerK
 
 @Composable
 private fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
-    val c = Palette.colors
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.weight(1f))
-        IconButton(onClick = onMinus) { Icon(Icons.Default.Remove, "Moins", tint = c.accent) }
-        Text(value, style = MaterialTheme.typography.titleMedium.merge(TabularNums), color = c.text, textAlign = TextAlign.Center, modifier = Modifier.width(96.dp))
-        IconButton(onClick = onPlus) { Icon(Icons.Default.Add, "Plus", tint = c.accent) }
-    }
-}
-
-@Composable
-private fun ToggleRow(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    val c = Palette.colors
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
-        Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Palette.colors.textSecondary, modifier = Modifier.weight(1f))
+        Stepper(value, "Moins", "Plus", true, onMinus, onPlus)
     }
 }
 
@@ -772,9 +733,9 @@ private fun PlanEditor(onDismiss: () -> Unit, onSave: (IntervalPlan) -> Unit) {
     var rest by remember { mutableStateOf("60") }
     var warm by remember { mutableStateOf("10") }
     var cool by remember { mutableStateOf("5") }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Nouvelle séance", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            SheetTitle("Nouvelle séance")
             OutlinedTextField(name, { name = it }, label = { Text("Nom") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Choice("Efforts en secondes", !byDistance) { byDistance = false; work = "60" }
@@ -797,8 +758,7 @@ private fun PlanEditor(onDismiss: () -> Unit, onSave: (IntervalPlan) -> Unit) {
                     warm.toIntOrNull()?.takeIf { it > 0 }?.let { Step(Step.Kind.WARMUP, seconds = it * 60) }, effort,
                     rest.toIntOrNull()?.takeIf { it > 0 }?.let { Step(Step.Kind.REST, seconds = it) }, n,
                     cool.toIntOrNull()?.takeIf { it > 0 }?.let { Step(Step.Kind.COOLDOWN, seconds = it * 60) }))
-            }, enabled = n in 1..50 && w > 0, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Garder la séance") }
+            }, enabled = n in 1..50 && w > 0, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Garder la séance") }
         }
     }
 }
@@ -921,7 +881,7 @@ private fun ReminderCard() {
             val names = listOf("L", "M", "M", "J", "V", "S", "D")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 12.dp, top = 4.dp)) {
                 java.time.DayOfWeek.entries.forEachIndexed { i, d ->
-                    androidx.compose.material3.FilterChip(d in r.days, { set(r.copy(days = if (d in r.days) r.days - d else r.days + d)) }, { Text(names[i]) })
+                    FilterChip(d in r.days, { set(r.copy(days = if (d in r.days) r.days - d else r.days + d)) }, { Text(names[i]) })
                 }
             }
             Stepper("Heure", "%d h %02d".format(r.hour, r.minute),

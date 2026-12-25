@@ -13,15 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -107,7 +100,7 @@ fun BackupPage() {
         Text("1. Mot de passe", style = MaterialTheme.typography.titleMedium, color = c.text)
         if (!editPw) {
             Text("Défini. Il sera demandé pour restaurer une sauvegarde.", style = MaterialTheme.typography.bodyMedium, color = c.good)
-            TextButton(onClick = { editPw = true; pw = ""; pw2 = "" }) { Text("Changer le mot de passe", color = c.accent) }
+            TextButton(onClick = { editPw = true; pw = ""; pw2 = "" }) { Text("Changer le mot de passe") }
         } else {
             Text("Notez-le dans votre gestionnaire de mots de passe (Proton Pass…) : sans lui, une sauvegarde ne peut pas être ouverte, et personne ne peut le retrouver.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -120,9 +113,8 @@ fun BackupPage() {
                 isError = pw2.isNotEmpty() && pw2 != pw, modifier = Modifier.fillMaxWidth(),
                 supportingText = { if (pw2.isNotEmpty() && pw2 != pw) Text("Les deux ne sont pas identiques") })
             Button(onClick = { b.setPassword(pw); hasPw = true; editPw = false; pw = ""; pw2 = "" },
-                enabled = pw.length >= BackupCrypto.MIN_PASSWORD && pw == pw2, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Enregistrer le mot de passe") }
-            if (hasPw) TextButton(onClick = { editPw = false }) { Text("Annuler", color = c.textSecondary) }
+                enabled = pw.length >= BackupCrypto.MIN_PASSWORD && pw == pw2, modifier = Modifier.fillMaxWidth()) { Text("Enregistrer le mot de passe") }
+            if (hasPw) TextButton(onClick = { editPw = false }) { Text("Annuler") }
         }
     }
 
@@ -152,9 +144,8 @@ fun BackupPage() {
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         Spacer(Modifier.height(8.dp))
         val ready = hasPw && !editPw && busy == null
-        if (protonInstalled) Button(onClick = { send(true) }, enabled = ready, modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Sauvegarder dans Proton Drive") }
-        OutlinedButton(onClick = { send(false) }, enabled = ready, modifier = Modifier.fillMaxWidth()) { Text("Autre appli…", color = c.text) }
+        if (protonInstalled) Button(onClick = { send(true) }, enabled = ready, modifier = Modifier.fillMaxWidth()) { Text("Sauvegarder dans Proton Drive") }
+        OutlinedButton(onClick = { send(false) }, enabled = ready, modifier = Modifier.fillMaxWidth()) { Text("Autre appli…") }
         if (!hasPw || editPw) Text("Définissez d'abord le mot de passe.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
     }
 
@@ -174,9 +165,9 @@ fun BackupPage() {
             else "Dans « $folderName »", style = MaterialTheme.typography.bodySmall, color = if (folderName.isEmpty()) c.textSecondary else c.text)
         Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
             OutlinedButton(onClick = { pickFolder.launch(DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")) }, enabled = hasPw && !editPw, modifier = Modifier.fillMaxWidth()) {
-                Text(if (folderName.isEmpty()) "Choisir un dossier" else "Changer de dossier", color = c.text)
+                Text(if (folderName.isEmpty()) "Choisir un dossier" else "Changer de dossier")
             }
-            if (folderName.isNotEmpty()) TextButton(onClick = { b.setFolder(null, ""); folderName = "" }) { Text("Ne plus sauvegarder dans ce dossier", color = c.textSecondary) }
+            if (folderName.isNotEmpty()) TextButton(onClick = { b.setFolder(null, ""); folderName = "" }) { Text("Ne plus sauvegarder dans ce dossier") }
         }
         Spacer(Modifier.height(10.dp))
         WebDavSection(enabled = hasPw && !editPw, onNote = { note = it })
@@ -187,8 +178,7 @@ fun BackupPage() {
             evening = it; Freshness.setEvening(app, it, EveningReceiver::class.java)
         }
         Button(onClick = { scope.launch { busy = "Sauvegarde…"; b.runNow(); busy = null } },
-            enabled = hasPw && !editPw && b.hasDestination && busy == null && !state.running, modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Sauvegarder maintenant") }
+            enabled = hasPw && !editPw && b.hasDestination && busy == null && !state.running, modifier = Modifier.fillMaxWidth()) { Text("Sauvegarder maintenant") }
     }
 
     // ---------------------------------------------------------------- 4. Restaurer
@@ -201,7 +191,7 @@ fun BackupPage() {
         }
     }
     note?.let { n ->
-        AlertDialog(onDismissRequest = { note = null }, text = { Text(n) },
+        Alert(onDismissRequest = { note = null }, title = { Text("Sauvegarde") }, text = { Text(n) },
             confirmButton = { TextButton(onClick = { note = null }) { Text("OK") } })
     }
 }
@@ -221,7 +211,7 @@ private fun WebDavSection(enabled: Boolean, onNote: (String) -> Unit) {
     Text("NAS (WebDAV)", style = MaterialTheme.typography.labelLarge, color = c.text)
     if (!open) {
         Text("Pour un NAS à la maison (UGREEN, Synology…) ou Nextcloud. Facultatif.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-        OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Configurer un NAS", color = c.text) }
+        OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Configurer un NAS") }
         return
     }
     Text("Sur le NAS : activez WebDAV (UGREEN : Panneau de configuration › Services de fichiers › WebDAV), créez un dossier partagé, par exemple « Sauvegardes ». " +
@@ -245,10 +235,9 @@ private fun WebDavSection(enabled: Boolean, onNote: (String) -> Unit) {
                 onNote("Connexion au NAS réussie : réglage enregistré. Les sauvegardes y iront chaque jour.")
             }.onFailure { onNote((it as? BackupException)?.message ?: "Connexion impossible : ${it.message}") }
         }
-    }, enabled = enabled && url.isNotBlank() && !testing, modifier = Modifier.fillMaxWidth(),
-        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text(if (testing) "Test…" else "Tester et enregistrer") }
+    }, enabled = enabled && url.isNotBlank() && !testing, modifier = Modifier.fillMaxWidth()) { Text(if (testing) "Test…" else "Tester et enregistrer") }
     if (saved) TextButton(onClick = { app.backup.saveWebdav("", "", ""); url = ""; user = ""; pass = ""; open = false }) {
-        Text("Retirer le NAS", color = c.textSecondary)
+        Text("Retirer le NAS")
     }
 }
 
@@ -269,7 +258,7 @@ private fun RestoreCard(onNote: (String) -> Unit, onRestored: () -> Unit) {
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = { pick.launch(arrayOf("*/*")) }, enabled = !running, modifier = Modifier.fillMaxWidth()) {
-            Text("Choisir une sauvegarde…", color = c.text)
+            Text("Choisir une sauvegarde…")
         }
     }
 

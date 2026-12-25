@@ -2,6 +2,7 @@ package app.monivie.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,17 +13,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -87,9 +82,9 @@ fun ManualEntrySheet(initial: Metric?, onDismiss: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.padding(horizontal = 20.dp).verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text("Ajouter une mesure", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            SheetTitle("Ajouter une mesure")
             Spacer(Modifier.height(12.dp))
             Chips(FORMS, form, { it.title }, { form = it; error = null }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
@@ -102,8 +97,8 @@ fun ManualEntrySheet(initial: Metric?, onDismiss: () -> Unit) {
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f)) { Text(Fmt.dayYear(date), color = c.text) }
-                OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.weight(1f)) { Text(time.format(DateTimeFormatter.ofPattern("HH:mm")), color = c.text) }
+                OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f)) { Text(Fmt.dayYear(date)) }
+                OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.weight(1f)) { Text(time.format(DateTimeFormatter.ofPattern("HH:mm"))) }
             }
             error?.let { Text(it, color = c.bad, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
             Spacer(Modifier.height(12.dp))
@@ -129,8 +124,7 @@ fun ManualEntrySheet(initial: Metric?, onDismiss: () -> Unit) {
                     app.repo.addManual(out, instant)
                     onDismiss()
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
             ) { Text("Enregistrer") }
             Text("Les saisies manuelles restent sur ce téléphone et passent avant les autres sources le même jour (modifiable dans Réglages › Sources).",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
@@ -154,8 +148,9 @@ fun ManualEntrySheet(initial: Metric?, onDismiss: () -> Unit) {
     }
     if (pickTime) {
         val state = rememberTimePickerState(time.hour, time.minute, is24Hour = true)
-        androidx.compose.material3.AlertDialog(
+        Alert(
             onDismissRequest = { pickTime = false },
+            title = { Text("Heure") },
             confirmButton = { TextButton(onClick = { time = LocalTime.of(state.hour, state.minute); pickTime = false }) { Text("OK") } },
             dismissButton = { TextButton(onClick = { pickTime = false }) { Text("Annuler") } },
             text = { TimePicker(state) },
@@ -185,8 +180,9 @@ fun DatePickDialog(date: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -
 @Composable
 fun TimePickDialog(time: LocalTime, onPick: (LocalTime) -> Unit, onDismiss: () -> Unit) {
     val state = rememberTimePickerState(time.hour, time.minute, is24Hour = true)
-    androidx.compose.material3.AlertDialog(
+    Alert(
         onDismissRequest = onDismiss,
+            title = { Text("Heure") },
         confirmButton = { TextButton(onClick = { onPick(LocalTime.of(state.hour, state.minute)); onDismiss() }) { Text("OK") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
         text = { TimePicker(state) },

@@ -15,22 +15,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.monivie.MonivieApp
 import app.monivie.data.Metric
@@ -106,23 +100,14 @@ fun WeekPage() {
     val w = summary?.takeIf { day in it.start..it.end }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            IconButton(onClick = { nav.weekDay = Period.WEEK.shift(day, -1) }) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Semaine précédente", tint = c.text)
-            }
-            Text(w?.title.orEmpty(), style = MaterialTheme.typography.titleMedium, color = c.text, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            val canNext = Period.WEEK.range(day).endInclusive < today
-            IconButton(onClick = { nav.weekDay = Period.WEEK.shift(day, 1) }, enabled = canNext) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Semaine suivante", tint = if (canNext) c.text else c.separator)
-            }
-        }
+        PeriodBar(w?.title.orEmpty(), Period.WEEK.range(day).endInclusive < today, "Semaine précédente", "Semaine suivante",
+            { nav.weekDay = Period.WEEK.shift(day, -1) }, { nav.weekDay = Period.WEEK.shift(day, 1) })
         if (w == null) {
             Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = c.accent) }
             return@Column
         }
-        if (w.sentences.isNotEmpty()) SettingGroup {
+        if (w.sentences.isNotEmpty()) SettingGroup(34.dp) {
             w.sentences.forEachIndexed { i, s ->
-                if (i > 0) HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 34.dp))
                 SentenceRow(s, figures = true, modifier = Modifier
                     .clickable(onClickLabel = "Voir la mesure") { nav.openMetric(s.metric, Period.WEEK, w.start) }
                     .padding(horizontal = 16.dp, vertical = 12.dp))
@@ -137,9 +122,9 @@ fun WeekPage() {
             val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Résumé de santé").putExtra(Intent.EXTRA_TEXT, w.shareText())
             context.startActivity(Intent.createChooser(i, "Partager le résumé"))
         }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Share, null, tint = c.text, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.Share, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Partager en texte", color = c.text)
+            Text("Partager en texte")
         }
     }
 }

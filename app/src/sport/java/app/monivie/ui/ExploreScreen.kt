@@ -11,10 +11,7 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,16 +40,10 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -102,14 +93,10 @@ import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.NearMe
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.ImageBitmap
@@ -462,8 +449,8 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
                 }
             })
 
-        if (askReset) AlertDialog(
-            onDismissRequest = { askReset = false }, containerColor = c.card,
+        if (askReset) Alert(
+            onDismissRequest = { askReset = false },
             title = { Text("Réinitialiser Explorer ?", color = c.text) },
             text = { Text("Moni-sport oublie les lieux, itinéraires et zones déjà trouvés. Les prochaines recherches repartiront d'OpenStreetMap.", color = c.textSecondary) },
             confirmButton = { TextButton(onClick = {
@@ -472,8 +459,8 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
                 ExploreMemory.error.value = null
                 ExploreMemory.show()
                 picked = null; pickedGeom = emptyList()
-            }) { Text("Réinitialiser", color = c.bad) } },
-            dismissButton = { TextButton(onClick = { askReset = false }) { Text("Annuler", color = c.text) } },
+            }, danger = true) { Text("Réinitialiser") } },
+            dismissButton = { TextButton(onClick = { askReset = false }) { Text("Annuler") } },
         )
 
         // Filtres : deux boutons (catégories cochées dans une feuille, recherche autour de moi)
@@ -529,7 +516,7 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
             Box {
                 var menu by remember { mutableStateOf(false) }
                 RoundButton(Icons.Default.Refresh, "Actualiser ou réinitialiser") { menu = true }
-                androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = c.card) {
+                androidx.compose.material3.DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(22.dp), containerColor = c.card) {
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text("Chercher à nouveau ici", color = c.text) },
                         leadingIcon = { Icon(Icons.Default.Search, null, tint = c.text) },
@@ -594,10 +581,10 @@ fun ExploreView(bottomPadding: androidx.compose.ui.unit.Dp) {
 private fun TopPill(icon: ImageVector, label: String, on: Boolean, onClear: (() -> Unit)? = null, onClick: () -> Unit) {
     val c = Palette.colors
     Row(Modifier.shadow(4.dp, CircleShape).clip(CircleShape).background(if (on) c.accent else c.card).clickable(onClick = onClick)
-        .padding(start = 12.dp, end = if (onClear != null) 4.dp else 14.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(start = 12.dp, end = if (onClear != null) 4.dp else 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = if (on) c.onAccent else c.text, modifier = Modifier.size(18.dp))
-        Text("  $label", style = MaterialTheme.typography.labelLarge, color = if (on) c.onAccent else c.text)
-        if (onClear != null) Box(Modifier.padding(start = 4.dp).size(26.dp).clip(CircleShape).clickable(onClick = onClear), contentAlignment = Alignment.Center) {
+        Text("  $label", style = MaterialTheme.typography.labelLarge, color = if (on) c.onAccent else c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (onClear != null) Box(Modifier.padding(start = 2.dp).size(26.dp).clip(CircleShape).clickable(onClick = onClear), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.Close, "Annuler", tint = if (on) c.onAccent else c.text, modifier = Modifier.size(16.dp))
         }
     }
@@ -608,12 +595,12 @@ private fun TopPill(icon: ImageVector, label: String, on: Boolean, onClear: (() 
 @Composable
 private fun KindsSheet(trails: Set<String>, places: Set<String>, onDismiss: () -> Unit, onChange: (Set<String>, Set<String>) -> Unit) {
     val c = Palette.colors
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Que chercher ?", style = MaterialTheme.typography.titleLarge, color = c.text, modifier = Modifier.weight(1f))
-                TextButton(onClick = { onChange(TrailKind.entries.map { it.key }.toSet(), PlaceKind.entries.map { it.key }.toSet()) }) { Text("Tout", color = c.accent) }
-                TextButton(onClick = { onChange(emptySet(), emptySet()) }) { Text("Rien", color = c.accent) }
+            SheetTitle("Que chercher ?")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onChange(TrailKind.entries.map { it.key }.toSet(), PlaceKind.entries.map { it.key }.toSet()) }) { Text("Tout") }
+                TextButton(onClick = { onChange(emptySet(), emptySet()) }) { Text("Rien") }
             }
             Text("Itinéraires balisés", style = MaterialTheme.typography.labelLarge, color = c.textSecondary, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
             TrailKind.entries.forEach { k ->
@@ -623,8 +610,7 @@ private fun KindsSheet(trails: Set<String>, places: Set<String>, onDismiss: () -
             PlaceKind.entries.forEach { k ->
                 KindRow(k.label, placeIcon(k), Color(k.color), k.key in places) { onChange(trails, if (k.key in places) places - k.key else places + k.key) }
             }
-            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Voir sur la carte") }
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("Voir sur la carte") }
         }
     }
 }
@@ -635,14 +621,9 @@ private fun KindRow(label: String, icon: ImageVector, color: Color, on: Boolean,
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         // Même pictogramme et même couleur que les repères sur la carte
-        Box(Modifier.size(32.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
-        }
+        IconBadge(icon, color, 32.dp)
         Text(label, style = MaterialTheme.typography.bodyLarge, color = c.text, modifier = Modifier.weight(1f).padding(start = 14.dp))
-        Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(if (on) c.accent else Color.Transparent)
-            .then(if (on) Modifier else Modifier.border(2.dp, c.textSecondary, RoundedCornerShape(6.dp))), contentAlignment = Alignment.Center) {
-            if (on) Icon(Icons.Default.Check, null, tint = c.onAccent, modifier = Modifier.size(18.dp))
-        }
+        Checkbox(on, null)
     }
 }
 
@@ -651,26 +632,23 @@ private fun KindRow(label: String, icon: ImageVector, color: Color, on: Boolean,
 @Composable
 private fun AroundSheet(km: Float, busy: Boolean, onKm: (Float) -> Unit, onDismiss: () -> Unit, onSearch: () -> Unit) {
     val c = Palette.colors
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Text("Autour de moi", style = MaterialTheme.typography.titleLarge, color = c.text)
+            SheetTitle("Autour de moi")
             Text("Jusqu'à ${km.roundToInt()} km", style = MaterialTheme.typography.displaySmall, color = c.accent, modifier = Modifier.padding(top = 8.dp))
             Slider(value = km, onValueChange = { onKm(it.roundToInt().toFloat()) }, valueRange = 1f..100f,
                 colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(5, 10, 20, 50, 100).forEach { v ->
                     val on = km.roundToInt() == v
-                    Text("$v km", style = MaterialTheme.typography.labelLarge, color = if (on) c.onAccent else c.text,
-                        modifier = Modifier.clip(CircleShape).background(if (on) c.accent else c.background).clickable { onKm(v.toFloat()) }
-                            .padding(horizontal = 12.dp, vertical = 7.dp))
+                    FilterChip(on, { onKm(v.toFloat()) }, { Text("$v km") })
                 }
             }
             val tiles = remember(km) { Overpass.tiles(46.0, 2.0, km.toDouble()).size }
             Text(if (tiles > 1) "Une grande zone se cherche par morceaux ($tiles) : comptez une à quelques minutes la première fois. Ce qui est trouvé est gardé un mois."
                  else "Les catégories cochées, dans ce cercle. Ce qui est trouvé est gardé un mois.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 12.dp))
-            Button(onClick = onSearch, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
+            Button(onClick = onSearch, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
                 Icon(Icons.Default.NearMe, null, modifier = Modifier.size(18.dp)); Text("  Chercher autour de moi")
             }
         }
@@ -730,7 +708,7 @@ private fun rememberPins(): Map<String, android.graphics.Bitmap> {
 @Composable
 private fun TrailChipCard(t: Trail, onClick: () -> Unit) {
     val c = Palette.colors
-    Column(Modifier.width(220.dp).shadow(8.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(c.card)
+    Column(Modifier.width(220.dp).shadow(8.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(c.card)
         .clickable(onClick = onClick).padding(14.dp)) {
         Pill(t.kind.label, Color(t.kind.color))
         Text(t.name, style = MaterialTheme.typography.titleSmall, color = c.text, maxLines = 2, modifier = Modifier.padding(top = 8.dp).heightIn(min = 40.dp))
@@ -780,8 +758,7 @@ private fun TrailCard(t: Trail, geom: List<GeoPoint>, onClose: () -> Unit, onSav
         if (geom.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accent)
             Text("  Chargement du tracé…", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-        } else Button(onClick = { onSave(geom) }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Garder ce parcours et le voir") }
+        } else Button(onClick = { onSave(geom) }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("Garder ce parcours et le voir") }
         Text("Itinéraire balisé d'OpenStreetMap. Le tracé peut être incomplet : vérifiez le balisage sur place.",
             style = MaterialTheme.typography.labelSmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
     }
@@ -859,8 +836,8 @@ private fun PlaceCard(p: Place, onClose: () -> Unit) {
 @Composable
 private fun OfflineProgress(p: OfflineMaps.Progress) {
     val c = Palette.colors
-    Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp).fillMaxWidth().shadow(8.dp, RoundedCornerShape(18.dp))
-        .clip(RoundedCornerShape(18.dp)).background(c.card).padding(14.dp)) {
+    Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp).fillMaxWidth().shadow(8.dp, RoundedCornerShape(22.dp))
+        .clip(RoundedCornerShape(22.dp)).background(c.card).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.DownloadForOffline, null, tint = c.accent, modifier = Modifier.size(20.dp))
             Text(when {
@@ -884,7 +861,7 @@ private fun OfflineDialog(b: Bounds, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("Zone du " + Fmt.dayShort(LocalDate.now())) }
     val tooBig = tiles > OfflineMaps.MAX_TILES
     AlertDialog(
-        onDismissRequest = onDismiss, containerColor = c.card,
+        onDismissRequest = onDismiss,
         title = { Text("Garder cette carte hors ligne") },
         text = {
             Column {
@@ -900,9 +877,9 @@ private fun OfflineDialog(b: Bounds, onDismiss: () -> Unit) {
             if (!tooBig) TextButton(onClick = {
                 onDismiss()
                 app.scope.launch { OfflineMaps.download(context, name.ifBlank { "Zone" }, b) }
-            }) { Text("Télécharger", color = c.accent) }
+            }) { Text("Télécharger") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(if (tooBig) "OK" else "Annuler", color = c.textSecondary) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(if (tooBig) "OK" else "Annuler") } },
     )
 }
 

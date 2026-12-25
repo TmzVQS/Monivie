@@ -1,9 +1,5 @@
 package app.monivie
 
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.widthIn
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,40 +9,34 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ShowChart
-import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material.icons.filled.Route
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import app.monivie.ui.FloatingTabs
+import app.monivie.ui.IconButton
+import app.monivie.ui.SideTabs
+import app.monivie.ui.SoftCurve
+import app.monivie.ui.TopAppBar
+import app.monivie.ui.glassSource
 import androidx.health.connect.client.PermissionController
 import app.monivie.ui.LocalApp
 import app.monivie.ui.LocalHcRequest
@@ -141,83 +131,70 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@androidx.compose.runtime.Composable
+/** Où l'on est : la profondeur (pour le sens du glissement), l'écran ouvert, l'onglet dessous. */
+private class Place(val depth: Int, val route: Route?, val tab: Tab) {
+    private val key: Any = route ?: tab
+    override fun equals(other: Any?) = other is Place && other.key == key
+    override fun hashCode() = key.hashCode()
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun Root() {
     val nav = LocalNav.current
     val c = Palette.colors
     val top = nav.stack.lastOrNull()
     BackHandler(enabled = top != null) { nav.pop() }
     BackHandler(enabled = top == null && nav.tab != Tab.shown.first()) { nav.tab = Tab.shown.first() }
+    val behind = rememberGraphicsLayer()
+    val low = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val typing = WindowInsets.isImeVisible
 
-    Scaffold(
-        containerColor = c.background,
-        topBar = {
-            if (top != null && !top.immersive) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            when (top) { is Route.Detail -> top.metric.label; is Route.Sub -> top.page.title; else -> "" },
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge,
-                        )
-                    },
-                    navigationIcon = { IconButton(onClick = { nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background, titleContentColor = c.text, navigationIconContentColor = c.text),
-                )
-            }
-        },
-        bottomBar = {
-            if (top == null) {
-                NavigationBar(containerColor = c.card) {
-                    Tab.shown.forEach { t ->
-                        NavigationBarItem(
-                            selected = nav.tab == t,
-                            onClick = { nav.tab = t },
-                            icon = {
-                                Icon(when (t) {
-                                    Tab.TODAY -> Icons.Default.Favorite
-                                    Tab.TRENDS -> Icons.AutoMirrored.Filled.ShowChart
-                                    Tab.SPORT, Tab.ACTIVITIES -> Icons.AutoMirrored.Filled.DirectionsRun
-                                    Tab.REPORT -> Icons.Default.Description
-                                    Tab.EXPLORE -> Icons.Default.Explore
-                                    Tab.ROUTES -> Icons.Default.Route
-                                    Tab.GUIDES -> Icons.Default.School
-                                    Tab.SETTINGS -> Icons.Default.Settings
-                                }, null)
-                            },
-                            // Une seule ligne, qui rapetisse avec un très gros texte (« Aujourd'hui » ne se coupe plus)
-                            label = {
-                                androidx.compose.foundation.text.BasicText(t.label, maxLines = 1, softWrap = false,
-                                    style = MaterialTheme.typography.labelMedium.copy(color = androidx.compose.material3.LocalContentColor.current),
-                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp,
-                                        maxFontSize = MaterialTheme.typography.labelMedium.fontSize, stepSize = 0.5.sp))
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = c.accent, selectedTextColor = c.accent, indicatorColor = c.accent.copy(alpha = 0.14f),
-                                unselectedIconColor = c.textSecondary, unselectedTextColor = c.textSecondary,
-                            ),
-                        )
+    BoxWithConstraints(Modifier.fillMaxSize().background(c.background)) {
+        val wide = maxWidth >= 840.dp
+        Row(Modifier.fillMaxSize()) {
+            if (wide && top?.immersive != true) SideTabs(nav)
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                // Un écran ouvert arrive de la droite et repart par là, comme une feuille posée sur l'autre
+                AnimatedContent(Place(nav.stack.size, top, nav.tab), Modifier.fillMaxSize().then(if (top == null && !wide) Modifier.glassSource(behind) else Modifier), label = "écran", transitionSpec = {
+                    val t = tween<IntOffset>(320, easing = SoftCurve)
+                    when {
+                        targetState.depth > initialState.depth -> (slideInHorizontally(t) { it } togetherWith slideOutHorizontally(t) { -it / 4 }).apply { targetContentZIndex = 1f }
+                        targetState.depth < initialState.depth -> (slideInHorizontally(t) { -it / 4 } togetherWith slideOutHorizontally(t) { it }).apply { targetContentZIndex = -1f }
+                        else -> EnterTransition.None togetherWith ExitTransition.None
+                    }.using(null)
+                }) { place ->
+                    val route = place.route
+                    val padding = PaddingValues(bottom = if (route == null && !wide) low + 76.dp else low + 8.dp)
+                    // Grand écran (pliant ouvert) : contenu centré, pas plus large qu'un grand téléphone
+                    Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+                            when (route) {
+                                is Route.Detail, is Route.Sub -> Column(Modifier.fillMaxSize().imePadding()) {
+                                    TopAppBar(
+                                        title = { Text(if (route is Route.Detail) route.metric.label else (route as Route.Sub).page.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        // Deux appuis rapides pendant le glissement ne ferment qu'un écran
+                                        navigationIcon = { IconButton(onClick = { if (nav.stack.lastOrNull() == route) nav.pop() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") } },
+                                    )
+                                    Box(Modifier.weight(1f)) { if (route is Route.Detail) MetricScreen(route, padding) else SubScreen((route as Route.Sub).page, padding) }
+                                }
+                                is Route.Activity, is Route.RouteDetail, is Route.Record -> Flavor.RouteContent(route)
+                                // Onglets : le contenu défile sous la barre d'état sans la chevaucher
+                                null -> Box(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+                                    when (place.tab) {
+                                        Tab.TODAY -> TodayScreen(padding)
+                                        Tab.TRENDS -> TrendsScreen(padding)
+                                        Tab.SPORT, Tab.ACTIVITIES -> app.monivie.ui.SportScreen(padding)
+                                        Tab.EXPLORE, Tab.ROUTES, Tab.GUIDES -> Flavor.TabContent(place.tab, padding)
+                                        Tab.REPORT -> ReportScreen(padding)
+                                        Tab.SETTINGS -> SettingsScreen(padding)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-            }
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.TopCenter) {
-            // Grand écran (pliant ouvert) : contenu centré, pas plus large qu'un grand téléphone
-            AnimatedContent(top ?: nav.tab, modifier = Modifier.widthIn(max = 720.dp).fillMaxSize(), transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { screen ->
-                when (screen) {
-                    is Route.Detail -> Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) { MetricScreen(screen, padding) }
-                    is Route.Sub -> Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) { SubScreen(screen.page, padding) }
-                    is Route.Activity, is Route.RouteDetail, is Route.Record -> Flavor.RouteContent(screen)
-                    // Onglets : le contenu défile sous la barre d'état sans la chevaucher
-                    Tab.TODAY -> Box(Modifier.fillMaxSize().statusBarsPadding()) { TodayScreen(padding) }
-                    Tab.TRENDS -> Box(Modifier.fillMaxSize().statusBarsPadding()) { TrendsScreen(padding) }
-                    Tab.SPORT, Tab.ACTIVITIES -> Box(Modifier.fillMaxSize().statusBarsPadding()) { app.monivie.ui.SportScreen(padding) }
-                    Tab.EXPLORE, Tab.ROUTES, Tab.GUIDES -> Box(Modifier.fillMaxSize().statusBarsPadding()) { Flavor.TabContent(screen as Tab, padding) }
-                    Tab.REPORT -> Box(Modifier.fillMaxSize().statusBarsPadding()) { ReportScreen(padding) }
-                    Tab.SETTINGS -> Box(Modifier.fillMaxSize().statusBarsPadding()) { SettingsScreen(padding) }
-                    else -> Unit
-                }
+                if (top == null && !wide && !typing) FloatingTabs(nav, behind, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(low, 10.dp)))
             }
         }
     }

@@ -18,18 +18,11 @@ import app.monivie.geo.SportData
 import app.monivie.geo.Training
 import app.monivie.ui.map.MapHandle
 import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.clickable
@@ -44,8 +37,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -63,7 +54,6 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -331,7 +321,7 @@ fun ActivityScreen(trackId: String) {
                     val rank = m.similar.count { it.moving < mine - 0.5 } + 1
                     Text("Sur ce parcours", style = MaterialTheme.typography.titleMedium, color = c.text)
                     Text("Fait ${m.similar.size} fois · " + if (rank == 1) "votre meilleur temps !" else "${rank}e temps sur ${m.similar.size}",
-                        style = MaterialTheme.typography.bodySmall, color = if (rank == 1) Color(0xFFF5A524) else c.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
+                        style = MaterialTheme.typography.bodySmall, color = if (rank == 1) Palette.gold else c.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
                     val fmt = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.FRENCH)
                     m.similar.take(8).forEach { r ->
                         val me = r.w.id == w.id
@@ -359,7 +349,7 @@ fun ActivityScreen(trackId: String) {
                                     r.count == 1 -> "premier passage"
                                     r.rank == 1 -> "record personnel !"
                                     else -> "${r.rank}e sur ${r.count} · record " + durationText(r.best)
-                                }, style = MaterialTheme.typography.labelSmall, color = if (r.rank == 1 && r.count > 1) Color(0xFFF5A524) else c.textSecondary)
+                                }, style = MaterialTheme.typography.labelSmall, color = if (r.rank == 1 && r.count > 1) Palette.gold else c.textSecondary)
                             }
                             Text(durationText(r.effort.seconds), style = MaterialTheme.typography.titleMedium.merge(TabularNums), color = c.text)
                         }
@@ -380,7 +370,7 @@ fun ActivityScreen(trackId: String) {
                                     b.isRecord -> "Premier record"
                                     b.previous != null -> "record : " + durationText(b.previous)
                                     else -> ""
-                                }, style = MaterialTheme.typography.labelSmall, color = if (b.isRecord) Color(0xFFF5A524) else c.textSecondary)
+                                }, style = MaterialTheme.typography.labelSmall, color = if (b.isRecord) Palette.gold else c.textSecondary)
                             }
                         }
                     }
@@ -415,8 +405,8 @@ fun ActivityScreen(trackId: String) {
                     }
                     Text("Source : " + Sources.label(w.source), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
                     if (!confirmDelete) ActionButton(Icons.Default.DeleteOutline, "Supprimer l'activité", Modifier.fillMaxWidth(), c.bad) { confirmDelete = true }
-                    else OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { app.sportData.forget(w) }; app.repo.deleteWorkout(w); app.scope.launch { Podium.syncQuietly(app) }; nav.pop() } }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Confirmer la suppression (trace comprise)", color = c.bad)
+                    else OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { app.sportData.forget(w) }; app.repo.deleteWorkout(w); app.scope.launch { Podium.syncQuietly(app) }; nav.pop() } }, modifier = Modifier.fillMaxWidth(), danger = true) {
+                        Text("Confirmer la suppression (trace comprise)")
                     }
                 }
             }
@@ -458,7 +448,7 @@ private fun FeelEditor(feel: SportData.Feel, onSave: (SportData.Feel) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (i in 1..10) {
                 val on = rpe != null && i <= rpe!!
-                Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(8.dp))
+                Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp))
                     .background(if (on) c.accent.copy(alpha = 0.35f + 0.065f * i) else c.field.copy(alpha = 0.6f))
                     .clickable { rpe = if (rpe == i) null else i; onSave(SportData.Feel(rpe, note)) },
                     contentAlignment = Alignment.Center) {
@@ -469,7 +459,7 @@ private fun FeelEditor(feel: SportData.Feel, onSave: (SportData.Feel) -> Unit) {
         OutlinedTextField(note, { note = it }, label = { Text("Note (sensations, météo, terrain…)") },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp), minLines = 1, maxLines = 5)
         if (note.trim() != feel.note) TextButton(onClick = { focus.clearFocus(); onSave(SportData.Feel(rpe, note)) }, modifier = Modifier.align(Alignment.End)) {
-            Text("Enregistrer la note", color = c.accent)
+            Text("Enregistrer la note")
         }
     }
 }
@@ -485,7 +475,7 @@ private fun GearPicker(list: List<Gear>, current: String?, icon: ImageVector, on
             Icon(icon, null, tint = c.accent, modifier = Modifier.size(18.dp))
             Text("  " + (list.firstOrNull { it.id == current }?.name ?: "Choisir le matériel"), style = MaterialTheme.typography.labelLarge, color = c.text)
         }
-        DropdownMenu(open, { open = false }) {
+        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(22.dp), containerColor = Palette.colors.card) {
             list.forEach { g -> DropdownMenuItem({ Text(g.name) }, onClick = { open = false; onPick(g.id) }) }
             DropdownMenuItem({ Text("Aucun") }, onClick = { open = false; onPick(null) })
         }
@@ -505,9 +495,9 @@ private fun RangeSheet(kind: Pick, sport: Sport, pts: List<GeoPoint>, onPreview:
     fun index(m: Float) = cum.indexOfFirst { it >= m }.let { if (it < 0) pts.lastIndex else it }
     val a = index(range.start); val b = index(range.endInclusive).coerceAtLeast(a + 1).coerceAtMost(pts.lastIndex)
     LaunchedEffect(a, b) { onPreview(a, b) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
-            Text(if (kind == Pick.SEGMENT) "Créer un segment" else "Rogner l'activité", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            SheetTitle(if (kind == Pick.SEGMENT) "Créer un segment" else "Rogner l'activité")
             Text(if (kind == Pick.SEGMENT) "Choisissez le début et la fin (en bleu sur la carte). Chaque passage, dans vos sorties passées et à venir, sera chronométré."
                 else "Gardez seulement la partie en bleu : la distance, le temps, le dénivelé et les records sont recalculés. Le reste de la trace est effacé.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
@@ -521,8 +511,7 @@ private fun RangeSheet(kind: Pick, sport: Sport, pts: List<GeoPoint>, onPreview:
             val tooShort = kind == Pick.SEGMENT && cum[b] - cum[a] < 200
             if (tooShort) Text("Un segment fait au moins 200 m.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
             Button(onClick = { busy = true; onDone(a, b, name.ifBlank { "Segment · " + sport.label.lowercase() }) },
-                enabled = !busy && !tooShort, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(52.dp), shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
+                enabled = !busy && !tooShort, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp)) {
                 Text(if (busy) "Un instant…" else if (kind == Pick.SEGMENT) "Créer le segment" else "Garder cette partie")
             }
         }
@@ -532,10 +521,10 @@ private fun RangeSheet(kind: Pick, sport: Sport, pts: List<GeoPoint>, onPreview:
 @Composable
 fun ActionButton(icon: ImageVector, text: String, modifier: Modifier = Modifier, tint: Color? = null, onClick: () -> Unit) {
     val c = Palette.colors
-    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-        Icon(icon, null, tint = tint ?: c.accent, modifier = Modifier.size(18.dp))
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), danger = tint == c.bad) {
+        Icon(icon, null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text(text, color = tint ?: c.text, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+        Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
     }
 }
 

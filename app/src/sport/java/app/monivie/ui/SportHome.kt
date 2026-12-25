@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.PlayArrow
@@ -44,15 +43,8 @@ fun SportHeader() {
     if (Podium.available) {
         Spacer(Modifier.height(10.dp))
         MvCard(onClick = { nav.push(Route.Sub(Page.LEADERBOARD)) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.EmojiEvents, null, tint = androidx.compose.ui.graphics.Color(0xFFF5A524), modifier = Modifier.size(24.dp))
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("Classement public", style = MaterialTheme.typography.titleMedium, color = c.text)
-                    Text(if (Podium.joined(context)) "Votre place cette semaine" else "Comparez vos km, sous un pseudo (facultatif)",
-                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.textSecondary)
-            }
+            CardLink(Icons.Default.EmojiEvents, androidx.compose.ui.graphics.Color(0xFFB86E00), "Classement public",
+                if (Podium.joined(context)) "Votre place cette semaine" else "Comparez vos km, sous un pseudo (facultatif)")
         }
     }
 }
@@ -61,8 +53,7 @@ fun SportHeader() {
 @Composable
 fun SportTab(title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        Text(title, style = MaterialTheme.typography.displaySmall, color = Palette.colors.text,
-            modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 10.dp))
+        Box(Modifier.padding(horizontal = 16.dp)) { ScreenTitle(title) }
         content()
     }
 }
@@ -72,8 +63,8 @@ fun SportTab(title: String, content: @Composable () -> Unit) {
 fun StartHero(onClick: () -> Unit) {
     val c = Palette.colors
     Row(
-        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c.accent, androidx.compose.ui.graphics.Color(0xFFFF8A4C))))
+        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFFC2500A), androidx.compose.ui.graphics.Color(0xFF9A3B00))))
             .clickable(onClick = onClick).padding(20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -83,7 +74,7 @@ fun StartHero(onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), modifier = Modifier.padding(top = 4.dp))
         }
         Box(Modifier.padding(start = 12.dp).size(54.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.White), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.PlayArrow, "Démarrer", tint = c.accent, modifier = Modifier.size(30.dp))
+            Icon(Icons.Default.PlayArrow, "Démarrer", tint = androidx.compose.ui.graphics.Color(0xFFC2500A), modifier = Modifier.size(30.dp))
         }
     }
 }
@@ -115,12 +106,11 @@ fun PendingBanner() {
         Text("Le téléphone a arrêté Moni-sport pendant une activité. La trace jusque-là est gardée.",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
-            Button(onClick = { app.monivie.geo.Recorder.resumePending(context); nav.push(Route.Record()) },
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Reprendre") }
+            Button(onClick = { app.monivie.geo.Recorder.resumePending(context); nav.push(Route.Record()) }) { Text("Reprendre") }
             OutlinedButton(onClick = { scope.launch {
                 val w = app.monivie.geo.Recorder.finish(context, true)
                 w?.trackId?.let { nav.push(Route.Activity(it)) }
-            } }) { Text("Enregistrer tel quel", color = c.text) }
+            } }) { Text("Enregistrer tel quel") }
         }
     }
 }
@@ -185,10 +175,10 @@ private fun TransferCard() {
                         { e -> "Impossible de reprendre les sorties : ${e.message}" })
                     busy = false
                 }
-            }, colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
+            }) {
                 Text(if (busy) "Reprise…" else "Reprendre")
             }
-            OutlinedButton(enabled = !busy, onClick = { app.monivie.transfer.TransferImport.dismiss(context); count = null }) { Text("Non merci", color = c.text) }
+            OutlinedButton(enabled = !busy, onClick = { app.monivie.transfer.TransferImport.dismiss(context); count = null }) { Text("Non merci") }
         }
     }
     Spacer(Modifier.height(10.dp))

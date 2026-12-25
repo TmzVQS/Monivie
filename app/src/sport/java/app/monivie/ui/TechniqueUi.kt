@@ -21,7 +21,7 @@ import app.monivie.geo.Technique
 @Composable
 fun TechniqueDialog(sheet: Technique.Sheet, onDismiss: () -> Unit) {
     val c = Palette.colors
-    AlertDialog(onDismissRequest = onDismiss, containerColor = c.card,
+    AlertDialog(onDismissRequest = onDismiss,
         title = { Text(sheet.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -33,7 +33,7 @@ fun TechniqueDialog(sheet: Technique.Sheet, onDismiss: () -> Unit) {
                 Text("Plus dur : " + sheet.harder, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.padding(top = 4.dp))
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer", color = c.accent) } })
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } })
 }
 
 @Composable

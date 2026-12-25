@@ -180,9 +180,12 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
         if (animate) map.animateCamera(u, 600) else map.moveCamera(u)
     }
 
-    fun center(lat: Double, lon: Double, zoom: Double? = null, animate: Boolean = true) {
+    /** [bottomPx] : hauteur cachée par un panneau en bas ; le point est centré dans la partie visible. */
+    fun center(lat: Double, lon: Double, zoom: Double? = null, animate: Boolean = true, bottomPx: Int = 0) {
         if (!alive) return
-        val u = if (zoom != null) CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), zoom) else CameraUpdateFactory.newLatLng(LatLng(lat, lon))
+        val u = if (bottomPx > 0) CameraUpdateFactory.newCameraPosition(org.maplibre.android.camera.CameraPosition.Builder(map.cameraPosition).target(LatLng(lat, lon))
+            .zoom(zoom ?: map.cameraPosition.zoom).padding(0.0, 0.0, 0.0, bottomPx.toDouble()).build())
+        else if (zoom != null) CameraUpdateFactory.newLatLngZoom(LatLng(lat, lon), zoom) else CameraUpdateFactory.newLatLng(LatLng(lat, lon))
         if (animate) map.animateCamera(u, 500) else map.moveCamera(u)
     }
 

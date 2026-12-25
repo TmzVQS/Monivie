@@ -43,24 +43,14 @@ import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Route
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -114,13 +104,10 @@ fun RoutesView(bottomPadding: androidx.compose.ui.unit.Dp) {
     if (drawing) RouteBuilder { drawing = false }
     var strava by remember { mutableStateOf(false) }
     if (strava) StravaImportDialog { strava = false }
-    LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding + 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize(),
-    ) {
+    TitledList("Parcours", bottomPadding) {
         item {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF30A46C), Color(0xFF0090FF)))).clickable { suggest = true }.padding(20.dp),
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF1B7F50), Color(0xFF0A66B8)))).clickable { suggest = true }.padding(20.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Me proposer un parcours", style = MaterialTheme.typography.titleLarge, color = Color.White)
@@ -128,23 +115,15 @@ fun RoutesView(bottomPadding: androidx.compose.ui.unit.Dp) {
                         style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.padding(top = 4.dp))
                 }
                 Box(Modifier.padding(start = 12.dp).size(54.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Route, null, tint = Color(0xFF30A46C), modifier = Modifier.size(28.dp))
+                    Icon(Icons.Default.Route, null, tint = Color(0xFF1B7F50), modifier = Modifier.size(28.dp))
                 }
             }
         }
         item {
-            OutlinedButton(onClick = { pick.launch(GeoFiles.mimeTypes) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
-                Icon(Icons.Default.FileOpen, null, tint = c.accent); Spacer(Modifier.width(8.dp)); Text("Importer un fichier (GPX, FIT, KML…)", color = c.text)
-            }
-        }
-        item {
-            OutlinedButton(onClick = { drawing = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
-                Icon(Icons.Default.Draw, null, tint = c.accent); Spacer(Modifier.width(8.dp)); Text("Tracer un parcours sur la carte", color = c.text)
-            }
-        }
-        item {
-            OutlinedButton(onClick = { strava = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
-                Icon(Icons.Default.History, null, tint = c.accent); Spacer(Modifier.width(8.dp)); Text("Reprendre mon historique Strava", color = c.text)
+            MenuCard {
+                MenuRow(Icons.Default.FileOpen, c.accent, "Importer un fichier", "GPX, FIT, KML, KMZ, TCX, GeoJSON") { pick.launch(GeoFiles.mimeTypes) }
+                MenuRow(Icons.Default.Draw, Color(0xFF6B5BE0), "Tracer un parcours sur la carte") { drawing = true }
+                MenuRow(Icons.Default.History, Color(0xFF1F6FC0), "Reprendre mon historique Strava") { strava = true }
             }
         }
         item { SitesHelp() }
@@ -189,7 +168,7 @@ private fun SitesHelp() {
     MvCard(Modifier.animateContentSize(), onClick = { open = !open }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Route, null, tint = c.accent, modifier = Modifier.size(20.dp))
-            Text("  Récupérer un parcours de Visorando, AllTrails, Komoot…", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.weight(1f))
+            Text("Récupérer un parcours de Visorando, AllTrails, Komoot…", style = MaterialTheme.typography.titleSmall, color = c.text, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
             Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = c.textSecondary)
         }
         if (open) {
@@ -291,7 +270,7 @@ fun RouteDetailScreen(id: String) {
                     } }
                     if (!confirmDelete) ActionButton(Icons.Default.DeleteOutline, "Supprimer le parcours", Modifier.fillMaxWidth(), c.bad) { confirmDelete = true }
                     else OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { app.db.deleteRoute(id) }; app.repo.changed(); nav.pop() } },
-                        modifier = Modifier.fillMaxWidth()) { Text("Confirmer la suppression", color = c.bad) }
+                        modifier = Modifier.fillMaxWidth(), danger = true) { Text("Confirmer la suppression") }
                     if (r.origin.startsWith("osm:")) Text("Tracé © contributeurs OpenStreetMap (ODbL). Altitude : Copernicus DEM via Open-Meteo.",
                         style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
                 }
@@ -299,17 +278,16 @@ fun RouteDetailScreen(id: String) {
         }
         // Bouton principal, toujours visible
         Button(onClick = { nav.pop(); nav.push(Route.Record(id)) },
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp).fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp).fillMaxWidth().heightIn(min = 56.dp)) {
             Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(6.dp))
             Text("Suivre ce parcours", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
         }
         if (renaming) {
             var name by remember { mutableStateOf(r.name) }
-            AlertDialog(onDismissRequest = { renaming = false }, containerColor = c.card, title = { Text("Renommer") },
+            AlertDialog(onDismissRequest = { renaming = false }, title = { Text("Renommer") },
                 text = { OutlinedTextField(name, { name = it }, singleLine = true) },
-                confirmButton = { TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { app.db.renameRoute(id, name.trim().ifEmpty { r.name }) }; app.repo.changed() }; renaming = false }) { Text("OK", color = c.accent) } },
-                dismissButton = { TextButton(onClick = { renaming = false }) { Text("Annuler", color = c.textSecondary) } })
+                confirmButton = { TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { app.db.renameRoute(id, name.trim().ifEmpty { r.name }) }; app.repo.changed() }; renaming = false }) { Text("OK") } },
+                dismissButton = { TextButton(onClick = { renaming = false }) { Text("Annuler") } })
         }
     }
 }
@@ -347,9 +325,9 @@ fun ImportSheet(uri: Uri, onDismiss: () -> Unit) {
                 ?: guessKind(name)?.let { kind = it; sport = it.sport }
         } catch (e: Exception) { error = e.message ?: "Fichier illisible." }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
-            Text("Importer", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            SheetTitle("Importer")
             Text(fileName, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
             val list = tracks
@@ -374,21 +352,17 @@ fun ImportSheet(uri: Uri, onDismiss: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     val canActivity = list.all { it.timed }
                     if (canActivity) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(asActivity, { asActivity = true }, { Text("Une activité faite") },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent.copy(alpha = 0.18f)))
-                        FilterChip(!asActivity, { asActivity = false }, { Text("Un parcours à suivre") },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent.copy(alpha = 0.18f)))
+                        FilterChip(asActivity, { asActivity = true }, { Text("Une activité faite") })
+                        FilterChip(!asActivity, { asActivity = false }, { Text("Un parcours à suivre") })
                     }
                     Text(if (asActivity) "Elle rejoint vos activités (heure, durée, allure, calories), comme si elle avait été enregistrée ici."
                         else "Il rejoint vos parcours : vous pourrez le suivre pendant un enregistrement, l'exporter ou l'ouvrir dans une appli de cartes.",
                         style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (asActivity) GPS_SPORTS.forEach { s ->
-                            FilterChip(s == sport, { sport = s }, { Text(s.label) }, leadingIcon = { Icon(s.icon(), null, Modifier.size(16.dp)) },
-                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent.copy(alpha = 0.18f)))
+                            FilterChip(s == sport, { sport = s }, { Text(s.label) }, leadingIcon = { Icon(s.icon(), null, Modifier.size(16.dp)) })
                         } else RouteKind.entries.forEach { k ->
-                            FilterChip(k == kind, { kind = k }, { Text(k.label) },
-                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = k.color().copy(alpha = 0.2f)))
+                            FilterChip(k == kind, { kind = k }, { Text(k.label) })
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -411,9 +385,8 @@ fun ImportSheet(uri: Uri, onDismiss: () -> Unit) {
                             if (skipped > 0 && lastId == null) toast(context, "Cette activité est déjà dans Moni-sport.")
                             lastId?.let { nav.push(if (asActivity) Route.Activity(it) else Route.RouteDetail(it)) }
                         }
-                    }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
-                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = c.onAccent, strokeWidth = 2.dp)
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = androidx.compose.material3.LocalContentColor.current, strokeWidth = 2.dp)
                         else Text(if (asActivity) "Ajouter à mes activités" else "Garder le parcours")
                     }
                 }
@@ -463,16 +436,15 @@ fun SuggestSheet(onDismiss: () -> Unit) {
         scope.launch { runCatching { Suggest.markedTrails(sport, la, lo, km.toDouble()) }.onSuccess { trails = it } }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
-            Text("Me proposer un parcours", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            SheetTitle("Me proposer un parcours")
             Text(if (here == null) "Recherche de votre position…" else "Des boucles qui partent d'ici et y reviennent, sur les chemins et petites routes.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             Spacer(Modifier.height(14.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 LoopSport.entries.forEach { s ->
-                    FilterChip(s == sport, { sport = s; km = s.defaultKm.toFloat(); loops = emptyList(); trails = emptyList() }, { Text(s.label) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = s.kind.color().copy(alpha = 0.2f)))
+                    FilterChip(s == sport, { sport = s; km = s.defaultKm.toFloat(); loops = emptyList(); trails = emptyList() }, { Text(s.label) })
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -485,9 +457,8 @@ fun SuggestSheet(onDismiss: () -> Unit) {
             Text("Relief", style = MaterialTheme.typography.labelLarge, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
             Chips(Terrain.entries, terrain, { it.label }, { terrain = it; loops = emptyList() }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
-            Button(enabled = !busy && here != null, onClick = { propose() }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
-                if (busy) { CircularProgressIndicator(Modifier.size(18.dp), color = c.onAccent, strokeWidth = 2.dp); Text("  Calcul des boucles…") }
+            Button(enabled = !busy && here != null, onClick = { propose() }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                if (busy) { CircularProgressIndicator(Modifier.size(18.dp), color = androidx.compose.material3.LocalContentColor.current, strokeWidth = 2.dp); Text("  Calcul des boucles…") }
                 else Text(if (loops.isEmpty()) "Proposer des boucles" else "D'autres propositions")
             }
             error?.let { Text(it, color = c.bad, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
@@ -547,31 +518,20 @@ private fun direction(deg: Int): String = listOf("nord", "nord-est", "est", "sud
 /** Menu d'un parcours dans la liste : renommer, supprimer (avec confirmation). */
 @Composable
 private fun RouteMenu(r: SavedRoute) {
-    val c = Palette.colors
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
-    Box {
-        Icon(Icons.Default.MoreVert, "Options", tint = c.textSecondary,
-            modifier = Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { open = true }.padding(4.dp))
-        androidx.compose.material3.DropdownMenu(open, { open = false }, containerColor = c.card) {
-            androidx.compose.material3.DropdownMenuItem({ Text("Renommer") }, { open = false; renaming = true },
-                leadingIcon = { Icon(Icons.Default.Edit, null) })
-            androidx.compose.material3.DropdownMenuItem({ Text("Supprimer", color = c.bad) }, { open = false; confirm = true },
-                leadingIcon = { Icon(Icons.Default.DeleteOutline, null, tint = c.bad) })
-        }
-    }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, containerColor = c.card,
+    MoreMenu(listOf(MenuItem("Renommer", Icons.Default.Edit) { renaming = true }, MenuItem("Supprimer", Icons.Default.DeleteOutline, danger = true) { confirm = true }), "Options", Palette.colors.textSecondary)
+    if (confirm) Alert(onDismissRequest = { confirm = false },
         title = { Text("Supprimer « ${r.name} » ?") }, text = { Text("Le parcours est retiré de la liste. Vos activités ne changent pas.") },
-        confirmButton = { TextButton(onClick = { confirm = false; scope.launch { withContext(Dispatchers.IO) { app.db.deleteRoute(r.id) }; app.repo.changed() } }) { Text("Supprimer", color = c.bad) } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Annuler", color = c.textSecondary) } })
+        confirmButton = { TextButton(onClick = { confirm = false; scope.launch { withContext(Dispatchers.IO) { app.db.deleteRoute(r.id) }; app.repo.changed() } }, danger = true) { Text("Supprimer") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Annuler") } })
     if (renaming) {
         var name by remember { mutableStateOf(r.name) }
-        AlertDialog(onDismissRequest = { renaming = false }, containerColor = c.card, title = { Text("Renommer") },
+        AlertDialog(onDismissRequest = { renaming = false }, title = { Text("Renommer") },
             text = { OutlinedTextField(name, { name = it }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { renaming = false; scope.launch { withContext(Dispatchers.IO) { app.db.renameRoute(r.id, name.trim().ifEmpty { r.name }) }; app.repo.changed() } }) { Text("OK", color = c.accent) } },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Annuler", color = c.textSecondary) } })
+            confirmButton = { TextButton(onClick = { renaming = false; scope.launch { withContext(Dispatchers.IO) { app.db.renameRoute(r.id, name.trim().ifEmpty { r.name }) }; app.repo.changed() } }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Annuler") } })
     }
 }

@@ -1,28 +1,18 @@
 package app.monivie.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,24 +60,11 @@ fun TrendsScreen(padding: PaddingValues) {
     var day by rememberSaveable { mutableStateOf(today) }
     val rows by load(period, day) { trendRows(period, day) }
 
-    LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    TitledList("Tendances", padding.calculateBottomPadding(), spacing = 0.dp) {
         item {
-            Text("Tendances", style = MaterialTheme.typography.headlineSmall, color = c.text, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
-            Chips(listOf(Period.WEEK, Period.MONTH, Period.YEAR), period, { it.label }, { period = it; day = today }, Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                IconButton(onClick = { day = period.shift(day, -1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Précédent", tint = c.text) }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(period.title(day, today), style = MaterialTheme.typography.titleMedium, color = c.text)
-                    Text("comparé à la période précédente", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                }
-                val canNext = period.range(day).endInclusive < today
-                IconButton(onClick = { day = period.shift(day, 1) }, enabled = canNext) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Suivant", tint = if (canNext) c.text else c.separator)
-                }
-            }
+            Chips(listOf(Period.WEEK, Period.MONTH, Period.YEAR), period, { it.label }, { period = it; day = today }, Modifier.fillMaxWidth().padding(top = 6.dp))
+            PeriodBar(period.title(day, today), period.range(day).endInclusive < today, "Précédent", "Suivant",
+                { day = period.shift(day, -1) }, { day = period.shift(day, 1) }, Modifier.padding(top = 8.dp), "comparé à la période précédente")
         }
         if (period == Period.WEEK && rows?.isNotEmpty() == true) item(key = "resume") {
             Spacer(Modifier.height(12.dp))
@@ -107,9 +84,8 @@ fun TrendsScreen(padding: PaddingValues) {
             r.forEach { (cat, list) ->
                 item(key = "h" + cat.name) { SectionTitle(cat.label) }
                 item(key = "c" + cat.name) {
-                    SettingGroup {
+                    SettingGroup(16.dp) {
                         list.forEachIndexed { i, row ->
-                            if (i > 0) HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 16.dp))
                             TrendLine(row, cat) { nav.openMetric(row.metric, period, day) }
                         }
                     }
@@ -137,6 +113,6 @@ private fun TrendLine(row: TrendRow, cat: Category, onClick: () -> Unit) {
         }
         Sparkline(row.spark, c.category(cat), Modifier.width(84.dp).height(32.dp))
         Spacer(Modifier.width(4.dp))
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
+        Chevron()
     }
 }

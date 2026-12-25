@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -40,18 +39,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
@@ -98,14 +88,14 @@ fun LogbookCard() {
     val draft by load(version, open) { app.sportData.logDraft }
     MvCard(onClick = { open = true }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.EditNote, null, tint = c.accent, modifier = Modifier.size(26.dp))
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            IconBadge(Icons.Default.EditNote, androidx.compose.ui.graphics.Color(0xFF6B5BE0))
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 val d = draft
                 Text(if (d != null) Logbook.label(d.sport) + " en cours" else "Séance sans GPS", style = MaterialTheme.typography.titleMedium, color = c.text)
                 Text(if (d != null) d.summary().ifEmpty { "Touchez pour reprendre" } else "Escalade, street workout, muscu, piscine, figures en skate, BMX, roller",
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.textSecondary)
+            Chevron()
         }
     }
     if (open) LogbookDialog { open = false }
@@ -143,14 +133,12 @@ fun LogbookDialog(onDismiss: () -> Unit) {
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        DialogBars()
         Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding().navigationBarsPadding()) {
             val s = session
-            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Fermer (la séance en cours est gardée)", tint = c.text) }
-                Text(if (s == null) "Carnet de séance" else Logbook.label(s.sport), style = MaterialTheme.typography.titleLarge, color = c.text,
-                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (s != null) TextButton(onClick = { confirmQuit = true }) { Text("Abandonner", color = c.bad) }
-            }
+            TopAppBar(title = { Text(if (s == null) "Carnet de séance" else Logbook.label(s.sport), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Fermer (la séance en cours est gardée)", tint = c.text) } },
+                actions = { if (s != null) TextButton(onClick = { confirmQuit = true }, danger = true) { Text("Abandonner") } })
             if (!loaded) return@Column
             if (s == null) {
                 SportPicker(bests, progress) { sp -> update(Logbook.Session(sp, System.currentTimeMillis())) }
@@ -172,19 +160,18 @@ fun LogbookDialog(onDismiss: () -> Unit) {
                         withContext(Dispatchers.IO) { app.sportData.finishLog(app, s) }
                         saving = false; onDismiss()
                     }
-                }, modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
+                }, modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 52.dp)) {
                     Text("Terminer la séance")
                 }
             }
         }
-        if (confirmQuit) AlertDialog(onDismissRequest = { confirmQuit = false }, containerColor = c.card,
+        if (confirmQuit) Alert(onDismissRequest = { confirmQuit = false },
             title = { Text("Abandonner la séance ?") }, text = { Text("Rien ne sera enregistré.") },
             confirmButton = { TextButton(onClick = {
                 confirmQuit = false; session = null
                 scope.launch(Dispatchers.IO) { app.sportData.logDraft = null }
-            }) { Text("Abandonner", color = c.bad) } },
-            dismissButton = { TextButton(onClick = { confirmQuit = false }) { Text("Continuer", color = c.textSecondary) } })
+            }, danger = true) { Text("Abandonner") } },
+            dismissButton = { TextButton(onClick = { confirmQuit = false }) { Text("Continuer") } })
     }
 }
 
@@ -229,8 +216,8 @@ private fun SportPicker(bests: Logbook.Bests?, progress: List<Logbook.Series>, o
         for (sp in Logbook.SPORTS) {
             MvCard(onClick = { onPick(sp) }, modifier = Modifier.padding(bottom = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(sp.icon(), null, tint = c.accent, modifier = Modifier.size(26.dp))
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    IconBadge(sp.icon(), c.accent)
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
                         Text(Logbook.label(sp), style = MaterialTheme.typography.titleMedium, color = c.text)
                         Text(when (Logbook.kindOf(sp)) {
                             Kind.CLIMB -> "Voies et blocs, cotation et style (à vue, flash, enchaînée)"
@@ -311,16 +298,13 @@ private fun ClimbPanel(s: Logbook.Session, update: (Logbook.Session) -> Unit) {
         LaunchedEffect(Unit) { gradeScroll.scrollTo(with(density) { (Logbook.gradeIndex(grade).coerceAtLeast(0) * 62).dp.roundToPx() } - with(density) { 120.dp.roundToPx() }) }
         Row(Modifier.horizontalScroll(gradeScroll), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Logbook.GRADES.forEach { g ->
-                FilterChip(g == grade, { grade = g }, { Text(g) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent.copy(alpha = 0.25f)))
+                FilterChip(g == grade, { grade = g }, { Text(g) })
             }
         }
         Text("Ajouter, selon comment ça s'est passé :", style = MaterialTheme.typography.labelLarge, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
             Logbook.Style.entries.forEach { st ->
-                Button(onClick = { update(s.copy(ascents = s.ascents + Logbook.Ascent(grade, st, boulder))) },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (st.sent) c.accent else c.card, contentColor = if (st.sent) c.onAccent else c.text),
-                    shape = RoundedCornerShape(14.dp), modifier = Modifier.heightIn(min = 48.dp)) { Text(st.label) }
+                Button(onClick = { update(s.copy(ascents = s.ascents + Logbook.Ascent(grade, st, boulder))) }, bg = if (st.sent) c.accent else c.card, fg = if (st.sent) c.onAccent else c.text, modifier = Modifier.heightIn(min = 48.dp)) { Text(st.label) }
             }
         }
         Text("À vue : du premier coup sans rien savoir · Flash : du premier coup, avec des conseils · Enchaînée : réussie après des essais.",
@@ -373,7 +357,7 @@ private fun HangboardCard() {
             delay(250)
         }
     }
-    Column(Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(18.dp)).background(c.card).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp).clip(RoundedCornerShape(22.dp)).background(c.card).padding(16.dp)) {
         Text("Poutre (doigts)", style = MaterialTheme.typography.titleMedium, color = c.text)
         if (start == null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
@@ -383,9 +367,7 @@ private fun HangboardCard() {
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
             Text("Échauffez-vous avant (quelques voies faciles). Arrêtez à la moindre douleur aux doigts.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
-            Button(onClick = { startMs = System.currentTimeMillis() + 5000; speaker.say("Prêt ? Départ dans 5 secondes.") },
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
-                shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp)) { Text("Démarrer") }
+            Button(onClick = { startMs = System.currentTimeMillis() + 5000; speaker.say("Prêt ? Départ dans 5 secondes.") }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp)) { Text("Démarrer") }
         } else {
             val ph = app.monivie.geo.Hangboard.phase(proto, elapsed)
             val before = elapsed < 0
@@ -398,7 +380,7 @@ private fun HangboardCard() {
                 color = if (!before && ph.kind == app.monivie.geo.Hangboard.Kind.HANG) c.accent else c.text, modifier = Modifier.padding(top = 8.dp))
             Text(if (before) (-elapsed).toString() else "%d:%02d".format(ph.left / 60, ph.left % 60), fontSize = 56.sp, fontWeight = FontWeight.Bold, color = c.text)
             Text("Série ${ph.set} sur ${proto.sets} · suspension ${ph.rep} sur ${proto.reps}", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-            OutlinedButton(onClick = { startMs = null }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Arrêter") }
+            OutlinedButton(onClick = { startMs = null }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Arrêter") }
         }
     }
 }
@@ -459,7 +441,7 @@ private fun SetsPanel(s: Logbook.Session, bests: Logbook.Bests?, custom: List<St
             Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(c.accent.copy(alpha = 0.15f)).padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(p.name, style = MaterialTheme.typography.titleMedium, color = c.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    TextButton(onClick = { update(s.copy(program = null)) }) { Text(if (i >= p.plan.size) "Fermer" else "Arrêter", color = c.textSecondary) }
+                    TextButton(onClick = { update(s.copy(program = null)) }) { Text(if (i >= p.plan.size) "Fermer" else "Arrêter") }
                 }
                 if (i >= p.plan.size) Text("Séance terminée, bravo !", style = MaterialTheme.typography.titleLarge, color = c.accent)
                 else {
@@ -473,15 +455,14 @@ private fun SetsPanel(s: Logbook.Session, bests: Logbook.Bests?, custom: List<St
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            catalog.forEach { e -> FilterChip(e == ex, { ex = e; record = null }, { Text(e.name) },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent.copy(alpha = 0.25f))) }
+            catalog.forEach { e -> FilterChip(e == ex, { ex = e; record = null }, { Text(e.name) }) }
             FilterChip(false, { adding = true }, { Text("+ Autre") })
         }
         app.monivie.geo.Technique.of(ex.name)?.let { sh ->
             var showTech by remember(ex) { mutableStateOf(false) }
             TextButton(onClick = { showTech = true }) {
-                Icon(androidx.compose.material.icons.Icons.Default.Info, null, tint = c.accent, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text("Comment faire : " + ex.name.lowercase(), color = c.accent)
+                Icon(androidx.compose.material.icons.Icons.Default.Info, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text("Comment faire : " + ex.name.lowercase())
             }
             if (showTech) TechniqueDialog(sh) { showTech = false }
         }
@@ -497,8 +478,7 @@ private fun SetsPanel(s: Logbook.Session, bests: Logbook.Bests?, custom: List<St
             record = if (before != null && Logbook.isRecord(set, before)) "Record sur " + ex.name.lowercase() + " !" else null
             update(s.copy(sets = s.sets + set))
             restEnd = System.currentTimeMillis() + rest * 1000L; now = System.currentTimeMillis()
-        }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
+        }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 56.dp)) {
             Icon(Icons.Default.Check, null); Spacer(Modifier.width(8.dp)); Text("Série faite")
         }
         record?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = c.accent, modifier = Modifier.padding(top = 6.dp)) }
@@ -514,8 +494,8 @@ private fun SetsPanel(s: Logbook.Session, bests: Logbook.Bests?, custom: List<St
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(16.dp))
                 .background(c.card).padding(14.dp)) {
                 Text("Repos : " + clock(left), style = MaterialTheme.typography.headlineMedium.merge(TabularNums), color = c.text, modifier = Modifier.weight(1f))
-                TextButton(onClick = { restEnd += 15_000 }) { Text("+15 s", color = c.accent) }
-                TextButton(onClick = { restEnd = 0; if (guided != null) nextLine?.let { speaker.say(it) } }) { Text("Passer", color = c.textSecondary) }
+                TextButton(onClick = { restEnd += 15_000 }) { Text("+15 s") }
+                TextButton(onClick = { restEnd = 0; if (guided != null) nextLine?.let { speaker.say(it) } }) { Text("Passer") }
             }
         }
         if (s.sets.isNotEmpty()) {
@@ -524,7 +504,7 @@ private fun SetsPanel(s: Logbook.Session, bests: Logbook.Bests?, custom: List<St
                 Text(name + " : " + l.joinToString(", ") { setText(it) }, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.padding(top = 2.dp))
             }
             TextButton(onClick = { update(s.copy(sets = s.sets.dropLast(1))) }) {
-                Icon(Icons.AutoMirrored.Filled.Undo, null, tint = c.textSecondary); Spacer(Modifier.width(6.dp)); Text("Retirer la dernière série", color = c.textSecondary)
+                Icon(Icons.AutoMirrored.Filled.Undo, null); Spacer(Modifier.width(6.dp)); Text("Retirer la dernière série")
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -549,10 +529,10 @@ private fun Counter(label: String, value: String, modifier: Modifier, onMinus: (
 private fun NameDialog(title: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     val c = Palette.colors
     var name by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, containerColor = c.card, title = { Text(title) },
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
         text = { OutlinedTextField(name, { name = it.take(40) }, singleLine = true) },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onOk(name.trim()); onDismiss() }) { Text("Ajouter", color = c.accent) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler", color = c.textSecondary) } })
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onOk(name.trim()); onDismiss() }) { Text("Ajouter") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } })
 }
 
 // ---------------------------------------------------------------- Bassin
@@ -635,7 +615,7 @@ private fun PoolPanel(s: Logbook.Session, update: (Logbook.Session) -> Unit) {
                     else "Téléphone dans une pochette étanche, à la ceinture ou dans le dos : les demi-tours comptent les longueurs. Vérifiez le total et corrigez avec +1 ou Retirer.",
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
-            androidx.compose.material3.Switch(auto, { auto = it })
+            Switch(auto, { auto = it })
         }
         val lastLap = s.laps.takeLast(2).let { if (it.size == 2) it[1] - it[0] else it.firstOrNull() }
         lastLap?.let { Text("Dernière longueur : " + clock(it / 1000), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp)) }
@@ -648,7 +628,7 @@ private fun PoolPanel(s: Logbook.Session, update: (Logbook.Session) -> Unit) {
             }
         }
         if (s.laps.isNotEmpty()) TextButton(onClick = { update(s.copy(laps = s.laps.dropLast(1))) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Icon(Icons.AutoMirrored.Filled.Undo, null, tint = c.textSecondary); Spacer(Modifier.width(6.dp)); Text("Retirer la dernière longueur", color = c.textSecondary)
+            Icon(Icons.AutoMirrored.Filled.Undo, null); Spacer(Modifier.width(6.dp)); Text("Retirer la dernière longueur")
         }
     }
 }
@@ -698,10 +678,9 @@ private fun TricksPanel(s: Logbook.Session, bests: Logbook.Bests?, custom: List<
                 }
             }
         }
-        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Ajouter une figure", color = c.text) }
+        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Ajouter une figure") }
         val word = app.monivie.geo.SkateGame.wordFor(s.sport)
-        Button(onClick = { gaming = true }, colors = ButtonDefaults.buttonColors(containerColor = c.card, contentColor = c.text),
-            shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).heightIn(min = 48.dp)) {
+        Button(onClick = { gaming = true }, bg = c.card, fg = c.text, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).heightIn(min = 48.dp)) {
             Text("Jeu de " + word.toList().joinToString(".") + ". entre amis")
         }
     }
@@ -720,6 +699,7 @@ private fun SkateGameDialog(word: String, tricks: List<String>, onDismiss: () ->
     val history = remember { mutableStateListOf<app.monivie.geo.SkateGame>() }
     var trick by remember { mutableStateOf<String?>(null) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        DialogBars()
         Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Fermer", tint = c.text) }
@@ -735,9 +715,8 @@ private fun SkateGameDialog(word: String, tricks: List<String>, onDismiss: () ->
                         if (players.size > 2) IconButton(onClick = { players.removeAt(i) }) { Icon(Icons.Default.DeleteOutline, "Retirer", tint = c.textSecondary) }
                     }
                 }
-                if (players.size < 6) TextButton(onClick = { players += "Joueur ${players.size + 1}" }) { Text("Ajouter un joueur", color = c.accent) }
+                if (players.size < 6) TextButton(onClick = { players += "Joueur ${players.size + 1}" }) { Text("Ajouter un joueur") }
                 Button(onClick = { game = app.monivie.geo.SkateGame(word, players.map { it.ifBlank { "?" } }); history.clear() },
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent), shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp)) { Text("C'est parti") }
                 return@Column
             }
@@ -754,7 +733,6 @@ private fun SkateGameDialog(word: String, tricks: List<String>, onDismiss: () ->
             if (w != null) {
                 Text(g.players[w] + " gagne !", style = MaterialTheme.typography.headlineSmall, color = c.accent, modifier = Modifier.padding(top = 16.dp))
                 Button(onClick = { game = app.monivie.geo.SkateGame(word, g.players, setter = w); history.clear() },
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent), shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp)) { Text("Revanche") }
             } else {
                 val copying = g.toCopy.isNotEmpty()
@@ -764,13 +742,11 @@ private fun SkateGameDialog(word: String, tricks: List<String>, onDismiss: () ->
                     tricks.forEach { t -> FilterChip(t == trick, { trick = if (trick == t) null else t }, { Text(t) }) }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { history += g; game = g.play(false); trick = null }, colors = ButtonDefaults.buttonColors(containerColor = c.card, contentColor = c.text),
-                        shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("Ratée") }
-                    Button(onClick = { history += g; game = g.play(true, trick); trick = null }, colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
-                        shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("Plaquée") }
+                    Button(onClick = { history += g; game = g.play(false); trick = null }, bg = c.card, fg = c.text, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("Ratée") }
+                    Button(onClick = { history += g; game = g.play(true, trick); trick = null }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("Plaquée") }
                 }
             }
-            if (history.isNotEmpty()) TextButton(onClick = { game = history.removeAt(history.lastIndex) }) { Text("Annuler le dernier coup", color = c.textSecondary) }
+            if (history.isNotEmpty()) TextButton(onClick = { game = history.removeAt(history.lastIndex) }) { Text("Annuler le dernier coup") }
         }
     }
 }
@@ -787,8 +763,7 @@ fun LogDetailDialog(workoutId: String, onDismiss: () -> Unit) {
         w?.let { it to app.sportData.log(workoutId) }
     }
     val (w, s) = data ?: return
-    AlertDialog(onDismissRequest = onDismiss, containerColor = c.card,
-        icon = { Icon(w.sport.icon(), null, tint = c.accent) },
+    AlertDialog(onDismissRequest = onDismiss,
         title = { Text(w.title ?: w.sport.label) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -806,6 +781,6 @@ fun LogDetailDialog(workoutId: String, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer", color = c.accent) } },
-        dismissButton = { TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { app.sportData.deleteLog(w) }; onDismiss() } }) { Text("Supprimer", color = c.bad) } })
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
+        dismissButton = { TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { app.sportData.deleteLog(w) }; onDismiss() } }, danger = true) { Text("Supprimer") } })
 }

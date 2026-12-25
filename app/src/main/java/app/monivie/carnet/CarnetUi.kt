@@ -10,16 +10,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.monivie.ui.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import app.monivie.ui.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.monivie.ui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +55,7 @@ class LinkActivity : ComponentActivity() {
         val context = LocalContext.current
         var done by remember { mutableStateOf(false) }
         if (link == null) {
-            AlertDialog(onDismissRequest = close, title = { Text("Lien Carnet incomplet") },
+            app.monivie.ui.Alert(onDismissRequest = close, title = { Text("Lien Carnet incomplet") },
                 text = { Text(v("Ce QR code ne peut pas être lu. Sur l'ordinateur, ouvrez de nouveau la page « Relier son téléphone » de la personne et scannez le code affiché.", "Ce QR code ne peut pas être lu. Sur l'ordinateur, ouvre de nouveau la page « Relier son téléphone » de la personne et scanne le code affiché.")) },
                 confirmButton = { TextButton(onClick = close) { Text("Fermer") } })
             return
@@ -128,14 +127,14 @@ fun CarnetSend(build: suspend () -> Carnet.Outgoing?, dir: java.io.File, modifie
                     if (r != null) result = l to r
                 }
             }, modifier = Modifier.fillMaxWidth()) {
-                if (busy == l) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Text("  Envoi…") }
+                if (busy == l) { CircularProgressIndicator(Modifier.size(16.dp), color = androidx.compose.material3.LocalContentColor.current, strokeWidth = 2.dp); Text("  Envoi…") }
                 else Text("Envoyer à ${l.person} · ${l.computer}")
             }
         }
         TextButton(onClick = { managing = true }) { Text("Ordinateurs Carnet reliés…", fontSize = 13.sp) }
     }
     result?.let { (l, r) ->
-        AlertDialog(onDismissRequest = { result = null },
+        app.monivie.ui.Alert(onDismissRequest = { result = null },
             title = { Text(when (r) { is Carnet.Result.Delivered -> "Envoyé"; is Carnet.Result.Refused -> "Refusé par l'ordinateur"; is Carnet.Result.File -> "Envoyer le fichier" }) },
             text = {
                 Text(when (r) {

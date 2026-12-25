@@ -71,8 +71,8 @@ fun WeatherCard() {
     val fc = f
     MvCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.WbSunny, null, tint = Color(0xFFF5A524), modifier = Modifier.size(24.dp))
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            IconBadge(Icons.Default.WbSunny, Color(0xFFF5A524))
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 val cur = fc?.let { Weather.at(it, now) }
                 Text(if (cur != null) "Météo · " + Weather.deg(cur.temp) + ", " + Weather.sky(cur.code) else "Météo",
                     style = MaterialTheme.typography.titleMedium, color = c.text)

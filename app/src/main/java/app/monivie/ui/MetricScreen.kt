@@ -13,18 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -162,15 +156,8 @@ fun MetricScreen(route: Route.Detail, padding: PaddingValues) {
     ) {
         item {
             Chips(Period.entries, period, { it.label }, { period = it }, Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                IconButton(onClick = { day = period.shift(day, -1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Précédent", tint = c.text) }
-                Text(period.title(day, today), style = MaterialTheme.typography.titleMedium, color = c.text,
-                    modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                val canNext = period.range(day).endInclusive < today
-                IconButton(onClick = { day = minOf(period.shift(day, 1), today) }, enabled = canNext) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Suivant", tint = if (canNext) c.text else c.separator)
-                }
-            }
+            PeriodBar(period.title(day, today), period.range(day).endInclusive < today, "Précédent", "Suivant",
+                { day = period.shift(day, -1) }, { day = minOf(period.shift(day, 1), today) }, Modifier.padding(top = 8.dp))
         }
         val d = model
         if (d == null) {
@@ -269,7 +256,7 @@ fun MetricScreen(route: Route.Detail, padding: PaddingValues) {
                 if (d.samples.size > 100) Text("… ${d.samples.size - 100} mesures de plus (voir l'export CSV).", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
         } else if (m.manual) item {
-            TextButton(onClick = { nav.openManual(m) }) { Text("Ajouter une mesure à la main", color = c.accent) }
+            TextButton(onClick = { nav.openManual(m) }) { Text("Ajouter une mesure à la main") }
         }
         if (d.sources.isNotEmpty()) item {
             Text("Sources : " + d.sources.map { sourceLabel(app, it) }.distinct().joinToString(", "),
@@ -278,7 +265,7 @@ fun MetricScreen(route: Route.Detail, padding: PaddingValues) {
     }
 
     toDelete?.let { s ->
-        AlertDialog(
+        Alert(
             onDismissRequest = { toDelete = null },
             title = { Text("Supprimer cette mesure ?") },
             text = { Text("Mesure saisie à la main le ${Instant.ofEpochMilli(s.time).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMMM à HH:mm", Fmt.locale))}.") },
@@ -287,7 +274,7 @@ fun MetricScreen(route: Route.Detail, padding: PaddingValues) {
                     app.repo.deleteSample(s)
                     s.metric.pair()?.let { o -> app.db.samples(o, s.time, s.time + 1).filter { it.source == Sources.MANUAL }.forEach { app.repo.deleteSample(it) } }
                     toDelete = null
-                }) { Text("Supprimer", color = c.bad) }
+                }, danger = true) { Text("Supprimer") }
             },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Annuler") } },
         )

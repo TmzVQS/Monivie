@@ -1,5 +1,6 @@
 package app.monivie.ui
 
+import androidx.compose.foundation.layout.heightIn
 import app.monivie.Edition
 import app.monivie.Flavor
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,12 +21,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import app.monivie.data.Prefs
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.SpanStyle
@@ -56,7 +52,6 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
@@ -64,22 +59,13 @@ import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -120,12 +106,8 @@ fun SettingsScreen(padding: PaddingValues) {
     val app = LocalApp.current
     val hcSummary by load { if (hc.status() == HealthConnect.Status.AVAILABLE) hc.permissionSummary() else null }
     val sport = Edition.sport
-    LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        item { Text("Réglages", style = MaterialTheme.typography.headlineSmall, color = c.text, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)) }
-        item { SectionTitle("Sources") }
+    TitledList("Réglages", padding.calculateBottomPadding(), spacing = 0.dp) {
+        item { GroupLabel("Sources") }
         item {
             SettingGroup {
                 val granted = hcSummary?.count { it.second } ?: 0
@@ -133,27 +115,23 @@ fun SettingsScreen(padding: PaddingValues) {
                     when { hcSummary == null -> "Non disponible sur ce téléphone"; granted == 0 -> "Pas encore autorisé"; else -> "$granted types de données autorisés" },
                     Icons.Default.Favorite, c.accent) { nav.push(Route.Sub(Page.HEALTH_CONNECT)) }
                 if (!sport) {
-                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                     SettingRow("Withings", if (app.prefs.withingsConnected) "Compte connecté" else "Non connecté",
                         Icons.Default.Scale, c.category(Category.BODY)) { nav.push(Route.Sub(Page.WITHINGS)) }
                 }
-                HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                 SettingRow("iPhone et Apple Watch", if (IphoneLink.paired(androidx.compose.ui.platform.LocalContext.current)) "Relié par le Wi-Fi"
                     else if (sport) "Recevoir les entraînements par le Wi-Fi" else "Recevoir Santé par le Wi-Fi",
                     Icons.Default.PhoneIphone, c.textSecondary) { nav.push(Route.Sub(Page.IPHONE)) }
                 if (!sport) {
-                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                     SettingRow("Sources et données", "Priorités, synchronisation, effacement", Icons.Default.Storage, c.category(Category.NUTRITION)) {
                         nav.push(Route.Sub(Page.DATA))
                     }
                 }
             }
         }
-        item { SectionTitle("Vous") }
+        item { GroupLabel("Vous") }
         item {
             SettingGroup {
                 SettingRow("Profil", if (sport) "Naissance, sexe, taille : pour les calories et les zones cardio" else "Nom, naissance, taille : pour l'IMC et le rapport", Icons.Default.Person, c.category(Category.SLEEP)) { nav.push(Route.Sub(Page.PROFILE)) }
-                HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                 val bk by app.backup.state.collectAsState()
                 SettingRow("Sauvegarde",
                     when {
@@ -164,7 +142,7 @@ fun SettingsScreen(padding: PaddingValues) {
                     Icons.Default.Backup, c.category(Category.VITALS)) { nav.push(Route.Sub(Page.BACKUP)) }
             }
         }
-        item { SectionTitle("Appli") }
+        item { GroupLabel("Appli") }
         item {
             val theme by app.prefs.theme.collectAsState()
             SettingGroup {
@@ -172,33 +150,26 @@ fun SettingsScreen(padding: PaddingValues) {
                     nav.push(Route.Sub(Page.APPEARANCE))
                 }
                 if (sport) {
-                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                     SettingRow("Cartes hors ligne", "Zones gardées sur le téléphone", Icons.Default.Map, c.category(Category.BODY)) {
                         nav.push(Route.Sub(Page.OFFLINE))
                     }
-                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                     SettingRow("Capteurs Bluetooth", "Cardio, cadence, puissance, foulée", Icons.Default.Bluetooth, c.category(Category.HEART)) {
                         nav.push(Route.Sub(Page.SENSORS))
                     }
-                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                     SettingRow("Coach et fractionné", "Annonces vocales, séances guidées, confidentialité", Icons.Default.RecordVoiceOver, c.category(Category.ACTIVITY)) {
                         nav.push(Route.Sub(Page.COACH))
                     }
-                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                     SettingRow("Matériel", "Chaussures et vélos, usure", Icons.AutoMirrored.Filled.DirectionsRun, c.category(Category.BODY)) {
                         nav.push(Route.Sub(Page.GEAR))
                     }
                 } else {
-                    HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                     SettingRow("Écran Aujourd'hui", "Blocs affichés, ordre, mesures", Icons.Default.Dashboard, c.category(Category.HEART)) {
                         nav.push(Route.Sub(Page.TODAY_LAYOUT))
                     }
                 }
-                HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                 SettingRow("Mises à jour", "Version ${BuildConfig.VERSION_NAME}", Icons.Default.SystemUpdate, c.category(Category.ACTIVITY)) {
                     nav.push(Route.Sub(Page.UPDATES))
                 }
-                HorizontalDivider(color = c.separator, modifier = Modifier.padding(start = 64.dp))
                 SettingRow("À propos et confidentialité", null, Icons.Default.Info, c.textSecondary) { nav.push(Route.Sub(Page.ABOUT)) }
             }
         }
@@ -218,7 +189,7 @@ fun SubScreen(page: Page, padding: PaddingValues) {
                 Page.HEALTH_CONNECT -> HealthConnectPage()
                 Page.WITHINGS -> WithingsPage()
                 Page.DATA -> DataPage()
-                Page.BACKUP -> BackupPage()
+                Page.BACKUP -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { BackupPage() }
                 Page.APPEARANCE -> AppearancePage()
                 Page.TODAY_LAYOUT -> TodayLayoutPage()
                 Page.UPDATES -> UpdatesPage()
@@ -280,12 +251,11 @@ private fun HealthConnectPage() {
             if (s.isEmpty() || granted < s.size || history != true || (app.hc.backgroundAvailable() && background != true)) Button(
                 onClick = { scope.launch { request(app.hc.wantedPermissions()) } },
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
             ) { Text(if (granted == 0) "Autoriser l'accès" else "Tout autoriser") }
             OutlinedButton(onClick = { if (!app.hc.open(HealthConnect.Screen.MY_PERMISSIONS)) toast(context, "Écran indisponible") }, modifier = Modifier.fillMaxWidth()) {
-                Text("Gérer les accès de ${Edition.name}", color = c.text)
+                Text("Gérer les accès de ${Edition.name}")
             }
-            TextButton(onClick = { showTypes = !showTypes }) { Text(if (showTypes) "Masquer le détail" else "Voir le détail par type", color = c.accent) }
+            TextButton(onClick = { showTypes = !showTypes }) { Text(if (showTypes) "Masquer le détail" else "Voir le détail par type") }
             if (showTypes) s.forEach { (label, ok) -> StatusLine(ok, label) }
             HorizontalDivider(color = c.separator, modifier = Modifier.padding(vertical = 8.dp))
             ToggleRow("Lire Health Connect", enabled, "Désactivé : ${Edition.name} garde les données déjà lues mais n'en lit plus") {
@@ -332,10 +302,10 @@ private fun HealthConnectPage() {
             Text("Raccourcis", style = MaterialTheme.typography.titleMedium, color = c.text)
             Spacer(Modifier.height(6.dp))
             OutlinedButton(onClick = { if (!app.hc.open(HealthConnect.Screen.HOME)) toast(context, "Écran indisponible") }, modifier = Modifier.fillMaxWidth()) {
-                Text("Ouvrir Health Connect", color = c.text)
+                Text("Ouvrir Health Connect")
             }
             OutlinedButton(onClick = { if (!app.hc.open(HealthConnect.Screen.DATA)) toast(context, "Écran indisponible") }, modifier = Modifier.fillMaxWidth()) {
-                Text("Données et priorité des applis", color = c.text)
+                Text("Données et priorité des applis")
             }
             Text("Dans « Données », Health Connect laisse choisir quelle appli compte en premier quand plusieurs enregistrent la même chose (pas, sommeil…).",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
@@ -393,13 +363,12 @@ private fun WithingsPage() {
                     Text(line, style = MaterialTheme.typography.bodySmall, color = if (i == 0) c.text else c.bad, modifier = Modifier.padding(top = 4.dp))
                 }
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = { scope.launch { app.repo.syncNow() } }, enabled = !sync.running, modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Synchroniser maintenant") }
+                Button(onClick = { scope.launch { app.repo.syncNow() } }, enabled = !sync.running, modifier = Modifier.fillMaxWidth()) { Text("Synchroniser maintenant") }
                 OutlinedButton(onClick = {
                     p.withingsMeasSince = 0; p.withingsSyncedUntil = null
                     scope.launch { app.repo.syncNow() }
-                }, enabled = !sync.running, modifier = Modifier.fillMaxWidth()) { Text("Tout relire depuis Withings", color = c.text) }
-                OutlinedButton(onClick = { confirmDisconnect = true }, modifier = Modifier.fillMaxWidth()) { Text("Se déconnecter", color = c.bad) }
+                }, enabled = !sync.running, modifier = Modifier.fillMaxWidth()) { Text("Tout relire depuis Withings") }
+                OutlinedButton(onClick = { confirmDisconnect = true }, modifier = Modifier.fillMaxWidth(), danger = true) { Text("Se déconnecter") }
             }
         } else {
             WithingsSetup(clientId, { clientId = it }, secret, { secret = it }, redirect, { redirect = it }) {
@@ -410,7 +379,7 @@ private fun WithingsPage() {
     }
 
     if (confirmDisconnect) {
-        AlertDialog(
+        Alert(
             onDismissRequest = { confirmDisconnect = false },
             title = { Text("Se déconnecter de Withings ?") },
             text = { Text("${Edition.name} ne lira plus votre compte. Les données déjà importées peuvent être gardées ou effacées.") },
@@ -418,8 +387,8 @@ private fun WithingsPage() {
                 TextButton(onClick = { app.withings.disconnect(keepData = true); app.repo.changed(); confirmDisconnect = false; refresh++ }) { Text("Garder les données") }
             },
             dismissButton = {
-                TextButton(onClick = { app.withings.disconnect(keepData = false); app.repo.computeDerived(); app.repo.changed(); confirmDisconnect = false; refresh++ }) {
-                    Text("Tout effacer", color = c.bad)
+                TextButton(onClick = { app.withings.disconnect(keepData = false); app.repo.computeDerived(); app.repo.changed(); confirmDisconnect = false; refresh++ }, danger = true) {
+                    Text("Tout effacer")
                 }
             },
         )
@@ -455,8 +424,7 @@ private fun DataPage() {
             Text("${Edition.name} se synchronise à chaque ouverture et quand vous tirez l'écran « Aujourd'hui » vers le bas. Rien ne tourne en arrière-plan.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(8.dp))
-            Button(onClick = { scope.launch { app.repo.syncNow() } }, enabled = !sync.running, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Synchroniser maintenant") }
+            Button(onClick = { scope.launch { app.repo.syncNow() } }, enabled = !sync.running, modifier = Modifier.fillMaxWidth()) { Text("Synchroniser maintenant") }
         }
         MvCard {
             Text("Priorité des sources", style = MaterialTheme.typography.titleMedium, color = c.text)
@@ -482,17 +450,17 @@ private fun DataPage() {
         AppleImportCard()
         MvCard {
             Text("Effacer", style = MaterialTheme.typography.titleMedium, color = c.text)
-            OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) { Text("Effacer et tout relire", color = c.text) }
+            OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) { Text("Effacer et tout relire") }
             Text("Les saisies manuelles sont gardées ; tout le reste est relu depuis Health Connect et Withings.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = { confirm = false }, modifier = Modifier.fillMaxWidth()) { Text("Effacer toutes les données de ${Edition.name}", color = c.bad) }
+            OutlinedButton(onClick = { confirm = false }, modifier = Modifier.fillMaxWidth(), danger = true) { Text("Effacer toutes les données de ${Edition.name}") }
             Text("Ne touche ni à Health Connect ni à votre compte Withings.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }
     }
 
     confirm?.let { keepManual ->
-        AlertDialog(
+        Alert(
             onDismissRequest = { confirm = null },
             title = { Text(if (keepManual) "Tout relire ?" else "Tout effacer ?") },
             text = { Text(if (keepManual) "Les données importées seront effacées puis relues. Cela peut prendre une minute." else "Toutes les données de ${Edition.name}, saisies manuelles comprises, seront supprimées de ce téléphone.") },
@@ -501,7 +469,7 @@ private fun DataPage() {
                     app.repo.resetAll(keepManual)
                     confirm = null
                     if (keepManual) scope.launch { app.repo.syncNow() }
-                }) { Text(if (keepManual) "Tout relire" else "Tout effacer", color = c.bad) }
+                }, danger = true) { Text(if (keepManual) "Tout relire" else "Tout effacer") }
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Annuler") } },
         )
@@ -545,7 +513,7 @@ private fun AppleImportCard() {
             onClick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "text/xml", "application/xml", "application/octet-stream")) },
             enabled = state !is app.monivie.data.AppleHealthImport.State.Running,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Choisir le fichier export.zip", color = c.text) }
+        ) { Text("Choisir le fichier export.zip") }
         Text("Un nouvel import remplace le précédent. Les données Apple passent après Withings et Health Connect (modifiable ci-dessus).",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
     }
@@ -584,7 +552,7 @@ private fun ProfilePage() {
         OutlinedTextField(name, { name = it; p.name = it }, label = { Text("Nom et prénom") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = { pick = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(birth?.let { "Né(e) le ${Fmt.dayYear(it)}" } ?: "Date de naissance", color = c.text)
+            Text(birth?.let { "Né(e) le ${Fmt.dayYear(it)}" } ?: "Date de naissance")
         }
         Spacer(Modifier.height(8.dp))
         Text("Sexe", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
@@ -618,10 +586,9 @@ private fun AppearancePage() {
     val c = Palette.colors
     val app = LocalApp.current
     val theme by app.prefs.theme.collectAsState()
-    MvCard {
-        Text("Thème", style = MaterialTheme.typography.titleMedium, color = c.text)
-        Spacer(Modifier.height(8.dp))
-        Chips(listOf(0, 1, 2), theme, { listOf("Système", "Clair", "Sombre")[it] }, { app.prefs.setTheme(it) })
+    Column {
+        GroupLabel("Thème")
+        Choices(listOf(0 to "Système", 1 to "Clair", 2 to "Sombre"), theme, detail = { if (it == 0) "Comme le téléphone" else null }) { app.prefs.setTheme(it) }
     }
 }
 
@@ -647,14 +614,13 @@ private fun UpdatesPage() {
                 Text("Version ${s.release.version} disponible", color = c.text, style = MaterialTheme.typography.titleMedium)
                 if (s.release.notes.isNotBlank()) Text(s.release.notes, color = c.textSecondary, style = MaterialTheme.typography.bodySmall)
                 s.note?.let { Text(it, color = c.bad, style = MaterialTheme.typography.bodySmall) }
-                Button(onClick = { scope.launch { app.updater.downloadAndInstall(s.release) } }, modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) { Text("Installer") }
+                Button(onClick = { scope.launch { app.updater.downloadAndInstall(s.release) } }, modifier = Modifier.fillMaxWidth()) { Text("Installer") }
             }
             is Updater.State.Downloading -> LinearProgressIndicator({ s.progress }, Modifier.fillMaxWidth(), color = c.accent)
             Updater.State.Installing -> Text("Installation…", color = c.textSecondary)
             is Updater.State.Error -> Text("Erreur : ${s.message}", color = c.bad)
         }
-        TextButton(onClick = { scope.launch { app.updater.check() } }) { Text("Vérifier maintenant", color = c.accent) }
+        TextButton(onClick = { scope.launch { app.updater.check() } }) { Text("Vérifier maintenant") }
         ToggleRow("Vérifier au démarrage", auto) { auto = it; app.prefs.autoCheckUpdates = it }
     }
 }
@@ -755,7 +721,7 @@ private fun WithingsSetup(
         if (app.hc.isInstalled(HealthConnect.WITHINGS_PACKAGE)) {
             OutlinedButton(onClick = {
                 context.packageManager.getLaunchIntentForPackage(HealthConnect.WITHINGS_PACKAGE)?.let { context.startActivity(it) }
-            }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Ouvrir l'appli Withings", color = c.text) }
+            }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Ouvrir l'appli Withings") }
         }
     }
 
@@ -767,7 +733,7 @@ private fun WithingsSetup(
                 Text("Tout l'historique et toutes les mesures, sommeil compris. Environ 5 minutes, une seule fois, gratuit.",
                     style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
             }
-            if (!expanded) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.textSecondary)
+            if (!expanded) Chevron()
         }
         if (!expanded) return@MvCard
         Text("Withings demande de créer un petit « accès développeur » à votre nom : c'est lui qui autorise ${Edition.name} à lire votre compte, sans passer par un serveur tiers.",
@@ -776,7 +742,7 @@ private fun WithingsSetup(
         Spacer(Modifier.height(8.dp))
         Step(1, "Ouvrez le site Withings et connectez-vous avec votre compte habituel (Apple ou Google fonctionnent aussi).")
         OutlinedButton(onClick = { openUrl(context, "https://developer.withings.com/dashboard/") }, modifier = Modifier.fillMaxWidth()) {
-            Text("Ouvrir le site Withings", color = c.text)
+            Text("Ouvrir le site Withings")
         }
 
         Step(2, "Créez une application (« Create an application ») et remplissez :")
@@ -785,7 +751,7 @@ private fun WithingsSetup(
         FieldHint("Callback / Redirect URL", "collez l'adresse ci-dessous")
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 28.dp)) {
             Text(redirect, style = MaterialTheme.typography.bodyMedium, color = c.accent, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { copy(context, redirect) }) { Text("Copier", color = c.text) }
+            OutlinedButton(onClick = { copy(context, redirect) }) { Text("Copier") }
         }
         FieldHint("Tout le reste", "n'importe quoi : https://example.com pour les adresses")
 
@@ -802,19 +768,18 @@ private fun WithingsSetup(
             onClick = onConnect,
             enabled = clientId.isNotBlank() && secret.isNotBlank() && clientId != secret && redirect.startsWith("https://"),
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
         ) { Text("Se connecter à Withings") }
         Text("L'identifiant, le secret et la connexion restent sur ce téléphone.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
             modifier = Modifier.padding(top = 6.dp))
 
         TextButton(onClick = { advanced = !advanced }) {
-            Text(if (advanced) "Masquer les options avancées" else "Options avancées", color = c.textSecondary)
+            Text(if (advanced) "Masquer les options avancées" else "Options avancées")
         }
         if (advanced) {
             OutlinedTextField(redirect, { onRedirect(it.trim()) }, label = { Text("Adresse de retour (Callback URL)") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(),
                 supportingText = { Text("Doit être exactement celle déclarée chez Withings.") })
-            if (redirect != Prefs.DEFAULT_REDIRECT) TextButton(onClick = { onRedirect(Prefs.DEFAULT_REDIRECT) }) { Text("Remettre l'adresse par défaut", color = c.accent) }
+            if (redirect != Prefs.DEFAULT_REDIRECT) TextButton(onClick = { onRedirect(Prefs.DEFAULT_REDIRECT) }) { Text("Remettre l'adresse par défaut") }
         }
     }
 }
@@ -835,7 +800,7 @@ private fun CodeField(label: String, value: String, onValue: (String) -> Unit, h
     OutlinedTextField(
         value, { onValue(cleanCode(it)) }, label = { Text(label) }, singleLine = true,
         visualTransformation = if (hidden) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        trailingIcon = { TextButton(onClick = { paste().takeIf { it.isNotEmpty() }?.let(onValue) }) { Text("Coller", color = c.accent) } },
+        trailingIcon = { TextButton(onClick = { paste().takeIf { it.isNotEmpty() }?.let(onValue) }) { Text("Coller") } },
         isError = value.isNotEmpty() && !looksLikeWithingsCode(value),
         supportingText = {
             when {
@@ -879,13 +844,12 @@ private fun TodayLayoutPage() {
                 Column(Modifier
                     .onGloballyPositioned { heights[sec] = it.size.height }
                     .zIndex(if (lifted) 1f else 0f)
-                    .graphicsLayer { translationY = if (lifted) dragOffset else 0f; shadowElevation = if (lifted) 12f else 0f; shape = RoundedCornerShape(12.dp); clip = lifted }
+                    .graphicsLayer { translationY = if (lifted) dragOffset else 0f; shadowElevation = if (lifted) 12f else 0f; shape = RoundedCornerShape(16.dp); clip = lifted }
                     .background(if (lifted) c.card else androidx.compose.ui.graphics.Color.Transparent)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Switch(visible, { on -> hidden = if (on) hidden - sec.key else hidden + sec.key; save() },
-                        colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+                    Switch(visible, { on -> hidden = if (on) hidden - sec.key else hidden + sec.key; save() })
                     Column(Modifier.weight(1f).padding(start = 12.dp)
-                        .clickable(enabled = metrics.isNotEmpty()) { open = if (open == sec) null else sec }) {
+                        .heightIn(min = 52.dp).padding(vertical = 6.dp).clickable(enabled = metrics.isNotEmpty()) { open = if (open == sec) null else sec }, verticalArrangement = Arrangement.Center) {
                         Text(sec.title, style = MaterialTheme.typography.bodyLarge, color = if (visible) c.text else c.textSecondary)
                         if (metrics.isNotEmpty()) {
                             val shown = if (sec == TodaySection.ESSENTIALS) essentials.size else metrics.count { it.key !in hiddenMetrics }
@@ -918,14 +882,14 @@ private fun TodayLayoutPage() {
                     metrics.forEach { m ->
                         val ess = sec == TodaySection.ESSENTIALS
                         val on = if (ess) m.key in essentials else m.key !in hiddenMetrics
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
                             .clickable {
                                 if (ess) essentials = if (on) essentials - m.key else essentials + m.key
                                 else hiddenMetrics = if (on) hiddenMetrics + m.key else hiddenMetrics - m.key
                                 save()
                             }) {
-                            Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = c.accent))
-                            Text(m.label, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                            Checkbox(on, null)
+                            Text(m.label, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.padding(start = 12.dp))
                         }
                     }
                 }
@@ -935,6 +899,6 @@ private fun TodayLayoutPage() {
         }
         OutlinedButton(onClick = {
             p.resetTodayLayout(); order = TodaySection.ordered(emptyList()); hidden = emptySet(); hiddenMetrics = emptySet(); essentials = p.todayEssentials; open = null; app.repo.changed()
-        }, modifier = Modifier.fillMaxWidth()) { Text("Revenir à l'affichage par défaut", color = c.text) }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Revenir à l'affichage par défaut") }
     }
 }

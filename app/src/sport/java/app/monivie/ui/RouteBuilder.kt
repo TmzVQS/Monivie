@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,19 +23,10 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Loop
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -116,6 +106,7 @@ fun RouteBuilder(onDismiss: () -> Unit) {
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        DialogBars()
         Box(Modifier.fillMaxSize().background(c.background)) {
             MvMap(Modifier.fillMaxSize(), dark = mapDark(), compassTopDp = 72, onReady = { handle = it },
                 onClick = { _, ll -> if (!busy) addPoint(GeoPoint(ll.latitude, ll.longitude)) })
@@ -150,8 +141,7 @@ fun RouteBuilder(onDismiss: () -> Unit) {
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     LoopSport.entries.forEach { s ->
-                        FilterChip(s == sport, { sport = s; version++ }, { Text(s.label) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = s.kind.color().copy(alpha = 0.2f)))
+                        FilterChip(s == sport, { sport = s; version++ }, { Text(s.label) })
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -160,11 +150,10 @@ fun RouteBuilder(onDismiss: () -> Unit) {
                         Text(if (!follow) "Ligne droite, hors ligne" else if (offline) "Calcul hors ligne avec l'appli BRouter" else "Calcul BRouter en ligne (installez l'appli BRouter pour le hors ligne)",
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     }
-                    Switch(follow, { follow = it }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+                    Switch(follow, { follow = it })
                 }
                 note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.bad, modifier = Modifier.padding(top = 4.dp)) }
-                Button(enabled = !busy && pts.size >= 2, onClick = { naming = true }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 52.dp),
-                    shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
+                Button(enabled = !busy && pts.size >= 2, onClick = { naming = true }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 52.dp)) {
                     Text("Garder ce parcours")
                 }
             }
@@ -172,7 +161,7 @@ fun RouteBuilder(onDismiss: () -> Unit) {
         if (naming) {
             var name by remember { mutableStateOf("Parcours ${sport.label.lowercase()} de ${kmText(draft.meters)} km") }
             var saving by remember { mutableStateOf(false) }
-            AlertDialog(onDismissRequest = { if (!saving) naming = false }, containerColor = c.card, title = { Text("Nom du parcours") },
+            AlertDialog(onDismissRequest = { if (!saving) naming = false }, title = { Text("Nom du parcours") },
                 text = { OutlinedTextField(name, { name = it }, singleLine = true) },
                 confirmButton = {
                     TextButton(enabled = !saving, onClick = {
@@ -182,9 +171,9 @@ fun RouteBuilder(onDismiss: () -> Unit) {
                                 note = if (follow) "Tracé dans Moni-sport (chemins calculés par BRouter sur OpenStreetMap). Vérifiez sur place que les chemins sont praticables." else null)
                             naming = false; onDismiss(); nav.push(Route.RouteDetail(r.id))
                         }
-                    }) { Text("Garder", color = c.accent) }
+                    }) { Text("Garder") }
                 },
-                dismissButton = { TextButton(enabled = !saving, onClick = { naming = false }) { Text("Annuler", color = c.textSecondary) } })
+                dismissButton = { TextButton(enabled = !saving, onClick = { naming = false }) { Text("Annuler") } })
         }
     }
 }
@@ -216,7 +205,7 @@ fun StravaImportDialog(onDismiss: () -> Unit) {
             busy = false
         }
     }
-    AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, containerColor = c.card,
+    AlertDialog(onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("Reprendre mon historique Strava") },
         text = {
             Column {
@@ -224,7 +213,7 @@ fun StravaImportDialog(onDismiss: () -> Unit) {
                     busy -> {
                         val (d, t) = progress
                         Text(if (t > 0) "Import : $d / $t sorties…" else "Lecture de l'archive…", style = MaterialTheme.typography.bodyMedium, color = c.text)
-                        androidx.compose.material3.LinearProgressIndicator(progress = { if (t > 0) d.toFloat() / t else 0f }, color = c.accent,
+                        LinearProgressIndicator(progress = { if (t > 0) d.toFloat() / t else 0f }, color = c.accent,
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
                         Text("Gardez cet écran ouvert. Une grosse archive peut prendre quelques minutes.",
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
@@ -253,8 +242,8 @@ fun StravaImportDialog(onDismiss: () -> Unit) {
         },
         confirmButton = {
             if (!busy) TextButton(onClick = { if (result != null) onDismiss() else pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) {
-                Text(if (result != null) "Terminé" else "Choisir l'archive (.zip)", color = c.accent)
+                Text(if (result != null) "Terminé" else "Choisir l'archive (.zip)")
             }
         },
-        dismissButton = { if (!busy && result == null) TextButton(onClick = onDismiss) { Text("Annuler", color = c.textSecondary) } })
+        dismissButton = { if (!busy && result == null) TextButton(onClick = onDismiss) { Text("Annuler") } })
 }

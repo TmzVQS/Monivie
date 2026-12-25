@@ -6,6 +6,7 @@ import app.monivie.Flavor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,8 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DownhillSkiing
 import androidx.compose.material.icons.filled.FitnessCenter
@@ -52,28 +50,12 @@ import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.RollerSkating
 import androidx.compose.material.icons.filled.Skateboarding
 import androidx.compose.material.icons.filled.Kayaking
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -157,33 +139,9 @@ fun Workout.paceText(): String? {
 }
 
 /** Onglet Sport : activités, carte « Explorer », parcours. */
-@Composable
-fun SportScreen(padding: PaddingValues) {
-    val c = Palette.colors
-    Column(Modifier.fillMaxSize()) {
-        Text(if (Edition.sport) "Activités" else "Séances", style = MaterialTheme.typography.displaySmall, color = c.text,
-            modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 10.dp))
-        ActivitiesView(padding)
-    }
-}
-
-/** Choix entre quelques vues : pastille qui glisse sur un fond discret. */
-@Composable
-fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    val c = Palette.colors
-    Row(Modifier.clip(CircleShape).background(c.field).padding(3.dp)) {
-        options.forEachIndexed { i, o ->
-            val on = i == selected
-            Text(o, style = MaterialTheme.typography.labelLarge, color = if (on) c.text else c.textSecondary,
-                modifier = Modifier.clip(CircleShape).background(if (on) c.card else androidx.compose.ui.graphics.Color.Transparent)
-                    .clickable { onSelect(i) }.padding(horizontal = 12.dp, vertical = 7.dp))
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ActivitiesView(padding: PaddingValues) {
+fun SportScreen(padding: PaddingValues) {
     val c = Palette.colors
     val nav = LocalNav.current
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -201,28 +159,17 @@ private fun ActivitiesView(padding: PaddingValues) {
         )
     }
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        TitledList(if (Edition.sport) "Activités" else "Séances", padding.calculateBottomPadding(),
+            actions = { IconButton(onClick = { adding = true }) { Icon(Icons.Default.Add, "Ajouter une séance", tint = c.accent) } }) {
             item {
                 // Moni-sport : démarrer une sortie, classement ; Moni-vie : lien vers Moni-sport
                 Flavor.ActivitiesHeader()
                 Spacer(Modifier.height(16.dp))
                 Chips(listOf(Period.WEEK, Period.MONTH, Period.YEAR), period, { it.label }, { period = it; day = today }, Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    IconButton(onClick = { day = period.shift(day, -1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Période précédente", tint = c.text) }
-                    Text(period.title(day, today), style = MaterialTheme.typography.titleMedium, color = c.text,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
-                    val canNext = range.endInclusive < today
-                    IconButton(onClick = { day = period.shift(day, 1) }, enabled = canNext) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Période suivante", tint = if (canNext) c.text else c.separator)
-                    }
-                }
+                PeriodBar(period.title(day, today), range.endInclusive < today, "Période précédente", "Période suivante",
+                    { day = period.shift(day, -1) }, { day = period.shift(day, 1) }, Modifier.padding(top = 8.dp))
             }
-            val m = model ?: return@LazyColumn
+            val m = model ?: return@TitledList
             item { SportSummary(m.rows, m.previous) }
             if (m.rows.isEmpty()) {
                 item { SportEmpty() }
@@ -236,19 +183,13 @@ private fun ActivitiesView(padding: PaddingValues) {
                         MvCard {
                             list.forEachIndexed { i, r ->
                                 WorkoutLine(r) { if (!Flavor.openWorkout(nav, r)) open = r }
-                                if (i < list.lastIndex) androidx.compose.material3.HorizontalDivider(color = c.separator, modifier = Modifier.padding(vertical = 6.dp))
+                                if (i < list.lastIndex) HorizontalDivider(color = c.separator, modifier = Modifier.padding(vertical = 6.dp))
                             }
                         }
                     }
                 }
             }
         }
-        FloatingActionButton(
-            onClick = { adding = true },
-            containerColor = c.accent, contentColor = c.onAccent,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = padding.calculateBottomPadding() + 20.dp),
-        ) { Icon(Icons.Default.Add, "Ajouter une séance") }
-    }
 
     if (adding) AddWorkoutSheet { adding = false }
     open?.let { r -> WorkoutSheet(r) { open = null } }
@@ -309,9 +250,7 @@ fun WorkoutLine(r: WorkoutRow, onClick: () -> Unit) {
                 pts?.let { TrackShape(it, c.accent, Modifier.fillMaxSize().padding(5.dp), 2f) }
                 Icon(r.w.sport.icon(), null, tint = c.accent, modifier = Modifier.size(14.dp).align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 2.dp))
             }
-        } else Box(Modifier.size(40.dp).clip(CircleShape).background(c.category(Category.ACTIVITY).copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-            Icon(r.w.sport.icon(), null, tint = c.category(Category.ACTIVITY), modifier = Modifier.size(22.dp))
-        }
+        } else IconBadge(r.w.sport.icon(), c.category(Category.ACTIVITY), 40.dp)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(r.w.title ?: r.w.sport.label, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(r.w.subtitle() + (r.w.ascentM?.takeIf { it >= 10 }?.let { " · D+ " + Fmt.num(it, 0) + " m" } ?: ""),
@@ -356,11 +295,11 @@ private fun WorkoutSheet(r: WorkoutRow, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val w = r.w
     val zone = ZoneId.systemDefault()
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(w.sport.icon(), null, tint = c.category(Category.ACTIVITY), modifier = Modifier.size(28.dp))
-                Text(w.title ?: w.sport.label, style = MaterialTheme.typography.headlineSmall, color = c.text, modifier = Modifier.padding(start = 10.dp))
+                IconBadge(w.sport.icon(), c.category(Category.ACTIVITY))
+                SheetTitle(w.title ?: w.sport.label, Modifier.padding(start = 12.dp))
             }
             Text(Fmt.dayLong(w.start.atZone(zone).toLocalDate()) + ", " + w.start.atZone(zone).toLocalTime().format(timeF) + " – " +
                 w.end.atZone(zone).toLocalTime().format(timeF), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
@@ -384,8 +323,8 @@ private fun WorkoutSheet(r: WorkoutRow, onDismiss: () -> Unit) {
             // Saisie à la main, ou séance sans trace reprise d'un fichier (archive Strava) : elle n'existe qu'ici, on peut l'enlever
             if (w.source == Sources.MANUAL || (w.source == Sources.IMPORT && w.trackId == null)) {
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { scope.launch { app.repo.deleteWorkout(w); onDismiss() } }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Supprimer cette séance", color = c.bad)
+                OutlinedButton(onClick = { scope.launch { app.repo.deleteWorkout(w); onDismiss() } }, modifier = Modifier.fillMaxWidth(), danger = true) {
+                    Text("Supprimer cette séance")
                 }
             }
         }
@@ -430,24 +369,23 @@ private fun AddWorkoutSheet(onDismiss: () -> Unit) {
     }
     val preview by load(sport, duration, distance, hr, date) { build()?.let { repo.workoutEnergy(it) } }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = c.card) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.padding(horizontal = 20.dp).verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text("Ajouter une séance", style = MaterialTheme.typography.headlineSmall, color = c.text)
+            SheetTitle("Ajouter une séance")
             Spacer(Modifier.height(12.dp))
             var allSports by remember { mutableStateOf(false) }
             val shown = if (allSports) Sport.entries else (COMMON_SPORTS + sport).distinct()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 shown.forEach { s ->
                     FilterChip(selected = s == sport, onClick = { sport = s }, label = { Text(s.label) },
-                        leadingIcon = { Icon(s.icon(), null, modifier = Modifier.size(18.dp)) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.accent.copy(alpha = 0.18f)))
+                        leadingIcon = { Icon(s.icon(), null, modifier = Modifier.size(18.dp)) })
                 }
-                if (!allSports) TextButton(onClick = { allSports = true }) { Text("Autres sports…", color = c.accent) }
+                if (!allSports) TextButton(onClick = { allSports = true }) { Text("Autres sports…") }
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f)) { Text(Fmt.dayYear(date), color = c.text) }
-                OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.weight(1f)) { Text("Début " + time.format(timeF), color = c.text) }
+                OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f)) { Text(Fmt.dayYear(date)) }
+                OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.weight(1f)) { Text("Début " + time.format(timeF)) }
             }
             OutlinedTextField(duration, { duration = it; error = null }, label = { Text("Durée (minutes)") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -465,15 +403,9 @@ private fun AddWorkoutSheet(onDismiss: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall, color = c.accent, modifier = Modifier.padding(top = 4.dp))
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("Enregistrer aussi dans Health Connect", style = MaterialTheme.typography.bodyLarge, color = c.text)
-                    Text("Les autres applis de santé la verront.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                }
-                Switch(toHc && hcGranted == true, { on ->
-                    toHc = on
-                    if (on && hcGranted != true) request(app.hc.workoutWritePermissions)
-                }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+            ToggleRow("Enregistrer aussi dans Health Connect", toHc && hcGranted == true, "Les autres applis de santé la verront.") { on ->
+                toHc = on
+                if (on && hcGranted != true) request(app.hc.workoutWritePermissions)
             }
             error?.let { Text(it, color = c.bad, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
             Spacer(Modifier.height(12.dp))
@@ -487,8 +419,7 @@ private fun AddWorkoutSheet(onDismiss: () -> Unit) {
                         onDismiss()
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
             ) { Text("Enregistrer") }
         }
     }

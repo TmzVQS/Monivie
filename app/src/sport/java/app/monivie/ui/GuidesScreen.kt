@@ -1,31 +1,25 @@
 package app.monivie.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Hiking
 import androidx.compose.material.icons.filled.Landscape
@@ -35,12 +29,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Pool
 import androidx.compose.material.icons.filled.Skateboarding
 import androidx.compose.material.icons.filled.Terrain
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -293,35 +283,20 @@ fun GuidesView(bottomPadding: androidx.compose.ui.unit.Dp) {
         BackHandler { open = null }
         TutorialDetail(bottomPadding) { open = null }
     } else if (g == null) {
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding + 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TitledList("Débuter", bottomPadding) {
             item {
                 Text("Nouveau sur Moni-sport ? Commencez par la prise en main. Vous n'avez jamais fait de randonnée, de course ou de VTT ? Choisissez ensuite une activité : comment ça se passe, quoi prévoir, une première sortie à votre niveau et où pratiquer près de chez vous.",
-                    style = MaterialTheme.typography.bodyMedium, color = Palette.colors.textSecondary, modifier = Modifier.padding(bottom = 4.dp))
+                    style = MaterialTheme.typography.bodyMedium, color = Palette.colors.textSecondary, modifier = Modifier.padding(horizontal = 4.dp))
             }
             item(key = "tuto") { TutorialRow { open = "tuto" } }
-            item { Text("Débuter un sport", style = MaterialTheme.typography.titleMedium, color = Palette.colors.text, modifier = Modifier.padding(top = 6.dp)) }
-            items(GUIDES, key = { it.id }) { gd -> GuideRow(gd) { open = gd.id } }
+            item {
+                SectionLabel("Débuter un sport")
+                MenuCard { GUIDES.forEach { gd -> MenuRow(gd.icon, Color(gd.color), gd.name, gd.summary) { open = gd.id } } }
+            }
         }
     } else {
         BackHandler { open = null }
         GuideDetail(g, prefs, bottomPadding) { open = null }
-    }
-}
-
-@Composable
-private fun GuideRow(g: Guide, onClick: () -> Unit) {
-    val c = Palette.colors
-    MvCard(onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(Color(g.color)), contentAlignment = Alignment.Center) {
-                Icon(g.icon, null, tint = Color.White, modifier = Modifier.size(24.dp))
-            }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(g.name, style = MaterialTheme.typography.titleMedium, color = c.text)
-                Text(g.summary, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-            }
-            Icon(Icons.Default.ChevronRight, null, tint = c.textSecondary)
-        }
     }
 }
 
@@ -332,27 +307,12 @@ private fun GuideDetail(g: Guide, prefs: android.content.SharedPreferences, bott
     var level by remember(g.id) { mutableStateOf(prefs.getInt("niveau_${g.id}", 0)) }
     var checked by remember(g.id) { mutableStateOf(prefs.getStringSet("prevu_${g.id}", emptySet())!!.toSet()) }
     val l = g.levels[level]
+    Column {
+    TopAppBar(title = { Text(g.name, maxLines = 1) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } })
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding + 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour", tint = c.text) }
-                Box(Modifier.size(36.dp).clip(CircleShape).background(Color(g.color)), contentAlignment = Alignment.Center) {
-                    Icon(g.icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                }
-                Text(g.name, style = MaterialTheme.typography.headlineSmall, color = c.text, modifier = Modifier.padding(start = 12.dp))
-            }
-        }
-        item {
             // Niveau : retenu pour chaque activité
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.card).padding(4.dp)) {
-                LEVELS.forEachIndexed { i, name ->
-                    val on = i == level
-                    Text(name, style = MaterialTheme.typography.labelLarge, color = if (on) c.onAccent else c.text,
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) c.accent else Color.Transparent)
-                            .clickable { level = i; prefs.edit().putInt("niveau_${g.id}", i).apply() }.padding(vertical = 10.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-            }
+            Segmented(LEVELS.mapIndexed { i, name -> i to name }, level, Modifier.padding(top = 4.dp)) { i -> level = i; prefs.edit().putInt("niveau_${g.id}", i).apply() }
         }
         item { Section("Comment ça se passe") { Body(g.how) } }
         item { Section(if (level == 0) "Votre première sortie" else "Votre prochain objectif") { Body(l.first) } }
@@ -368,16 +328,12 @@ private fun GuideDetail(g: Guide, prefs: android.content.SharedPreferences, bott
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
                         checked = if (on) checked - item else checked + item
                         prefs.edit().putStringSet("prevu_${g.id}", checked).apply()
-                    }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (on) c.accent else Color.Transparent)
-                            .then(if (on) Modifier else Modifier.border(2.dp, c.textSecondary, RoundedCornerShape(6.dp))), contentAlignment = Alignment.Center) {
-                            if (on) Icon(Icons.Default.Check, null, tint = c.onAccent, modifier = Modifier.size(16.dp))
-                        }
+                    }.heightIn(min = 44.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(on, null)
                         Text(item, style = MaterialTheme.typography.bodyMedium, color = if (on) c.textSecondary else c.text, modifier = Modifier.padding(start = 12.dp))
                     }
                 }
-                if (checked.isNotEmpty()) Text("Tout décocher", style = MaterialTheme.typography.labelLarge, color = c.accent,
-                    modifier = Modifier.padding(top = 4.dp).clickable { checked = emptySet(); prefs.edit().remove("prevu_${g.id}").apply() })
+                if (checked.isNotEmpty()) TextButton(onClick = { checked = emptySet(); prefs.edit().remove("prevu_${g.id}").apply() }, modifier = Modifier.padding(top = 6.dp)) { Text("Tout décocher") }
             }
         }
         item { Section("Conseils") { l.tips.forEach { Bullet("•", it) } } }
@@ -387,25 +343,26 @@ private fun GuideDetail(g: Guide, prefs: android.content.SharedPreferences, bott
                 Button(onClick = {
                     explorePreset.value = ExplorePreset(g.trails, g.places, g.km)
                     nav.tab = app.monivie.ui.Tab.EXPLORE
-                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)) {
+                }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.NearMe, null, modifier = Modifier.size(18.dp))
                     Text("  Où pratiquer près de moi (${g.km} km)")
                 }
                 if (g.gps) OutlinedButton(onClick = { nav.push(Route.Record()) }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.PlayArrow, null, tint = c.accent, modifier = Modifier.size(18.dp))
-                    Text("  Démarrer l'activité", color = c.accent)
+                    Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
+                    Text("  Démarrer l'activité")
                 }
                 Text("Conseils généraux : en cas de problème de santé, demandez l'avis de votre médecin avant de vous lancer.",
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
             }
         }
     }
+    }
 }
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     val c = Palette.colors
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.card).padding(16.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = c.text)
         Spacer(Modifier.height(8.dp))
         content()
