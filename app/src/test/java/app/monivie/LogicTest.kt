@@ -25,6 +25,15 @@ class LogicTest {
 
     private val paris = ZoneId.of("Europe/Paris")
 
+    @Test fun partialTotalCaloriesAreIgnored() {
+        // iPhone pas encore synchronisé : 410 kcal mesurées à 22 h, 1 690 calculées
+        assertEquals(setOf(Sources.COMPUTED), app.monivie.data.Energy.withoutPartialTotal(mapOf(Sources.APPLE to 410.0, Sources.COMPUTED to 1690.0)).keys)
+        val whole = mapOf(Sources.APPLE to 2400.0, Sources.COMPUTED to 2650.0)
+        assertEquals(whole, app.monivie.data.Energy.withoutPartialTotal(whole))
+        val alone = mapOf(Sources.APPLE to 410.0)
+        assertEquals(alone, app.monivie.data.Energy.withoutPartialTotal(alone))
+    }
+
     @Test fun withingsMeasuresAreScaledAndMapped() {
         val body = JSONObject("""
             {"updatetime":1764700000,"timezone":"Europe/Paris","measuregrps":[

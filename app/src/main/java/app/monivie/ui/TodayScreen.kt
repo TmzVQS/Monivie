@@ -382,7 +382,7 @@ private fun EnergyCard(e: app.monivie.data.Energy.Day, today: Boolean, onInfo: (
             val rest = need - eaten
             Text(
                 when {
-                    e.eaten == null -> "Aucun repas enregistré : reliez MyFitnessPal à Health Connect pour voir ce qu'il reste à manger."
+                    e.eaten == null -> "Aucun repas enregistré : reliez NutriFood ou MyFitnessPal à Health Connect pour voir ce qu'il reste à manger."
                     rest >= 0 -> "Encore ${Fmt.num(app.monivie.data.Energy.round(rest), 0)} kcal pour couvrir votre besoin."
                     else -> "${Fmt.num(app.monivie.data.Energy.round(-rest), 0)} kcal au-dessus de votre besoin."
                 },

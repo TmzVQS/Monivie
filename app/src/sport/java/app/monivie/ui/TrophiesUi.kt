@@ -91,7 +91,7 @@ private fun TrophiesDialog(challenges: List<Trophies.Challenge>, badges: List<Tr
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(b.title, style = MaterialTheme.typography.bodyLarge, color = if (got) c.text else c.textSecondary)
-                            Text(if (got) b.detail + " · " + b.earned!!.format(fmt) else b.detail, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                            Text(if (got) b.detail + " · " + b.earned!!.format(fmt).replace(Regex("^1 "), "1er ") else b.detail, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                             if (!got) LinearProgressIndicator(progress = { b.progress.toFloat() }, color = c.accent, trackColor = c.field,
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                         }

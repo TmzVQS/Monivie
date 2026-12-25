@@ -235,10 +235,10 @@ class Repo(
     /** Bilan du jour : mangé, dépensé, besoin, avec la façon dont chaque valeur est obtenue. */
     fun energy(day: LocalDate): Energy.Day {
         val notes = mutableListOf<String>()
-        fun src(m: Metric) = db.daily(m, day, day)[day]?.let { resolvedSource(it) }
+        fun src(m: Metric) = readDaily(m, day, day)[day]?.let { resolvedSource(it) }
         val eaten = value(Metric.ENERGY_IN, day)
         notes += if (eaten != null) "Consommées : vos repas (${sourceName(src(Metric.ENERGY_IN))})."
-            else "Consommées : aucun repas enregistré ce jour-là (MyFitnessPal ou autre appli reliée à Health Connect)."
+            else "Consommées : aucun repas enregistré ce jour-là (NutriFood, MyFitnessPal ou autre appli reliée à Health Connect)."
         val bmr = value(Metric.BMR, day)
         val profileMissing = prefs.birthDate == null || prefs.heightCm !in 100.0..250.0
         if (bmr != null) notes += if (src(Metric.BMR) == Sources.COMPUTED)
@@ -270,6 +270,12 @@ class Repo(
 
     // ------------------------------------------------------------------ Lecture
 
+    /** Valeurs par jour et par source, sans les calories totales manifestement incomplètes ([Energy.withoutPartialTotal]). */
+    private fun readDaily(metric: Metric, from: LocalDate, to: LocalDate): Map<LocalDate, Map<String, Double>> {
+        val all = db.daily(metric, from, to)
+        return if (metric == Metric.TOTAL_KCAL) all.mapValues { (_, m) -> Energy.withoutPartialTotal(m) } else all
+    }
+
     /** Valeur retenue pour un jour, selon l'ordre des sources (plusieurs applis d'une même source : moyenne). */
     fun resolve(bySource: Map<String, Double>, metric: Metric? = null): Double? {
         // Plusieurs applis d'une même source (ex. téléphone + montre dans Health Connect) :
@@ -297,14 +303,14 @@ class Repo(
     }
 
     fun series(metric: Metric, from: LocalDate, to: LocalDate): Map<LocalDate, Double> =
-        db.daily(metric, from, to).mapNotNull { (d, m) -> resolve(m, metric)?.let { d to it } }.toMap(sortedMapOf())
+        readDaily(metric, from, to).mapNotNull { (d, m) -> resolve(m, metric)?.let { d to it } }.toMap(sortedMapOf())
 
     /**
      * D'où vient la valeur retenue chaque jour : toutes les applis du groupe prioritaire (« hc:montre+hc:téléphone »).
      * Sert à ne pas comparer deux périodes mesurées par des appareils différents.
      */
     fun origins(metric: Metric, from: LocalDate, to: LocalDate): Map<LocalDate, String> =
-        db.daily(metric, from, to).filterValues { it.isNotEmpty() }.mapValues { (_, bySource) ->
+        readDaily(metric, from, to).filterValues { it.isNotEmpty() }.mapValues { (_, bySource) ->
             val best = bySource.keys.minOf(::rank)
             bySource.keys.filter { rank(it) == best }.sorted().joinToString("+")
         }
@@ -318,7 +324,7 @@ class Repo(
     }
 
     fun sources(metric: Metric, from: LocalDate, to: LocalDate): Set<String> =
-        db.daily(metric, from, to).values.mapNotNull { resolvedSource(it) }.toSet()
+        readDaily(metric, from, to).values.mapNotNull { resolvedSource(it) }.toSet()
 
     /**
      * Mesures ponctuelles, une seule source par jour : une pesée arrivée à la fois par l'API Withings

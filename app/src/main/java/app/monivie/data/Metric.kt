@@ -130,7 +130,7 @@ enum class Metric(
     // --- Respiration et température ---
     RESP_RATE("resp_rate", "Fréquence respiratoire", "Respiration", "/min", Category.VITALS, decimals = 1),
     BODY_TEMP("body_temp", "Température corporelle", "Température", "°C", Category.VITALS, decimals = 1, manual = true,
-        info = "Normale autour de 36,1 à 37,2 °C ; fièvre à partir de 38 °C."),
+        info = "Normale autour de 36,1 à 37,2 °C ; fièvre à partir de 38 °C. Une valeur sous 35 °C vient souvent d'une mesure prise sur la peau (montre, bracelet) : elle ne dit rien d'une fièvre."),
     SKIN_TEMP("skin_temp", "Température cutanée", "Temp. peau", "°C", Category.VITALS, decimals = 1),
     SKIN_TEMP_DELTA("skin_temp_delta", "Écart de température cutanée", "Écart temp.", "°C", Category.VITALS, decimals = 2,
         info = "Écart à votre température de référence pendant le sommeil. Une hausse nette peut précéder une infection."),

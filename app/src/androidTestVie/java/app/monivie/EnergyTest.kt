@@ -64,6 +64,18 @@ class EnergyTest {
         assertEquals(2400.0, repo.value(Metric.TOTAL_KCAL, y)!!, 0.01)
     }
 
+    /** Une pesée sans vraie date (1er janvier 2001 chez Apple) ne devient pas le début de l'historique. */
+    @Test fun undatedMeasuresAreIgnored() {
+        val (repo, db) = fixture(profile = true)
+        val zero = LocalDate.of(2001, 1, 1)
+        val first = db.firstDay()
+        db.putDaily(listOf(Db.Daily(Metric.WEIGHT, zero, Sources.APPLE, 97.3)))
+        repo.computeDerived()
+        assertEquals(first, db.firstDay())
+        assertNull(repo.value(Metric.WEIGHT, zero))
+        assertTrue(db.daily(Metric.BMR, zero, zero.plusYears(1)).isEmpty())
+    }
+
     @Test fun profileMissingIsReported() {
         val (repo, _) = fixture(profile = false)
         val e = repo.energy(today.minusDays(1))

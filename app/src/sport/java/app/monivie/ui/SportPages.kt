@@ -502,7 +502,7 @@ fun GearPage() {
     val (list, km) = data ?: return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         MvCard {
-            Text("Matériel", style = MaterialTheme.typography.titleMedium, color = c.text)
+            Text("Vos chaussures et vélos", style = MaterialTheme.typography.titleMedium, color = c.text)
             Text("Ajoutez vos chaussures ou vos vélos : chaque nouvelle sortie du sport choisi leur est comptée d'office (modifiable dans la sortie). " +
                 "Des chaussures de course durent en général 600 à 800 km.",
                 style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))

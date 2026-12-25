@@ -30,6 +30,17 @@ object Energy {
 
     fun age(birth: LocalDate, day: LocalDate): Int = Period.between(birth, day).years
 
+    /**
+     * Une montre rangée ou un iPhone pas encore synchronisé donne un total partiel (400 kcal à 22 h), impossible :
+     * le corps au repos dépense déjà bien plus. Un total mesuré très en dessous du calcul est écarté.
+     */
+    fun withoutPartialTotal(bySource: Map<String, Double>): Map<String, Double> {
+        val computed = bySource[Sources.COMPUTED] ?: return bySource
+        return bySource.filter { (s, v) -> s == Sources.COMPUTED || v >= computed * PARTIAL }
+    }
+
+    private const val PARTIAL = 0.75
+
     data class Day(
         val eaten: Double?,
         val burned: Double?,

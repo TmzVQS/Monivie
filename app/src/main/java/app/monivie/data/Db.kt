@@ -103,6 +103,9 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     companion object {
         const val VERSION = 6
 
+        /** Dates zéro des appareils (Unix, Apple) : une mesure de ces jours-là n'a pas de vraie date, elle est gardée mais ignorée. */
+        private const val DATED = "day NOT IN ('1970-01-01', '2001-01-01')"
+
         /** Moyenne par jour de mesures ponctuelles (une valeur par mesure, jour et source). */
         fun dailyFromSamples(samples: Collection<Sample>, zone: ZoneId = ZoneId.systemDefault()): List<Daily> =
             samples.groupBy { Triple(it.metric, Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate(), it.source) }
@@ -455,7 +458,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     fun daily(metric: Metric, from: LocalDate, to: LocalDate): Map<LocalDate, Map<String, Double>> {
         val out = sortedMapOf<LocalDate, MutableMap<String, Double>>()
         readableDatabase.rawQuery(
-            "SELECT day, source, value FROM daily WHERE metric = ? AND day >= ? AND day <= ?",
+            "SELECT day, source, value FROM daily WHERE metric = ? AND day >= ? AND day <= ? AND $DATED",
             arrayOf(metric.key, from.toString(), to.toString())
         ).use { c ->
             while (c.moveToNext()) {
@@ -488,12 +491,12 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     /** Dernier jour où la mesure a une valeur, au plus tard [upTo]. */
     fun lastDay(metric: Metric, upTo: LocalDate): LocalDate? =
         readableDatabase.rawQuery(
-            "SELECT MAX(day) FROM daily WHERE metric = ? AND day <= ?", arrayOf(metric.key, upTo.toString())
+            "SELECT MAX(day) FROM daily WHERE metric = ? AND day <= ? AND $DATED", arrayOf(metric.key, upTo.toString())
         ).use { c -> if (c.moveToFirst() && !c.isNull(0)) LocalDate.parse(c.getString(0)) else null }
 
     /** Premier jour avec des données (toutes mesures, hors valeurs calculées). */
     fun firstDay(): LocalDate? =
-        readableDatabase.rawQuery("SELECT MIN(day) FROM daily WHERE source <> '${Sources.COMPUTED}'", null).use { c ->
+        readableDatabase.rawQuery("SELECT MIN(day) FROM daily WHERE source <> '${Sources.COMPUTED}' AND $DATED", null).use { c ->
             if (c.moveToFirst() && !c.isNull(0)) LocalDate.parse(c.getString(0)) else null
         }
 
@@ -513,7 +516,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
 
     fun countsBySource(): Map<String, SourceSpan> {
         val days = mutableMapOf<String, MutableSet<String>>()
-        readableDatabase.rawQuery("SELECT DISTINCT source, day FROM daily", null).use { c ->
+        readableDatabase.rawQuery("SELECT DISTINCT source, day FROM daily WHERE $DATED", null).use { c ->
             while (c.moveToNext()) days.getOrPut(c.getString(0).substringBefore(':')) { mutableSetOf() } += c.getString(1)
         }
         return days.mapValues { (_, d) -> SourceSpan(d.size, d.minOrNull()?.let { runCatching { LocalDate.parse(it) }.getOrNull() }) }

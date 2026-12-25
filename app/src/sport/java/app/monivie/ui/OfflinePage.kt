@@ -51,7 +51,7 @@ fun OfflinePage() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         MvCard {
             Text("Cartes sans réseau", style = MaterialTheme.typography.titleMedium, color = c.text)
-            Text("Dans Sport › Explorer, cadrez la zone voulue puis touchez le bouton de téléchargement. Chaque zone (jusqu'à environ " +
+            Text("Dans l'onglet Explorer, cadrez la zone voulue puis touchez le bouton de téléchargement. Chaque zone (jusqu'à environ " +
                 "80 × 80 km) garde les fonds clair et sombre, jusqu'au niveau des chemins. Les cartes viennent d'OpenFreeMap " +
                 "(© OpenMapTiles, données © OpenStreetMap), sans compte ni pistage.",
                 style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
