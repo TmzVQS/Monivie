@@ -69,10 +69,14 @@ class EnergyTest {
         val (repo, db) = fixture(profile = true)
         val zero = LocalDate.of(2001, 1, 1)
         val first = db.firstDay()
-        db.putDaily(listOf(Db.Daily(Metric.WEIGHT, zero, Sources.APPLE, 97.3)))
+        // L'horloge repart de zéro puis avance : 1er puis 5 janvier 2001
+        db.putDaily(listOf(Db.Daily(Metric.WEIGHT, zero, Sources.APPLE, 97.3), Db.Daily(Metric.WEIGHT, zero.plusDays(4), Sources.APPLE, 97.2)))
+        db.putSamples(listOf(Sample(Metric.WEIGHT, zero.plusDays(4).atTime(17, 33).atZone(zone).toInstant().toEpochMilli(), 97.2, Sources.APPLE)))
         repo.computeDerived()
         assertEquals(first, db.firstDay())
         assertNull(repo.value(Metric.WEIGHT, zero))
+        assertTrue(repo.series(Metric.WEIGHT, zero, zero.plusYears(1)).isEmpty())
+        assertTrue(repo.samples(Metric.WEIGHT, zero, zero.plusYears(1)).isEmpty())
         assertTrue(db.daily(Metric.BMR, zero, zero.plusYears(1)).isEmpty())
     }
 

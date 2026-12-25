@@ -103,8 +103,14 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     companion object {
         const val VERSION = 6
 
-        /** Dates zéro des appareils (Unix, Apple) : une mesure de ces jours-là n'a pas de vraie date, elle est gardée mais ignorée. */
-        private const val DATED = "day NOT IN ('1970-01-01', '2001-01-01')"
+        /**
+         * Horloge d'appareil repartie de zéro (1970 : Unix, 2001 : Apple), qui avance ensuite quelques jours :
+         * une mesure de ces deux mois n'a pas de vraie date, elle est gardée mais ignorée.
+         */
+        private const val DATED = "day NOT LIKE '1970-01-%' AND day NOT LIKE '2001-01-%'"
+        private const val MONTH_MS = 31L * 86_400_000
+        private const val APPLE_ZERO_MS = 978_307_200_000L
+        private const val DATED_TIME = "time NOT BETWEEN 0 AND $MONTH_MS AND time NOT BETWEEN $APPLE_ZERO_MS AND ${APPLE_ZERO_MS + MONTH_MS}"
 
         /** Moyenne par jour de mesures ponctuelles (une valeur par mesure, jour et source). */
         fun dailyFromSamples(samples: Collection<Sample>, zone: ZoneId = ZoneId.systemDefault()): List<Daily> =
@@ -471,7 +477,7 @@ class Db(context: Context, name: String? = "monivie.db") : SQLiteOpenHelper(cont
     fun samples(metric: Metric, fromMs: Long, toMs: Long): List<Sample> {
         val out = mutableListOf<Sample>()
         readableDatabase.rawQuery(
-            "SELECT time, source, value FROM samples WHERE metric = ? AND time >= ? AND time < ? ORDER BY time",
+            "SELECT time, source, value FROM samples WHERE metric = ? AND time >= ? AND time < ? AND $DATED_TIME ORDER BY time",
             arrayOf(metric.key, fromMs.toString(), toMs.toString())
         ).use { c ->
             while (c.moveToNext()) out += Sample(metric, c.getLong(0), c.getDouble(2), c.getString(1))
