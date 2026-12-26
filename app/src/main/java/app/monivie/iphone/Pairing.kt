@@ -19,8 +19,6 @@ import javax.crypto.spec.SecretKeySpec
  * les codes seraient différents : la personne compare et confirme sur Android.
  */
 object Pairing {
-    const val SALT = "monivie-jumelage-v1"
-
     fun newKeyPair(): KeyPair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
 
     /** Clé publique au format X9.63 non compressé (04 ‖ X ‖ Y), comme CryptoKit. */
@@ -35,14 +33,17 @@ object Pairing {
     fun publicFromX963(raw: ByteArray, params: java.security.spec.ECParameterSpec): ECPublicKey {
         require(raw.size == 65 && raw[0] == 4.toByte()) { "clé publique invalide" }
         val x = BigInteger(1, raw.copyOfRange(1, 33)); val y = BigInteger(1, raw.copyOfRange(33, 65))
+        // Le point doit être sur la courbe (sinon la clé commune pourrait être devinée)
+        val p = (params.curve.field as java.security.spec.ECFieldFp).p
+        require(x < p && y < p && (y * y - (x * x * x + params.curve.a * x + params.curve.b)).mod(p).signum() == 0) { "clé publique invalide" }
         return KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(ECPoint(x, y), params)) as ECPublicKey
     }
 
     /** Clé de 256 bits commune : HKDF-SHA256 du secret ECDH, lié aux deux clés publiques (iPhone puis Android). */
-    fun sharedKey(mine: KeyPair, peerX963: ByteArray, iphonePub: ByteArray, androidPub: ByteArray): ByteArray {
+    fun sharedKey(mine: KeyPair, peerX963: ByteArray, iphonePub: ByteArray, androidPub: ByteArray, salt: String): ByteArray {
         val peer = publicFromX963(peerX963, (mine.public as ECPublicKey).params)
         val secret = KeyAgreement.getInstance("ECDH").apply { init(mine.private); doPhase(peer, true) }.generateSecret()
-        return hkdf(secret, SALT.toByteArray(), iphonePub + androidPub, 32)
+        return hkdf(secret, salt.toByteArray(), iphonePub + androidPub, 32)
     }
 
     /** Code à comparer : 6 chiffres. */

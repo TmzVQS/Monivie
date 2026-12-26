@@ -65,6 +65,13 @@ fun IphonePage() {
                 style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
         }
 
+        if (remember(version) { IphoneLink.outdated(context) } && !pairing) MvCard {
+            Text("Liaison à refaire une fois", style = MaterialTheme.typography.titleMedium, color = c.text)
+            Text("La liaison avec l'iPhone est maintenant mieux protégée. Mettez à jour Moni-vie sur l'iPhone (1.6 ou plus récente), puis reliez-le à nouveau ici. " +
+                "Les données déjà reçues sont gardées ; en attendant, plus rien n'arrive de l'iPhone.",
+                style = MaterialTheme.typography.bodyMedium, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
+        }
+
         val req = st.request
         when {
             req != null && req.status == "attente" -> MvCard {
