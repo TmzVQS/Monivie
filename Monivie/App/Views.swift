@@ -131,10 +131,10 @@ struct HomeView: View {
                                     Pastille(icon: t.icon, color: t.color)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(t.ou).font(.body.weight(.medium)).foregroundStyle(Color.primary)
-                                        Text(t.gets).font(.caption).foregroundStyle(.secondary)
+                                        Text(t.gets).font(.caption).foregroundStyle(Color.secondary)
                                     }
                                     Spacer(minLength: 0)
-                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary.opacity(0.5))
                                 }
                             }
                         }
