@@ -2,92 +2,105 @@ import CoreBluetooth
 import Foundation
 import MoniKit
 
-/// Écoute le Mac par Bluetooth : quand DomoTech fait signe, iOS rouvre Moni-vie en arrière-plan, même fermée par le système.
+/// Écoute les Mac par Bluetooth : quand DomoTech fait signe, iOS rouvre Moni-vie en arrière-plan, même fermée par le système.
 /// Rien ne passe par le Bluetooth à part ce signal ; les données partent par le Wi-Fi, chiffrées.
 @MainActor
 final class Reveil: NSObject {
     static let ici = Reveil()
-    /// Signal du Mac : 1 santé, 2 calendrier.
-    var signal: ((UInt8) async -> Void)?
+    /// Signal d'un Mac (son identifiant de liaison) : 1 santé, 2 calendrier.
+    var signal: ((String, UInt8) async -> Void)?
 
+    private struct Mac { let service: CBUUID, caracteristique: CBUUID; var appareil: CBPeripheral? }
     private var central: CBCentralManager?
-    private var mac: CBPeripheral?
-    private var service: CBUUID?
-    private var caracteristique: CBUUID?
-    private static let cleId = "macBluetooth"
+    private var macs: [String: Mac] = [:]
+    /// Rendus par iOS au réveil, avant de savoir à quel Mac ils correspondent.
+    private var rendus: [CBPeripheral] = []
+    private static let cleIds = "macsBluetooth"
+    private var connus: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: Self.cleIds) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: Self.cleIds) }
+    }
 
-    /// À appeler dès le lancement (iOS rend alors la connexion gardée pour l'appli) et après un jumelage.
-    func suit(_ p: Pairing?) {
-        guard let p else {
-            if let m = mac { central?.cancelPeripheralConnection(m) }
-            if central?.state == .poweredOn { central?.stopScan() }
-            central = nil; mac = nil; service = nil
-            UserDefaults.standard.removeObject(forKey: Self.cleId)
-            return
+    /// À appeler dès le lancement (iOS rend alors les connexions gardées pour l'appli) et à chaque jumelage.
+    func suit(_ liens: [Lien]) {
+        let l = liens.filter { $0.target == .mac }
+        for (id, m) in macs where !l.contains(where: { $0.id == id }) {
+            if let a = m.appareil { central?.cancelPeripheralConnection(a) }
+            macs[id] = nil; connus[id] = nil
         }
-        let s = CBUUID(string: MacPairing.wakeID(key: p.key, "service"))
-        if s != service {
-            if service != nil { UserDefaults.standard.removeObject(forKey: Self.cleId); if let m = mac { central?.cancelPeripheralConnection(m); mac = nil } }
-            service = s; caracteristique = CBUUID(string: MacPairing.wakeID(key: p.key, "signal"))
+        for x in l where macs[x.id] == nil {
+            macs[x.id] = Mac(service: CBUUID(string: MacPairing.wakeID(key: x.pairing.key, "service")), caracteristique: CBUUID(string: MacPairing.wakeID(key: x.pairing.key, "signal")))
         }
+        guard !macs.isEmpty else { if central?.state == .poweredOn { central?.stopScan() }; central = nil; return }
         if central == nil {
             central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionRestoreIdentifierKey: "io.github.tmzvqs.monivie.reveil", CBCentralManagerOptionShowPowerAlertKey: false])
         } else { cherche() }
     }
 
+    private func mac(_ p: CBPeripheral) -> String? { macs.first { $0.value.appareil?.identifier == p.identifier }?.key }
+
     private func cherche() {
-        guard let c = central, c.state == .poweredOn, let service else { return }
-        if let m = mac, m.state == .connected { m.discoverServices([service]); return }
-        // Le Mac déjà connu : iOS attend son retour à portée, sans limite de temps et presque sans batterie
-        if mac == nil, let i = UserDefaults.standard.string(forKey: Self.cleId).flatMap(UUID.init) { mac = c.retrievePeripherals(withIdentifiers: [i]).first }
-        if let m = mac { m.delegate = self; c.connect(m) }
-        // L'adresse Bluetooth du Mac peut avoir changé : cherche aussi par l'identifiant du jumelage
-        c.scanForPeripherals(withServices: [service])
+        guard let c = central, c.state == .poweredOn else { return }
+        for (id, m) in macs {
+            if let a = m.appareil, a.state == .connected { a.discoverServices([m.service]); continue }
+            // Un Mac déjà connu : iOS attend son retour à portée, sans limite de temps et presque sans batterie
+            if m.appareil == nil, let u = connus[id].flatMap(UUID.init) { macs[id]?.appareil = rendus.first { $0.identifier == u } ?? c.retrievePeripherals(withIdentifiers: [u]).first }
+            if let a = macs[id]?.appareil { a.delegate = self; if a.state == .connected { a.discoverServices([m.service]) } else { c.connect(a) } }
+        }
+        rendus = []
+        guette()
     }
 
-    private func perdu() { mac = nil; cherche() }
+    /// Guette les Mac pas encore connectés (leur adresse Bluetooth peut aussi avoir changé).
+    private func guette() {
+        guard let c = central, c.state == .poweredOn else { return }
+        let absents = macs.values.filter { $0.appareil?.state != .connected }.map(\.service)
+        if absents.isEmpty { c.stopScan() } else { c.scanForPeripherals(withServices: absents) }
+    }
 }
 
 extension Reveil: CBCentralManagerDelegate, CBPeripheralDelegate {
     nonisolated func centralManager(_ c: CBCentralManager, willRestoreState d: [String: Any]) {
         let l = d[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
-        MainActor.assumeIsolated { mac = l.first; mac?.delegate = self }
+        MainActor.assumeIsolated { rendus = l; l.forEach { $0.delegate = self } }
     }
     nonisolated func centralManagerDidUpdateState(_ c: CBCentralManager) { MainActor.assumeIsolated { if c.state == .poweredOn { cherche() } } }
-    nonisolated func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber) {
+    nonisolated func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData d: [String: Any], rssi: NSNumber) {
+        let vus = (d[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []) + (d[CBAdvertisementDataOverflowServiceUUIDsKey] as? [CBUUID] ?? [])
         MainActor.assumeIsolated {
-            if let m = mac, m.identifier != p.identifier { c.cancelPeripheralConnection(m) }
-            mac = p; p.delegate = self
-            c.stopScan(); c.connect(p)
+            guard let (id, m) = macs.first(where: { vus.contains($0.value.service) }), m.appareil?.state != .connected else { return }
+            if let a = m.appareil, a.identifier != p.identifier { c.cancelPeripheralConnection(a) }
+            macs[id]?.appareil = p; p.delegate = self
+            c.connect(p)
         }
     }
     nonisolated func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
         MainActor.assumeIsolated {
-            guard p.identifier == mac?.identifier, let service else { c.cancelPeripheralConnection(p); return }
-            c.stopScan(); p.discoverServices([service])
+            guard let id = mac(p), let m = macs[id] else { c.cancelPeripheralConnection(p); return }
+            p.discoverServices([m.service]); guette()
         }
     }
-    nonisolated func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) { MainActor.assumeIsolated { if p.identifier == mac?.identifier { cherche() } } }
-    nonisolated func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) { MainActor.assumeIsolated { if p.identifier == mac?.identifier { cherche() } } }
+    nonisolated func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) { MainActor.assumeIsolated { if mac(p) != nil { cherche() } } }
+    nonisolated func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) { MainActor.assumeIsolated { if mac(p) != nil { cherche() } } }
 
     nonisolated func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         MainActor.assumeIsolated {
-            guard let caracteristique else { return }
-            // DomoTech fermé sur le Mac : attend qu'il réapparaisse
-            guard let s = p.services?.first(where: { $0.uuid == service }) else { central?.cancelPeripheralConnection(p); return }
-            p.discoverCharacteristics([caracteristique], for: s)
+            guard let id = mac(p), let m = macs[id] else { return }
+            // DomoTech fermé sur ce Mac : attend qu'il réapparaisse
+            guard let s = p.services?.first(where: { $0.uuid == m.service }) else { central?.cancelPeripheralConnection(p); return }
+            p.discoverCharacteristics([m.caracteristique], for: s)
         }
     }
     nonisolated func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
         MainActor.assumeIsolated {
-            guard let x = s.characteristics?.first(where: { $0.uuid == caracteristique }) else { return }
-            UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.cleId)
+            guard let id = mac(p), let x = s.characteristics?.first(where: { $0.uuid == macs[id]?.caracteristique }) else { return }
+            connus[id] = p.identifier.uuidString
             p.setNotifyValue(true, for: x)
         }
     }
-    nonisolated func peripheral(_ p: CBPeripheral, didModifyServices l: [CBService]) { MainActor.assumeIsolated { if let service { p.discoverServices([service]) } } }
+    nonisolated func peripheral(_ p: CBPeripheral, didModifyServices l: [CBService]) { MainActor.assumeIsolated { if let id = mac(p), let m = macs[id] { p.discoverServices([m.service]) } } }
     nonisolated func peripheral(_ p: CBPeripheral, didUpdateValueFor x: CBCharacteristic, error: Error?) {
         let quoi = x.value?.first
-        MainActor.assumeIsolated { if error == nil, let quoi { Task { await signal?(quoi) } } }
+        MainActor.assumeIsolated { if error == nil, let quoi, let id = mac(p) { Task { await signal?(id, quoi) } } }
     }
 }

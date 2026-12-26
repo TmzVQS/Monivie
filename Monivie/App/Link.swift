@@ -141,16 +141,22 @@ struct Link {
     /// Là où le téléphone a répondu pendant cette session.
     private(set) var endpoint: NWEndpoint?
 
-    init(pairing: Pairing, target: Target) { self.pairing = pairing; self.target = target }
+    /// Un seul appareil de cette sorte : celui qui répond est le bon, même renommé.
+    let seul: Bool
+
+    init(pairing: Pairing, target: Target, seul: Bool) { self.pairing = pairing; self.target = target; self.seul = seul }
 
     private func ping(_ e: NWEndpoint) async -> Bool {
-        (try? await LocalHTTP.send(e, method: "GET", path: "/v2/bonjour", timeout: 4))?.status == 200
+        guard let r = try? await LocalHTTP.send(e, method: "GET", path: "/v2/bonjour", timeout: 4), r.status == 200 else { return false }
+        // Plusieurs Mac : la box a pu donner à l'un l'ancienne adresse de l'autre
+        let nom = ((try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any])?["nom"] as? String
+        return seul || nom == nil || nom == pairing.name
     }
 
     /// Retrouve le téléphone : à sa dernière adresse, sinon sur le Wi-Fi (Bonjour, « _monivie._tcp » ou « _monisport._tcp »).
     mutating func locate() async throws {
         if let e = LocalHTTP.endpoint(host: pairing.host, port: pairing.port), await ping(e) { endpoint = e; return }
-        if let f = await Finder.first(preferring: pairing.service, target: target), await ping(f.endpoint) {
+        if let f = await Finder.first(preferring: pairing.service, target: target, sinonAutre: seul || pairing.service == nil), await ping(f.endpoint) {
             endpoint = f.endpoint
             pairing.service = f.name
             if let h = await Finder.resolve(f.endpoint) { pairing.host = h }
@@ -237,7 +243,7 @@ final class Finder {
     }
 
     /// Premier téléphone trouvé en 5 s au plus (celui qui porte [name] s'il est là).
-    nonisolated static func first(preferring name: String?, target: Target) async -> Found? {
+    nonisolated static func first(preferring name: String?, target: Target, sinonAutre: Bool = true) async -> Found? {
         await withCheckedContinuation { (cont: CheckedContinuation<Found?, Never>) in
             let browser = NWBrowser(for: .bonjour(type: target.bonjour, domain: nil), using: .tcp)
             let lock = NSLock()
@@ -256,7 +262,7 @@ final class Finder {
             }
             browser.start(queue: .global())
             // Délai écoulé : le téléphone attendu n'a pas ce nom-là (renommé ?), on prend le premier venu
-            DispatchQueue.global().asyncAfter(deadline: .now() + 5) { finish(list(browser.browseResults).first) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) { finish(sinonAutre ? list(browser.browseResults).first : nil) }
         }
     }
 
@@ -280,7 +286,7 @@ final class Finder {
 struct Pairer {
     let endpoint: NWEndpoint
     let target: Target
-    var port: Int { target.port }
+    var port: Int { if case .hostPort(_, let p) = endpoint { Int(p.rawValue) } else { target.port } }
     private let mine = P256.KeyAgreement.PrivateKey()
     private(set) var key = Data()
     private(set) var code = ""

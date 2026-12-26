@@ -16,7 +16,7 @@ final class Agenda {
     private let store = EKEventStore()
     private let def = UserDefaults.standard
 
-    /// Option (activée par défaut, dès qu'un Mac est relié).
+    /// Option (activée par défaut, dès qu'un Mac est relié). Un seul Mac remplit le calendrier.
     static var actif: Bool { UserDefaults.standard.object(forKey: "agenda") as? Bool ?? true }
     var refuse: Bool { [.denied, .restricted, .writeOnly].contains(EKEventStore.authorizationStatus(for: .event)) }
 

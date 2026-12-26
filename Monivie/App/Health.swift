@@ -114,11 +114,11 @@ final class Health {
         return s
     }
 
-    /// Santé prévient l'appli (même fermée) quand un entraînement, une nuit ou une pesée arrive, et au plus une fois par heure
+    /// Santé prévient l'appli (même fermée) quand un entraînement, une nuit, une pesée ou un repas arrive, et au plus une fois par heure
     /// quand il y a de nouveaux pas : c'est ce qui garde les données à jour dans la journée.
     func watch(_ changed: @escaping @MainActor () async -> Void) {
         guard available else { return }
-        for type in [HKObjectType.workoutType(), HKCategoryType(.sleepAnalysis), HKQuantityType(.bodyMass), HKQuantityType(.stepCount)] as [HKSampleType] {
+        for type in [HKObjectType.workoutType(), HKCategoryType(.sleepAnalysis), HKQuantityType(.bodyMass), HKQuantityType(.dietaryEnergyConsumed), HKQuantityType(.stepCount)] as [HKSampleType] {
             let q = HKObserverQuery(sampleType: type, predicate: nil) { _, done, error in
                 guard error == nil else { done(); return }
                 Task { @MainActor in await changed(); done() }
@@ -153,7 +153,8 @@ final class Health {
     // MARK: Envoi principal
 
     /// Pour DomoTech sur Mac : objectifs des anneaux, et les 8 derniers jours heure par heure (pas, distance, calories, pouls).
-    private func addMac(_ b: inout ExportBuilder, now: Date) async throws {
+    private func addMac(_ b: inout ExportBuilder, since: Date, now: Date) async throws {
+        try await addFood(&b, since: since)
         if let g = await goals() { b.goals(move: g.0, exercise: g.1, stand: g.2) }
         let cal = Calendar.current
         let from = cal.date(byAdding: .day, value: -7, to: cal.startOfDay(for: now))!
@@ -166,6 +167,26 @@ final class Health {
         for (d, s) in try await daily(.heartRate, options: [.discreteAverage, .discreteMin, .discreteMax], since: from, until: now, step: DateComponents(hour: 1)) {
             guard let avg = s.averageQuantity()?.doubleValue(for: bpm) else { continue }
             b.hourStat(type: "HKQuantityTypeIdentifierHeartRate", at: d, unit: "count/min", avg: avg, min: s.minimumQuantity()?.doubleValue(for: bpm), max: s.maximumQuantity()?.doubleValue(for: bpm))
+        }
+    }
+
+    /// Les repas un par un, tels que l'appli de repas les a écrits dans Santé (MyFitnessPal, Bevel, Yazio, NutriFood…).
+    /// Chaque nutriment y est une mesure à part : elles sont réunies par appli, heure et nom.
+    private func addFood(_ b: inout ExportBuilder, since: Date) async throws {
+        struct Cle: Hashable { let source: String, debut: Date, nom: String, repas: String }
+        var l: [Cle: [String: Double]] = [:]
+        for (id, unit, n) in [(.dietaryEnergyConsumed, .kilocalorie(), "kcal"), (.dietaryProtein, .gram(), "protein"), (.dietaryCarbohydrates, .gram(), "carbs"),
+                              (.dietaryFatTotal, .gram(), "fat"), (.dietaryFiber, .gram(), "fiber"), (.dietarySugar, .gram(), "sugar")] as [(HKQuantityTypeIdentifier, HKUnit, String)] {
+            for s in try await samples(HKQuantityType(id), since: since) {
+                guard let q = s as? HKQuantitySample else { continue }
+                let m = q.metadata ?? [:]
+                // Le nom du repas n'a pas de clé officielle : chaque appli a la sienne (« HKFoodMeal », « meal »…)
+                let repas = m.first { $0.key.lowercased().contains("meal") && $0.value is String }?.value as? String
+                l[Cle(source: q.sourceRevision.source.name, debut: q.startDate, nom: m[HKMetadataKeyFoodType] as? String ?? "", repas: repas ?? ""), default: [:]][n, default: 0] += q.quantity.doubleValue(for: unit)
+            }
+        }
+        for (c, v) in l.sorted(by: { $0.key.debut < $1.key.debut }) {
+            b.food(start: c.debut, source: c.source, name: c.nom, meal: c.repas, values: ["kcal", "protein", "carbs", "fat", "fiber", "sugar"].map { ($0, v[$0] ?? 0) })
         }
     }
 
@@ -184,9 +205,11 @@ final class Health {
         }
     }
 
+    typealias Paquet = (xml: Data, records: Int, workouts: [HKWorkout])
+
     /// Tout sauf les tracés : totaux du jour, mesures, sommeil, entraînements (avec pouls et calories).
     /// Renvoie aussi les entraînements qui ont un tracé GPS, pour les envois de tracés qui suivent.
-    func buildMain(since: Date, mac: Bool = false, progress: @escaping (String) -> Void) async throws -> (xml: Data, records: Int, workouts: [HKWorkout]) {
+    func buildMain(since: Date, mac: Bool = false, progress: @escaping (String) -> Void) async throws -> Paquet {
         var b = ExportBuilder()
         let now = Date()
         let averaged = Self.averaged
@@ -247,7 +270,7 @@ final class Health {
                 b.record(type: "HKDataTypeIdentifierStateOfMind", value: String(m.valence), start: m.startDate, end: m.endDate, source: m.sourceRevision.source.name)
             }
         }
-        if mac { progress("Heure par heure…"); try await addMac(&b, now: now) }
+        if mac { progress("Heure par heure…"); try await addMac(&b, since: since, now: now) }
         progress("Entraînements…")
         let workouts = try await samples(HKObjectType.workoutType(), since: since).compactMap { $0 as? HKWorkout }
         for w in workouts {
@@ -258,7 +281,7 @@ final class Health {
     }
 
     /// Pour Moni-sport : seulement les entraînements, et le poids (pour estimer les calories). Rien d'autre de Santé.
-    func buildSport(since: Date, progress: @escaping (String) -> Void) async throws -> (xml: Data, records: Int, workouts: [HKWorkout]) {
+    func buildSport(since: Date, progress: @escaping (String) -> Void) async throws -> Paquet {
         var b = ExportBuilder()
         progress("Poids…")
         if let (id, unit, u) = Self.points.first(where: { $0.0 == .bodyMass }) {

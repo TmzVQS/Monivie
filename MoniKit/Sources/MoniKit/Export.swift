@@ -67,6 +67,14 @@ public struct ExportBuilder {
         count += 1
     }
 
+    /// Un aliment ou un repas noté par une appli (pour DomoTech sur Mac) ; [values] : kcal, protein, carbs, fat, fiber, sugar.
+    public mutating func food(start: Date, source: String, name: String, meal: String, values: [(String, Double)]) {
+        var s = "<Food startDate=\"\(date(start))\" sourceName=\"\(Self.escape(source))\" name=\"\(Self.escape(name))\" meal=\"\(Self.escape(meal))\""
+        for (n, v) in values where v > 0 { s += " \(n)=\"\(Self.num(v))\"" }
+        out += s + "/>\n"
+        count += 1
+    }
+
     /// Objectifs des anneaux d'activité (pour DomoTech sur Mac).
     public mutating func goals(move: Double, exercise: Double, stand: Double) {
         out += "<Goals move=\"\(Self.num(move))\" exercise=\"\(Self.num(exercise))\" stand=\"\(Self.num(stand))\"/>\n"

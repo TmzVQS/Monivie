@@ -63,12 +63,14 @@ struct MonivieApp: App {
                     }
                     // Jumelage par code, comme le bouton « Relier », vers une adresse donnée
                     if let i = args.firstIndex(of: "-relier"), i + 1 < args.count {
-                        var p = Pairer(endpoint: LocalHTTP.endpoint(host: args[i + 1], port: target.port)!, target: target)
+                        // « 127.0.0.1:47900 » : un autre port, pour essayer deux Mac sur un seul
+                        let morceaux = args[i + 1].split(separator: ":"), hote = String(morceaux[0])
+                        var p = Pairer(endpoint: LocalHTTP.endpoint(host: hote, port: morceaux.count > 1 ? Int(morceaux[1])! : target.port)!, target: target)
                         do {
                             try await p.start(deviceName: "iPhone (test)")
                             print("CODE-JUMELAGE \(p.code)")
                             if try await p.waitForAcceptance() {
-                                app.paired(Pairing(key: p.key, host: args[i + 1], port: p.port, name: p.androidName, service: nil), target: target)
+                                app.paired(Pairing(key: p.key, host: hote, port: p.port, name: p.androidName, service: nil), target: target)
                                 await app.send()
                                 print("ENVOI \(app.error ?? "ok") \(app.lastSummary)")
                             } else { print("JUMELAGE-REFUSE") }
@@ -90,6 +92,7 @@ extension Target {
         case .sport: "Sport : entraînements, leur tracé GPS, et le poids pour les calories"
         }
     }
+    var ou: String { self == .mac ? "DomoTech sur Mac" : "\(appName) sur Android" }
     var howTo: String { self == .mac ? "Sur le Mac : DomoTech › Relier › « Relier l'iPhone »." : "Sur le téléphone Android : \(appName) › Réglages › iPhone et Apple Watch › « Relier un iPhone »." }
 }
 
@@ -98,184 +101,275 @@ extension Color {
     static let monivieOrange = Color(red: 1.0, green: 0.54, blue: 0.30)
 }
 
+/// Un seul écran, sans défiler : l'état, les appareils, et le reste derrière des lignes.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
-    /// Écran de jumelage ouvert pour cette appli Android.
+    /// Écran de jumelage ouvert pour cette appli.
     @State private var pairing: Target?
-    @State private var confirmUnpair: Target?
+    @State private var chemin = NavigationPath()
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    hero
-                    ForEach(Target.allCases) { t in targetCard(t) }
-                    if app.anyPaired { sendCard }
-                    whatCard
-                    if app.anyPaired { settingsCard }
-                }
-                .padding(16)
-            }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Moni-vie")
-            // Premier envoi seulement une fois l'écran de jumelage refermé : sinon iOS ne peut pas afficher
-            // la fenêtre d'autorisation de Santé (une fenêtre déjà en train de se fermer), et tout reste bloqué
-            .sheet(item: $pairing, onDismiss: {
-                if app.pendingFirstSend { app.pendingFirstSend = false; Task { await app.send() } }
-            }) { t in PairSheet(target: t) }
-            .confirmationDialog("Délier \(confirmUnpair?.appName ?? "") ?", isPresented: Binding(get: { confirmUnpair != nil }, set: { if !$0 { confirmUnpair = nil } }),
-                                titleVisibility: .visible, presenting: confirmUnpair) { t in
-                Button("Délier", role: .destructive) { app.unpair(t) }
-            } message: { t in Text("L'iPhone n'enverra plus rien à \(t.appName). Les données déjà reçues y restent.") }
-        }
-    }
-
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: "heart.text.square.fill").font(.system(size: 40)).foregroundStyle(.white)
-            Text("Votre santé, chez vous").font(.title.bold()).foregroundStyle(.white)
-            Text("Votre santé et vos entraînements Apple Watch vers DomoTech sur votre Mac, ou vers Moni-vie et Moni-sport sur Android, par le Wi-Fi de la maison. Rien ne passe par Internet.")
-                .font(.subheadline).foregroundStyle(.white.opacity(0.92))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(LinearGradient(colors: [.monivie, .monivieOrange], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 24))
-    }
-
-    /// Un destinataire : à relier, ou reliée (avec ce qu'elle reçoit).
-    private func targetCard(_ t: Target) -> some View {
-        Card {
-            HStack(spacing: 10) {
-                Image(systemName: t.icon).foregroundStyle(t.color).font(.title3)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(t == .mac ? "DomoTech sur Mac" : "\(t.appName) sur Android").font(.headline)
-                    Text(t.gets)
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if let p = app.pairings[t], app.outdated(t) {
-                Label("Liaison à refaire une fois", systemImage: "lock.trianglebadge.exclamationmark").font(.subheadline).foregroundStyle(.orange)
-                Text("La liaison avec « \(p.name) » est maintenant mieux protégée. Mettez \(t.appName) à jour sur Android (\(t == .vie ? "1.11" : "1.5") ou plus récente), puis reliez à nouveau. Rien n'est perdu ; en attendant, l'iPhone ne lui envoie plus rien.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                Button { pairing = t } label: { Label("Relier à nouveau", systemImage: "link").frame(maxWidth: .infinity).padding(.vertical, 6) }.buttonStyle(.borderedProminent).tint(t.color)
-            } else if let p = app.pairings[t] {
-                Label("Relié à « \(p.name) »", systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(.green)
-                HStack {
-                    Button("Relier à nouveau") { pairing = t }.font(.subheadline)
-                    Spacer()
-                    Button("Délier", role: .destructive) { confirmUnpair = t }.font(.subheadline)
-                }
-                if t == .mac {
-                    @Bindable var app = app
-                    Divider()
-                    Toggle("Rendez-vous dans le calendrier", isOn: $app.agenda)
-                    Text(app.agenda && Agenda.ici.refuse ? "Moni-vie n'a pas accès au calendrier : Réglages › Apps › Moni-vie › Calendriers › « Accès complet »."
-                         : "Les rendez-vous de DomoTech arrivent dans un calendrier « DomoTech » de l'app Calendrier, avec leurs rappels. Changez-les sur le Mac : ici, ils seraient remplacés.")
-                        .font(.caption).foregroundStyle(app.agenda && Agenda.ici.refuse ? Color.orange : .secondary)
-                }
-            } else {
-                Text(t.howTo + " Puis touchez « Relier » ici : les deux écrans afficheront le même code.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                Button { pairing = t } label: {
-                    Label("Relier \(t.appName)", systemImage: "link").frame(maxWidth: .infinity).padding(.vertical, 6)
-                }.buttonStyle(.borderedProminent).tint(t.color)
-            }
-        }
-    }
-
-    private var sendCard: some View {
-        Card {
-            HStack {
-                Image(systemName: "iphone.and.arrow.forward").foregroundStyle(Color.monivie)
-                Text("Envoi").font(.headline)
-            }
-            if let d = app.lastSent {
-                Text("Dernier envoi \(d.formatted(.relative(presentation: .named)))" + (app.lastSummary.isEmpty ? "" : " : \(app.lastSummary)."))
-                    .font(.subheadline).foregroundStyle(.secondary)
-            } else {
-                Text("Pas encore d'envoi. Le premier reprend tout l'historique de Santé : comptez quelques minutes.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
-            if app.sending {
-                ProgressView(value: app.progress).tint(.monivie)
-                Text(app.step).font(.footnote).foregroundStyle(.secondary)
-                Text("Gardez l'appli ouverte pendant l'envoi.").font(.caption).foregroundStyle(.secondary)
-            } else {
-                Button { Task { await app.send() } } label: {
-                    Label("Envoyer maintenant", systemImage: "paperplane.fill").frame(maxWidth: .infinity).padding(.vertical, 6)
-                }.buttonStyle(.borderedProminent)
-            }
-            if let e = app.error { Text(e).font(.footnote).foregroundStyle(.red) }
-            if !app.envois.isEmpty {
-                Divider()
-                DisclosureGroup("Derniers envois") {
-                    ForEach(app.envois.prefix(12)) { e in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Image(systemName: e.reussi ? "checkmark.circle.fill" : "clock.arrow.circlepath").foregroundStyle(e.reussi ? .green : .orange)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(e.date.formatted(.dateTime.weekday(.wide).hour().minute()) + ", " + e.raison.texte).font(.footnote.weight(.medium))
-                                Text(e.resultat).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 0)
-                        }.padding(.top, 8)
+        NavigationStack(path: $chemin) {
+            List {
+                if app.anyPaired {
+                    Section { StatutView() }
+                    Section("Appareils") {
+                        ForEach(app.liens) { l in NavigationLink(value: Page.appareil(l.id)) { LienRow(lien: l) } }
+                        ajout
                     }
-                }.font(.subheadline)
+                    Section {
+                        NavigationLink(value: Page.journal) { ligne("Historique des envois", "clock.arrow.circlepath", .blue, app.envois.first.map { $0.date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)) }) }
+                        NavigationLink(value: Page.auto) { ligne("Envois automatiques", "arrow.triangle.2.circlepath", .green, fondCoupe ? "À activer" : nil) }
+                        NavigationLink(value: Page.donnees) { ligne("Données envoyées", "heart.text.square.fill", .monivie, nil) }
+                    }
+                } else {
+                    Section { accueil }.listRowBackground(LinearGradient(colors: [.monivie, .monivieOrange], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Section("Relier un appareil") {
+                        ForEach(Target.allCases) { t in
+                            Button { pairing = t } label: {
+                                HStack(spacing: 12) {
+                                    Pastille(icon: t.icon, color: t.color)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(t.ou).font(.body.weight(.medium)).foregroundStyle(Color.primary)
+                                        Text(t.gets).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                            }
+                        }
+                    }
+                }
             }
+            .listSectionSpacing(.compact)
+            .navigationTitle("Moni-vie")
+            .navigationBarTitleDisplayMode(app.anyPaired ? .inline : .large)
+            .navigationDestination(for: Page.self) { p in
+                switch p {
+                case .appareil(let id): if let l = app.lien(id) { AppareilView(lien: l, relie: { pairing = l.target }, fini: { chemin = NavigationPath() }) } else { Color.clear.onAppear { chemin = NavigationPath() } }
+                case .journal: JournalView()
+                case .auto: AutoView()
+                case .donnees: DonneesView()
+                }
+            }
+            .refreshable { await app.send() }
+            #if DEBUG
+            // « -page auto » : ouvre cette page (captures d'écran)
+            .onAppear {
+                let a = ProcessInfo.processInfo.arguments
+                guard chemin.isEmpty, let i = a.firstIndex(of: "-page"), i + 1 < a.count else { return }
+                switch a[i + 1] { case "auto": chemin.append(Page.auto); case "journal": chemin.append(Page.journal); case "donnees": chemin.append(Page.donnees)
+                default: if let l = app.liens.first { chemin.append(Page.appareil(l.id)) } }
+            }
+            #endif
+        }
+        // Premier envoi seulement une fois l'écran de jumelage refermé : sinon iOS ne peut pas afficher
+        // la fenêtre d'autorisation de Santé (une fenêtre déjà en train de se fermer), et tout reste bloqué
+        .sheet(item: $pairing, onDismiss: {
+            if app.pendingFirstSend { app.pendingFirstSend = false; chemin = NavigationPath(); Task { await app.sendNew() } }
+        }) { t in PairSheet(target: t) }
+    }
+
+    private var fondCoupe: Bool { UIApplication.shared.backgroundRefreshStatus != .available }
+
+    /// Autant de Mac qu'on veut ; un Moni-vie et un Moni-sport.
+    private var ajout: some View {
+        Menu {
+            ForEach(Target.allCases.filter { t in t == .mac || !app.liens.contains { $0.target == t } }) { t in Button { pairing = t } label: { Label(t.ou, systemImage: t.icon) } }
+        } label: {
+            HStack(spacing: 12) { Image(systemName: "plus").font(.body.weight(.semibold)).frame(width: 30); Text("Ajouter un appareil"); Spacer(minLength: 0) }.contentShape(.rect)
         }
     }
 
-    private var whatCard: some View {
-        Card {
-            Text("Ce qui est envoyé").font(.headline)
-            ForEach([
-                ("figure.walk", "Pas, distance, étages, dénivelé, minutes d'exercice et debout, calories"),
-                ("bed.double.fill", "Sommeil et ses phases, troubles respiratoires"),
-                ("heart.fill", "Pouls, au repos et en marchant, récupération, VFC, oxygène, respiration, ECG, alertes cardiaques, fibrillation"),
-                ("scalemass.fill", "Poids, masse grasse, tour de taille, tension, glycémie, température"),
-                ("figure.walk.motion", "Marche : vitesse, longueur de pas, asymétrie, stabilité, escaliers"),
-                ("fork.knife", "Alimentation, eau, caféine, sodium, alcool"),
-                ("sun.max.fill", "Lumière du jour, bruit, pleine conscience, humeur"),
-                ("figure.run", "Entraînements : sport, durée, distance, calories, pouls, puissance, foulée ; le tracé GPS à DomoTech et à Moni-sport"),
-            ], id: \.1) { icon, text in
-                Label(text, systemImage: icon).font(.subheadline)
-            }
-            Text("Seulement ce que vous autorisez dans Santé. Tout est chiffré avec une clé créée au jumelage, que seul l'appareil relié connaît.")
-                .font(.caption).foregroundStyle(.secondary)
+    private func ligne(_ titre: String, _ icon: String, _ c: Color, _ detail: String?) -> some View {
+        HStack(spacing: 12) {
+            Pastille(icon: icon, color: c)
+            Text(titre)
+            Spacer(minLength: 8)
+            if let detail { Text(detail).foregroundStyle(.secondary).lineLimit(1) }
         }
     }
 
-    private var settingsCard: some View {
-        @Bindable var app = app
-        return Card {
-            Text("Envois automatiques").font(.headline)
-            Text("Appli fermée, l'iPhone envoie tout seul : après un entraînement, une nuit ou une pesée, environ une fois par heure quand vous marchez, et quand vous le demandez depuis DomoTech sur le Mac (Bluetooth activé). Il doit être déverrouillé : iOS ferme Santé à clé sinon. Sur Android, activez « Toujours prêt ».").font(.caption).foregroundStyle(.secondary)
-            if UIApplication.shared.backgroundRefreshStatus != .available {
-                Label("« Actualiser en arrière-plan » est coupé pour Moni-vie : les envois automatiques seront rares. Réglages › Général › Actualiser en arrière-plan.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
-            }
-            Text("Ne fermez pas Moni-vie en la faisant glisser vers le haut : iOS arrête alors tous ses envois jusqu'à la prochaine ouverture.").font(.caption).foregroundStyle(.secondary)
-            Divider()
-            Toggle("Envoyer à l'ouverture de l'appli", isOn: $app.autoSend)
-            Divider()
-            Toggle("Envoyer aussi en charge", isOn: $app.nightSend)
-            Text("Une fois de plus quand l'iPhone est branché et sur le Wi-Fi : aucun effet sur la batterie.").font(.caption).foregroundStyle(.secondary)
-            Divider()
-            Text("À heure fixe").font(.subheadline.weight(.medium))
-            Text("Dans l'app Raccourcis, une automatisation (« Heure de la journée », « Arrivée »…) peut lancer « Envoyer ma santé ». Dites aussi à Siri : « Envoyer ma santé avec Moni-vie ».").font(.caption).foregroundStyle(.secondary)
-            Divider()
-            Toggle("Suivi du cycle menstruel", isOn: $app.cycle)
-            Text("Règles, ovulation, température basale. Santé vous demandera l'accès au prochain envoi.").font(.caption).foregroundStyle(.secondary)
-            Divider()
-        }
+    private var accueil: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: "heart.text.square.fill").font(.largeTitle)
+            Text("Votre santé, chez vous").font(.title2.bold())
+            Text("Santé et Apple Watch, vers vos Mac ou votre Android, par le Wi-Fi de la maison. Rien ne passe par Internet.").font(.subheadline).opacity(0.92)
+        }.foregroundStyle(.white).padding(.vertical, 8)
     }
 }
 
-struct Card<Content: View>: View {
-    @ViewBuilder var content: Content
+enum Page: Hashable { case appareil(String), journal, auto, donnees }
+
+/// Icône dans un carré de couleur, comme dans Réglages.
+struct Pastille: View {
+    let icon: String, color: Color
+    var body: some View { Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).frame(width: 30, height: 30).background(color.gradient, in: .rect(cornerRadius: 7)).accessibilityHidden(true) }
+}
+
+/// En haut : est-ce à jour ? Et le bouton pour envoyer.
+struct StatutView: View {
+    @Environment(AppModel.self) private var app
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) { content }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: icone).font(.system(size: 34)).foregroundStyle(couleur).symbolEffect(.pulse, isActive: app.sending)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(titre).font(.title3.bold())
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            if app.sending {
+                ProgressView(value: app.progress)
+                Text("Gardez l'appli ouverte pendant l'envoi.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Button { Task { await app.send() } } label: { Label("Envoyer maintenant", systemImage: "paperplane.fill").font(.headline).foregroundStyle(.white).labelStyle(.titleAndIcon).frame(maxWidth: .infinity).padding(.vertical, 5) }
+                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).disabled(app.liens.allSatisfy(\.ancien))
+            }
+            if let e = app.error { Label(e, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.red) }
+        }.padding(.vertical, 6)
+    }
+    private var frais: Bool { app.lastSent.map { Date().timeIntervalSince($0) < 86_400 } ?? false }
+    private var titre: String { app.sending ? "Envoi en cours" : app.lastSent == nil ? "Prêt à envoyer" : frais ? "À jour" : "Envoi en retard" }
+    private var icone: String { app.sending ? "arrow.up.circle.fill" : app.lastSent == nil ? "paperplane.circle.fill" : frais ? "checkmark.circle.fill" : "clock.badge.exclamationmark.fill" }
+    private var couleur: Color { app.sending || app.lastSent == nil ? .monivie : frais ? .green : .orange }
+    private var detail: String {
+        if app.sending { return app.step }
+        guard let d = app.lastSent else { return "Le premier envoi reprend tout l'historique : quelques minutes." }
+        return "Dernier envoi " + d.formatted(.relative(presentation: .named))
+    }
+}
+
+struct LienRow: View {
+    @Environment(AppModel.self) private var app
+    let lien: Lien
+    var body: some View {
+        HStack(spacing: 12) {
+            Pastille(icon: lien.target.icon, color: lien.target.color)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(lien.nom).lineLimit(1)
+                Text(detail).font(.caption).foregroundStyle(lien.ancien ? .orange : .secondary).lineLimit(1)
+            }
+        }
+    }
+    private var detail: String {
+        if lien.ancien { return "\(lien.target.appName) · liaison à refaire une fois" }
+        // Relu quand un envoi se termine
+        _ = app.lastSent
+        let quand = lien.dernierEnvoi.map { $0.formatted(.relative(presentation: .named)) } ?? "pas encore d'envoi"
+        return "\(lien.target.appName) · " + quand + (app.absents.contains(lien.id) ? " · introuvable" : "")
+    }
+}
+
+/// Un appareil relié : ce qu'il reçoit, son calendrier (Mac), relier à nouveau, délier.
+struct AppareilView: View {
+    @Environment(AppModel.self) private var app
+    let lien: Lien
+    let relie: () -> Void, fini: () -> Void
+    @State private var confirme = false
+
+    var body: some View {
+        List {
+            if lien.ancien {
+                Section {
+                    Label("Liaison à refaire une fois", systemImage: "lock.trianglebadge.exclamationmark").foregroundStyle(.orange)
+                    Text("Elle est maintenant mieux protégée. Mettez \(lien.target.appName) à jour sur Android (\(lien.target == .vie ? "1.11" : "1.5") ou plus récente), puis reliez à nouveau. Rien n'est perdu.").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            Section {
+                LabeledContent("Appli", value: lien.target.ou)
+                LabeledContent("Dernier envoi", value: lien.dernierEnvoi.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Aucun")
+            } footer: { Text("Reçoit : " + lien.target.gets.prefix(1).lowercased() + lien.target.gets.dropFirst() + ".") }
+            if lien.target == .mac {
+                Section {
+                    Toggle("Rendez-vous dans Calendrier", isOn: Binding(get: { app.agendaMac?.id == lien.id }, set: { app.regleAgenda(lien, $0) }))
+                    if app.agendaMac?.id == lien.id, Agenda.ici.refuse {
+                        Label("Accès refusé : Réglages › Apps › Moni-vie › Calendriers › « Accès complet ».", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
+                    }
+                } footer: {
+                    Text("Les rendez-vous de ce Mac vont dans un calendrier « DomoTech » de l'iPhone, avec leurs rappels. Changez-les sur le Mac : ici, ils seraient remplacés." + (app.macs.count > 1 ? " Un seul Mac à la fois remplit ce calendrier." : ""))
+                }
+            }
+            Section {
+                Button("Relier à nouveau", action: relie)
+                Button("Délier cet appareil", role: .destructive) { confirme = true }
+            }
+        }
+        .navigationTitle(lien.nom).navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Délier « \(lien.nom) » ?", isPresented: $confirme, titleVisibility: .visible) {
+            Button("Délier", role: .destructive) { app.unpair(lien); fini() }
+        } message: { Text("L'iPhone ne lui enverra plus rien. Les données déjà reçues y restent.") }
+    }
+}
+
+struct JournalView: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        List(app.envois) { e in
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: e.reussi ? "checkmark.circle.fill" : "clock.arrow.circlepath").foregroundStyle(e.reussi ? .green : .orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(e.date.formatted(.dateTime.weekday(.wide).hour().minute()) + ", " + e.raison.texte).font(.subheadline.weight(.medium))
+                    Text(e.resultat).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .overlay { if app.envois.isEmpty { ContentUnavailableView("Aucun envoi", systemImage: "paperplane", description: Text("Les envois s'affichent ici, même ceux partis appli fermée.")) } }
+        .navigationTitle("Historique").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct AutoView: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        @Bindable var app = app
+        List {
+            if UIApplication.shared.backgroundRefreshStatus != .available {
+                Section { Label("« Actualiser en arrière-plan » est coupé pour Moni-vie : les envois automatiques seront rares. Réglages › Général › Actualiser en arrière-plan.", systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(.orange) }
+            }
+            Section {
+                Toggle("À l'ouverture de l'appli", isOn: $app.autoSend)
+                Toggle("Quand l'iPhone est en charge", isOn: $app.nightSend)
+            }
+            Section("Appli fermée") {
+                Label("Après une séance, une nuit, une pesée ou un repas", systemImage: "figure.run")
+                Label("Environ une fois par heure si vous marchez", systemImage: "figure.walk")
+                Label("Quand un Mac le demande, par Bluetooth", systemImage: "desktopcomputer")
+            }
+            Section {
+                Label("L'iPhone doit être déverrouillé : iOS ferme Santé à clé sinon.", systemImage: "lock.fill")
+                Label("Ne fermez pas Moni-vie en la glissant vers le haut : plus rien ne partirait avant sa prochaine ouverture.", systemImage: "hand.raised.fill")
+                Label("À heure fixe : dans l'app Raccourcis, une automatisation peut lancer « Envoyer ma santé ». Siri aussi.", systemImage: "clock.fill")
+            } header: { Text("Bon à savoir") }.font(.subheadline)
+        }
+        .navigationTitle("Envois automatiques").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct DonneesView: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        @Bindable var app = app
+        List {
+            Section {
+                ForEach([
+                    ("figure.walk", "Activité", "Pas, distance, étages, dénivelé, exercice, heures debout, calories"),
+                    ("bed.double.fill", "Sommeil", "Phases, troubles respiratoires"),
+                    ("heart.fill", "Cœur", "Pouls, VFC, récupération, oxygène, respiration, ECG, alertes"),
+                    ("scalemass.fill", "Corps", "Poids, masse grasse, tour de taille, tension, glycémie, température"),
+                    ("figure.walk.motion", "Marche", "Vitesse, longueur de pas, asymétrie, stabilité"),
+                    ("fork.knife", "Repas", "Calories, protéines, glucides, lipides, fibres, eau, caféine, alcool (de vos applis de repas, si elles écrivent dans Santé)"),
+                    ("sun.max.fill", "Bien-être", "Lumière du jour, bruit, pleine conscience, humeur"),
+                    ("figure.run", "Séances", "Durée, distance, calories, pouls, puissance, foulée, tracé GPS (Mac et Moni-sport)"),
+                ], id: \.1) { icon, titre, texte in
+                    Label { VStack(alignment: .leading, spacing: 1) { Text(titre); Text(texte).font(.caption).foregroundStyle(.secondary) } } icon: { Image(systemName: icon) }
+                }
+            } footer: { Text("Seulement ce que vous autorisez dans Santé. Tout est chiffré avec une clé que seul l'appareil relié connaît.") }
+            Section {
+                Toggle("Suivi du cycle menstruel", isOn: $app.cycle)
+            } footer: { Text("Règles, ovulation, température basale. Santé demandera l'accès au prochain envoi.") }
+        }
+        .navigationTitle("Données envoyées").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -315,7 +409,11 @@ struct PairSheet: View {
                         }
                         ForEach(finder.found) { f in
                             Button { Task { await connect(endpoint: f.endpoint, service: f.name) } } label: {
-                                Label(f.name, systemImage: target == .mac ? "desktopcomputer" : "iphone.gen3").foregroundStyle(.primary)
+                                HStack {
+                                    Label(f.name, systemImage: target == .mac ? "desktopcomputer" : "iphone.gen3").foregroundStyle(Color.primary)
+                                    Spacer(minLength: 8)
+                                    if app.liens.contains(where: { $0.target == target && $0.pairing.service == f.name }) { Text("Déjà relié").font(.footnote).foregroundStyle(.secondary) }
+                                }
                             }.disabled(working)
                         }
                     } header: { Text(target == .mac ? "Mac trouvés" : "Téléphones Android trouvés") } footer: {

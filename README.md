@@ -5,7 +5,7 @@ Envoie votre santé de l'iPhone et de l'Apple Watch vers **DomoTech** sur Mac, o
 <p align="center"><img src="docs/1-accueil.png" width="260" alt="Moni-vie pour iPhone"></p>
 
 - **Moni-vie** reçoit la santé : pas, sommeil, cœur, poids, mesures, nutrition, séances (sans tracé GPS).
-- **DomoTech pour Mac** ([branche macOS](https://github.com/TmzVQS/DomoTech/tree/macOS), depuis la 1.5.0) reçoit tout : santé, sommeil, anneaux d'activité, séances et leur tracé GPS. **Relier › Relier l'iPhone** sur le Mac, puis **DomoTech sur Mac › Relier** sur l'iPhone, et comparer les deux codes. Les rendez-vous de DomoTech arrivent en retour dans un calendrier « DomoTech » de l'app Calendrier (option, activée au départ ; du Mac vers l'iPhone seulement).
+- **DomoTech pour Mac** (un ou plusieurs Mac) ([branche macOS](https://github.com/TmzVQS/DomoTech/tree/macOS), depuis la 1.5.0) reçoit tout : santé, repas un par un (ceux que MyFitnessPal, Bevel et d'autres écrivent dans Santé), sommeil, anneaux d'activité, séances et leur tracé GPS. **Relier › Relier l'iPhone** sur le Mac, puis **DomoTech sur Mac › Relier** sur l'iPhone, et comparer les deux codes. Les rendez-vous de DomoTech arrivent en retour dans un calendrier « DomoTech » de l'app Calendrier (option, activée au départ ; du Mac vers l'iPhone seulement).
 - **Moni-sport** reçoit les entraînements, leur tracé GPS et le poids.
 - Jumelage sans caméra : les deux écrans affichent le même code à 6 chiffres. Envoi chiffré ; après le premier envoi, seuls les derniers jours repartent.
 
@@ -18,7 +18,7 @@ Le fichier `.ipa` n'est **pas signé** : il ne contient aucun compte Apple. Pour
 
 L'appareil doit avoir le **mode développeur** activé (Réglages › Confidentialité et sécurité).
 
-Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 1.6.0. L'appli Android est sur la branche [`main`](../../tree/main).
+Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 1.7.0. L'appli Android est sur la branche [`main`](../../tree/main).
 
 ## En détail
 

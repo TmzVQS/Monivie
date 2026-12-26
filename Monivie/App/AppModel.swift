@@ -11,21 +11,34 @@ import MoniKit
 final class AppModel {
     static let shared = AppModel()
 
-    /// Jumelages, chacun facultatif : DomoTech sur Mac (tout), Moni-vie (la santé) et Moni-sport (les entraînements et leur tracé GPS).
-    var pairings: [Target: Pairing] = Dictionary(uniqueKeysWithValues: Target.allCases.compactMap { t in Keychain.load(t).map { (t, $0) } })
-    var anyPaired: Bool { !pairings.isEmpty }
-    /// Jumelages de l'ancien protocole : plus utilisés, à refaire une fois.
-    func outdated(_ t: Target) -> Bool { t != .mac && pairings[t].map { ($0.version ?? 1) < 2 } ?? false }
-    private var usable: [Target] { Target.allCases.filter { pairings[$0] != nil && !outdated($0) } }
+    /// Appareils reliés : DomoTech sur un ou plusieurs Mac (tout), Moni-vie (la santé) et Moni-sport (les entraînements) sur Android.
+    private(set) var liens: [Lien] = Lien.lit()
+    var anyPaired: Bool { !liens.isEmpty }
+    private var usable: [Lien] { liens.filter { !$0.ancien } }
+    var macs: [Lien] { liens.filter { $0.target == .mac } }
+    func lien(_ id: String) -> Lien? { liens.first { $0.id == id } }
+    /// Introuvables au dernier essai (éteints, ailleurs…).
+    var absents: Set<String> = []
     var envois = Envoi.lit()
-    /// Rendez-vous de DomoTech dans le calendrier de l'iPhone.
-    var agenda: Bool = Agenda.actif {
-        didSet {
-            UserDefaults.standard.set(agenda, forKey: "agenda")
-            if agenda { Task { await syncAgenda() } } else { Agenda.ici.retire() }
-        }
+    /// Rendez-vous de DomoTech dans le calendrier de l'iPhone : d'un seul Mac, sinon deux agendas s'y mélangeraient.
+    private(set) var agenda: Bool = Agenda.actif
+    private var agendaChoisi: String? = UserDefaults.standard.string(forKey: "agendaMac")
+    var agendaMac: Lien? { agenda ? macs.first { $0.id == agendaChoisi } ?? macs.first : nil }
+    func regleAgenda(_ l: Lien, _ oui: Bool) {
+        agenda = oui
+        UserDefaults.standard.set(oui, forKey: "agenda")
+        guard oui else { Agenda.ici.retire(); return }
+        choisitAgenda(l.id)
+        Task { await syncAgenda() }
+    }
+    private func choisitAgenda(_ id: String?) {
+        agendaChoisi = id
+        UserDefaults.standard.set(id, forKey: "agendaMac")
+        Agenda.ici.oublie()
     }
     private var agendaEncore = false
+    private var nouveauxEncore = false
+    private var pourMac: (depuis: Date, paquet: Health.Paquet)?
     var sending = false
     var step = ""
     var progress: Double = 0
@@ -52,16 +65,25 @@ final class AppModel {
         // Nouveaux entraînements ou mesures : Santé réveille l'appli, qui envoie (si Android est joignable)
         health.watch { [weak self] in await self?.healthChanged() }
         // Le Mac fait signe par Bluetooth : à préparer dès le lancement, iOS rouvre l'appli pour ça
-        Reveil.ici.signal = { [weak self] quoi in
+        Reveil.ici.signal = { [weak self] id, quoi in
             guard let self else { return }
-            if quoi == 2 { await self.enArrierePlan { await self.syncAgenda() } } else { await self.backgroundSend(.mac) }
+            if quoi == 1 { await self.backgroundSend(.mac, vers: id) }
+            else if self.agendaMac?.id == id { await self.enArrierePlan { await self.syncAgenda() } }
         }
-        Reveil.ici.suit(pairings[.mac])
+        if !macs.isEmpty { Reveil.ici.suit(liens) }
     }
 
-    /// Dernier envoi complet (tout l'historique), par appli : un par mois, sinon seulement les 7 derniers jours.
-    private static func fullKey(_ t: Target) -> String { switch t { case .mac: "dernierCompletMac"; case .vie: "dernierComplet"; case .sport: "dernierCompletSport" } }
-    private func lastFull(_ t: Target) -> Date? { UserDefaults.standard.object(forKey: Self.fullKey(t)) as? Date }
+    /// Juste après un redémarrage, l'appli peut être réveillée avant que le trousseau soit lisible.
+    private func relit() {
+        guard liens.isEmpty else { return }
+        liens = Lien.lit()
+        if !macs.isEmpty { Reveil.ici.suit(liens) }
+    }
+
+    /// Appareils servis il y a plus de [pause] secondes, le plus récemment joint d'abord (iOS peut couper avant la fin).
+    private func enRetard(_ pause: TimeInterval) -> [Lien] {
+        usable.filter { $0.dernierEnvoi.map { Date().timeIntervalSince($0) >= pause } ?? true }.sorted { ($0.dernierEnvoi ?? .distantPast) > ($1.dernierEnvoi ?? .distantPast) }
+    }
 
     /// Santé signale un changement. Elle le fait aussi à chaque ouverture de l'appli : appli ouverte,
     /// on suit donc le réglage « Envoyer à l'ouverture » (au plus une fois par heure) ; appli fermée (réveillée par Santé), on envoie.
@@ -87,22 +109,24 @@ final class AppModel {
 
     /// Envoi appli fermée (pas d'alerte : le résultat va dans le journal). Renvoie ce qui s'est passé, en clair.
     @discardableResult
-    func backgroundSend(_ raison: Raison) async -> String {
+    func backgroundSend(_ raison: Raison, vers id: String? = nil) async -> String {
+        relit()
         guard !usable.isEmpty else { return "Aucun appareil relié : ouvrez Moni-vie." }
         guard !sending else { return "Un envoi est déjà en cours." }
         // Demandé par quelqu'un : presque toujours. Tout seul : au plus toutes les 15 minutes
         let pause: TimeInterval = raison == .mac || raison == .raccourci ? 45 : 15 * 60
-        if let d = lastSent, Date().timeIntervalSince(d) < pause { return "Déjà envoyé à l'instant." }
+        let cibles = enRetard(pause).filter { id == nil || $0.id == id }
+        guard !cibles.isEmpty else { return "Déjà envoyé à l'instant." }
         var dit = ""
         await enArrierePlan { [self] in
             guard UIApplication.shared.isProtectedDataAvailable else {
                 // iOS ferme Santé à clé quand l'iPhone est verrouillé ; le calendrier, lui, peut être mis à jour
-                await syncAgenda(verrouille: true)
+                await previentVerrouille(cibles)
                 dit = "iPhone verrouillé : Santé est illisible, l'envoi se fera plus tard."
                 note(raison, dit, false)
                 return
             }
-            dit = await send(raison)
+            dit = await send(raison, vers: cibles)
         }
         TachesDeFond.prevoit()
         return dit
@@ -110,14 +134,26 @@ final class AppModel {
 
     private func note(_ r: Raison, _ t: String, _ ok: Bool) { envois = Envoi.ajoute(Envoi(date: Date(), raison: r, resultat: t, reussi: ok)) }
 
-    /// Rendez-vous du Mac vers le calendrier de l'iPhone.
-    func syncAgenda(verrouille: Bool = false) async {
-        guard let p = pairings[.mac] else { return }
+    /// Rendez-vous du Mac choisi vers le calendrier de l'iPhone.
+    func syncAgenda() async {
+        guard let l = agendaMac else { return }
         // Un envoi en cours s'en occupe déjà ; un changement arrivé entre-temps est repris à la fin
         if sending { agendaEncore = true; return }
-        var link = Link(pairing: p, target: .mac)
-        guard (try? await link.locate()) != nil else { return }
-        await syncAgenda(link, verrouille: verrouille)
+        guard let link = await joint(l) else { return }
+        await syncAgenda(link)
+    }
+
+    private func joint(_ l: Lien) async -> Link? {
+        var link = Link(pairing: l.pairing, target: l.target, seul: l.target != .mac || macs.count == 1)
+        return (try? await link.locate()) != nil ? link : nil
+    }
+
+    /// Les Mac qui attendent la santé savent ainsi qu'il faut patienter, au lieu de croire l'iPhone absent.
+    private func previentVerrouille(_ l: [Lien]) async {
+        for m in l where m.target == .mac {
+            guard let link = await joint(m) else { continue }
+            if agendaMac?.id == m.id { await syncAgenda(link, verrouille: true) } else { _ = try? await link.agenda(empreinte: nil, verrouille: true) }
+        }
     }
 
     private func syncAgenda(_ link: Link, verrouille: Bool = false) async {
@@ -130,23 +166,43 @@ final class AppModel {
         } catch { note(.mac, "Calendrier : " + error.localizedDescription, false) }
     }
 
-    /// Jumelage réussi (code vérifié sur les deux écrans).
+    /// Jumelage réussi (code vérifié sur les deux écrans). Un Mac s'ajoute aux autres ; relié une deuxième fois, il se remplace.
     func paired(_ p: Pairing, target: Target) {
-        Keychain.save(p, target)
-        pairings[target] = p
+        let nouveau = Lien(target: target, pairing: p)
+        let vieux = liens.filter { $0.target == target && (target != .mac || $0.memeAppareil(p)) }
+        let agendaDessus = vieux.contains { $0.id == agendaMac?.id }
+        vieux.forEach { $0.oublie() }
+        if let i = liens.firstIndex(where: { x in vieux.contains { $0.id == x.id } }) { liens[i] = nouveau } else { liens.append(nouveau) }
+        liens.sort { Target.allCases.firstIndex(of: $0.target)! < Target.allCases.firstIndex(of: $1.target)! }
+        garde(target)
         error = nil
-        if target == .mac { UserDefaults.standard.set(true, forKey: "relieMac"); Agenda.ici.oublie(); Reveil.ici.suit(p) }
-        // Le prochain envoi part tout de suite, avec tout l'historique pour cette appli
-        lastSent = nil
-        UserDefaults.standard.removeObject(forKey: "dernierEnvoi"); UserDefaults.standard.removeObject(forKey: Self.fullKey(target))
+        // Le prochain envoi part tout de suite, avec tout l'historique pour cet appareil
+        nouveau.oublie()
+        if target == .mac {
+            UserDefaults.standard.set(true, forKey: "relieMac")
+            if agendaDessus || macs.count == 1 { choisitAgenda(nouveau.id) } else if agendaChoisi == nil { choisitAgenda(macs.first?.id) }
+            Reveil.ici.suit(liens)
+        }
     }
 
-    func unpair(_ t: Target) {
-        Keychain.delete(t)
-        pairings[t] = nil
-        UserDefaults.standard.removeObject(forKey: Self.fullKey(t))
-        if t == .mac { UserDefaults.standard.set(false, forKey: "relieMac"); Agenda.ici.oublie(); Reveil.ici.suit(nil) }
-        if pairings.isEmpty {
+    private func garde(_ t: Target) {
+        if t == .mac { Keychain.save(macs: macs.map(\.pairing)) }
+        else if let l = liens.first(where: { $0.target == t }) { Keychain.save(l.pairing, t) } else { Keychain.delete(t) }
+    }
+
+    func unpair(_ l: Lien) {
+        let source = agendaMac?.id == l.id
+        l.oublie()
+        liens.removeAll { $0.id == l.id }
+        absents.remove(l.id)
+        garde(l.target)
+        if l.target == .mac {
+            UserDefaults.standard.set(!macs.isEmpty, forKey: "relieMac")
+            // Le calendrier continue avec un autre Mac, s'il y en a un
+            if source { choisitAgenda(macs.first?.id); if !macs.isEmpty { Task { await syncAgenda() } } }
+            Reveil.ici.suit(liens)
+        }
+        if liens.isEmpty {
             lastSent = nil; lastSummary = ""
             UserDefaults.standard.removeObject(forKey: "dernierEnvoi"); UserDefaults.standard.removeObject(forKey: "resume")
         }
@@ -154,28 +210,37 @@ final class AppModel {
 
     /// À l'ouverture : envoi automatique si le dernier date d'il y a plus de 10 minutes, sinon au moins le calendrier.
     func sendIfDue() async {
+        relit()
         guard !usable.isEmpty, !sending else { return }
-        if !autoSend || lastSent.map({ Date().timeIntervalSince($0) < 600 }) ?? false { await syncAgenda(); return }
-        await send(.ouverture)
+        let l = autoSend ? enRetard(600) : []
+        if !l.isEmpty { await send(.ouverture, vers: l) }
+        if let a = agendaMac, !l.contains(where: { $0.id == a.id }) { await syncAgenda() }
+    }
+
+    /// Après un jumelage : seulement à l'appareil qui vient d'arriver.
+    func sendNew() async {
+        // Un envoi en cours (à un autre appareil) finit d'abord
+        if sending { nouveauxEncore = true; return }
+        await send(.main, vers: usable.filter { $0.dernierEnvoi == nil })
     }
 
     /// Envoie à chaque appli reliée : tout à DomoTech sur Mac ; la santé à Moni-vie, les entraînements et leurs tracés à Moni-sport.
     /// Le résultat (en clair) va aussi dans le journal ; seul un envoi à la main affiche une alerte si l'appareil est absent.
     @discardableResult
-    func send(_ raison: Raison = .main) async -> String {
-        let r = await envoie(raison)
+    func send(_ raison: Raison = .main, vers cibles: [Lien]? = nil) async -> String {
+        let r = await envoie(raison, cibles ?? usable)
         if !r.0.isEmpty { note(raison, r.0, r.1) }
+        if nouveauxEncore { nouveauxEncore = false; await sendNew() }
         if agendaEncore { agendaEncore = false; await syncAgenda() }
         return r.0
     }
 
-    private func envoie(_ raison: Raison) async -> (String, Bool) {
+    private func envoie(_ raison: Raison, _ targets: [Lien]) async -> (String, Bool) {
         let ferme = UIApplication.shared.applicationState == .background
-        let targets = usable
         guard !targets.isEmpty, !sending else { return ("", false) }
         sending = true; error = nil; progress = 0
         UIApplication.shared.isIdleTimerDisabled = true
-        defer { sending = false; step = ""; UIApplication.shared.isIdleTimerDisabled = false }
+        defer { sending = false; pourMac = nil; step = ""; UIApplication.shared.isIdleTimerDisabled = false }
         do {
             step = "Accès à Santé…"
             #if DEBUG
@@ -193,14 +258,17 @@ final class AppModel {
             return (error.localizedDescription, false)
         }
         var parts: [String] = [], problems: [String] = []
-        var absent = 0
+        var absent = 0, graves: [String] = []
         for (i, t) in targets.enumerated() {
             let base = Double(i) / Double(targets.count), span = 1 / Double(targets.count)
             do {
                 parts.append(try await send(to: t, partiel: ferme) { [weak self] f in self?.progress = base + span * f })
+                t.dernierEnvoi = Date()
+                absents.remove(t.id)
             } catch {
-                if case LinkError.notFound = error { absent += 1 }
-                problems.append(error.localizedDescription)
+                let dit = t.target == .mac && macs.count > 1 ? "\(t.nom) : \(error.localizedDescription)" : error.localizedDescription
+                problems.append(dit)
+                if case LinkError.notFound = error { absent += 1; absents.insert(t.id) } else { graves.append(dit) }
             }
         }
         progress = 1
@@ -210,26 +278,30 @@ final class AppModel {
         }
         if Task.isCancelled { return (parts.isEmpty ? "Coupé par iOS avant la fin, on réessaiera." : lastSummary, !parts.isEmpty) }
         // Envoi automatique et appareil absent, ou appli fermée : pas d'alerte, on réessaiera
-        if !problems.isEmpty, raison == .main || !(ferme || absent == problems.count) { error = problems.joined(separator: "\n") }
+        // (un appareil absent pendant que les autres sont servis : la liste des appareils le montre)
+        if !problems.isEmpty, !ferme, absent < problems.count || (raison == .main && parts.isEmpty) { error = (parts.isEmpty ? problems : graves).joined(separator: "\n") }
         return ((parts + problems).joined(separator: " · "), !parts.isEmpty)
     }
 
     /// Un envoi vers une appli ; [progress] de 0 à 1.
-    private func send(to t: Target, partiel: Bool, progress: @escaping (Double) -> Void) async throws -> String {
-        guard var p = pairings[t] else { return "" }
-        step = "Recherche de \(t.appName)…"
-        var link = Link(pairing: p, target: t)
+    private func send(to l: Lien, partiel: Bool, progress: @escaping (Double) -> Void) async throws -> String {
+        let t = l.target, n = l.titre
+        step = "Recherche de \(n)…"
+        var link = Link(pairing: l.pairing, target: t, seul: t != .mac || macs.count == 1)
         try await link.locate()
-        if link.pairing != p { p = link.pairing; Keychain.save(p, t); pairings[t] = p }
-        if t == .mac { step = "DomoTech : calendrier…"; await syncAgenda(link) }
+        // Nouvelle adresse sur le Wi-Fi : gardée (sauf s'il vient d'être délié)
+        if link.pairing != l.pairing, let i = liens.firstIndex(where: { $0.id == l.id }) { liens[i].pairing = link.pairing; garde(t) }
+        if agendaMac?.id == l.id { step = "\(n) : calendrier…"; await syncAgenda(link) }
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-demo") { return try await sendDemo(link, t) }
+        if ProcessInfo.processInfo.arguments.contains("-demo") { return try await sendDemo(link, t, n) }
         #endif
-        // Tout l'historique au premier envoi puis une fois par mois ; sinon les 7 derniers jours
+        // Tout l'historique au premier envoi puis une fois par mois ; sinon les 7 derniers jours, ou depuis le dernier envoi
+        // s'il est plus ancien (Mac resté éteint)
         // (jamais tout l'historique appli fermée : iOS ne laisse qu'une trentaine de secondes)
-        let full = !partiel && (lastFull(t).map { Date().timeIntervalSince($0) > 30 * 86_400 } ?? true)
+        let full = !partiel && (l.dernierComplet.map { Date().timeIntervalSince($0) > 30 * 86_400 } ?? true)
         let cal = Calendar.current
-        let fromDay = cal.startOfDay(for: cal.date(byAdding: .day, value: -7, to: Date())!)
+        let semaine = cal.date(byAdding: .day, value: -7, to: Date())!
+        let fromDay = cal.startOfDay(for: min(semaine, l.dernierEnvoi.flatMap { cal.date(byAdding: .day, value: -1, to: $0) } ?? semaine))
         let since = full ? health.store.earliestPermittedSampleDate() : cal.date(byAdding: .day, value: -1, to: fromDay)!
         let partial = full ? nil : ExportBuilder().day(fromDay)
         let device = UIDevice.current.name
@@ -238,17 +310,20 @@ final class AppModel {
             progress(0.6)
             step = "Moni-vie : envoi des mesures (\(main.records) éléments)…"
             let summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", main.xml)]), tracks: false, device: device, since: partial)
-            if full { UserDefaults.standard.set(Date(), forKey: Self.fullKey(t)) }
+            if full { l.dernierComplet = Date() }
             return "Moni-vie : " + summary
         }
         // Moni-sport et DomoTech : l'envoi principal, puis les tracés GPS qu'ils n'ont pas encore
-        let n = t.appName
         let known = try await link.knownTracks()
         let say: (String) -> Void = { [weak self] s in self?.step = "\(n) : " + s }
-        let main = t == .mac ? try await health.buildMain(since: since, mac: true, progress: say) : try await health.buildSport(since: since, progress: say)
+        let main: Health.Paquet
+        // Plusieurs Mac : Santé n'est lue qu'une fois
+        if t == .mac, let p = pourMac, p.depuis == since { main = p.paquet }
+        else if t == .mac { main = try await health.buildMain(since: since, mac: true, progress: say); pourMac = (since, main) }
+        else { main = try await health.buildSport(since: since, progress: say) }
         step = "\(n) : envoi (\(main.records) éléments)…"
         var summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", main.xml)]), tracks: false, device: device, since: partial)
-        if full { UserDefaults.standard.set(Date(), forKey: Self.fullKey(t)) }
+        if full { l.dernierComplet = Date() }
         progress(0.3)
         step = "\(n) : recherche des tracés GPS…"
         var missing: [HKWorkout] = []
@@ -272,7 +347,7 @@ final class AppModel {
 extension AppModel {
     /// Envoi de démonstration (simulateur, sans données de Santé), le réseau et le chiffrement étant réels.
     /// Moni-vie : 30 jours de pas et de pouls, et une course ; Moni-sport : la course et son tracé.
-    func sendDemo(_ link: Link, _ t: Target) async throws -> String {
+    func sendDemo(_ link: Link, _ t: Target, _ n: String) async throws -> String {
         var b = ExportBuilder()
         let cal = Calendar.current
         if t != .sport {
@@ -288,6 +363,13 @@ extension AppModel {
             }
             if t == .mac {
                 b.goals(move: 520, exercise: 30, stand: 12)
+                for i in 0..<30 {
+                    let d = cal.date(byAdding: .day, value: -i, to: cal.startOfDay(for: Date()))!
+                    for (h, nom, repas, k) in [(8, "Flocons d'avoine, banane", "Petit déjeuner", 420.0), (12, "Poulet, riz, brocolis", "Déjeuner", 680), (16, "Yaourt grec, amandes", "Collation", 260), (20, "Saumon, patates douces", "Dîner", 640 + Double(i * 37 % 200))] {
+                        b.food(start: d.addingTimeInterval(Double(h) * 3600), source: "Appli de repas (démo)", name: nom, meal: repas, values: [("kcal", k), ("protein", k * 0.07), ("carbs", k * 0.11), ("fat", k * 0.031), ("fiber", k * 0.014)])
+                    }
+                    b.dayStat(type: "HKQuantityTypeIdentifierDietaryEnergyConsumed", day: d, unit: "kcal", sum: 2000 + Double(i * 37 % 200))
+                }
                 for h in 8..<20 { b.hourStat(type: "HKQuantityTypeIdentifierStepCount", at: cal.date(byAdding: .hour, value: h - 24, to: cal.startOfDay(for: Date()))!, unit: "count", sum: Double(300 + h * 41)) }
             }
         }
@@ -317,7 +399,7 @@ extension AppModel {
                                     tracks: true, device: "iPhone (démo)")
             summary += ", 1 tracé GPS ajouté"
         }
-        return "\(t.appName) : " + summary
+        return "\(n) : " + summary
     }
 }
 #endif
@@ -335,6 +417,32 @@ enum Keychain {
         q[kSecValueData as String] = d
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(q as CFDictionary, nil)
+    }
+
+    /// Les Mac, ensemble. Un seul (jusqu'à la 1.6.0) : repris une fois.
+    private static let compteMacs: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "io.github.tmzvqs.monivie", kSecAttrAccount as String: "jumelages-mac"]
+    static func macs() -> [Pairing] {
+        var q = compteMacs
+        q[kSecReturnData as String] = true
+        var out: AnyObject?
+        switch SecItemCopyMatching(q as CFDictionary, &out) {
+        case errSecSuccess: return (out as? Data).flatMap { try? JSONDecoder().decode([Pairing].self, from: $0) } ?? []
+        case errSecItemNotFound:
+            guard let p = load(.mac) else { return [] }
+            if save(macs: [p]) { delete(.mac) }
+            return [p]
+        default: return []
+        }
+    }
+    @discardableResult
+    static func save(macs: [Pairing]) -> Bool {
+        SecItemDelete(compteMacs as CFDictionary)
+        guard !macs.isEmpty else { return true }
+        guard let d = try? JSONEncoder().encode(macs) else { return false }
+        var q = compteMacs
+        q[kSecValueData as String] = d
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 
     static func load(_ t: Target) -> Pairing? {
