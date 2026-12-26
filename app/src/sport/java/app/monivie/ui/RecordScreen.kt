@@ -150,11 +150,17 @@ fun RecordScreen(routeId: String?) {
     val acc = live.accuracy ?: preview?.accuracy?.toDouble()
     val accent = c.accent
 
-    // Carte : position, trace, parcours suivi
+    // Carte : position, trace, parcours suivi. Le début de la trace n'est redessiné que tous les 120 points,
+    // la fin (courte) à chaque position : le travail n'augmente pas avec la durée de la sortie.
+    val drawn = remember(map) { intArrayOf(0) }
     LaunchedEffect(map, lat, lon, live.points.size, routePts, follow, panel) {
         val m = map ?: return@LaunchedEffect
         if (routePts.isNotEmpty()) m.line("route", routePts, (route?.kind?.color() ?: c.accent), 6f, opacity = 0.55f)
-        if (live.points.size >= 2) m.line("trace", live.points, accent, 5f)
+        if (live.points.size >= 2) {
+            val cut = live.points.size / 120 * 120
+            if (cut != drawn[0]) { m.line("trace", live.points.take(cut), accent, 5f); drawn[0] = cut }
+            m.line("trace-fin", live.points.drop((cut - 1).coerceAtLeast(0)), accent, 5f)
+        }
         if (lat != null && lon != null) {
             m.me(lat, lon, acc, accent)
             // Carte recentrée seulement après un vrai déplacement : à l'arrêt, elle ne se redessine pas sans cesse
@@ -168,7 +174,7 @@ fun RecordScreen(routeId: String?) {
     LaunchedEffect(map, routePts) { if (routePts.isNotEmpty() && lat == null) map?.fit(routePts) }
 
     Box(Modifier.fillMaxSize().background(c.background)) {
-        MvMap(Modifier.fillMaxSize(), dark = mapDark(), compassTopDp = 72,
+        MvMap(Modifier.fillMaxSize(), dark = mapDark(), compassTopDp = 72, calm = follow,
             onReady = { m -> map = m; follow = true },
             onMove = { _, idle -> if (!idle) follow = false })
 

@@ -85,12 +85,12 @@ class MapHandle(val map: MapLibreMap, val style: Style, private val density: Flo
         add(LineLayer("$id-casing", id).withProperties(
             P.lineColor(if (dark) "#0E1114" else "#FFFFFF"), P.lineWidth(width + 3f), P.lineOpacity(opacity * 0.9f),
             P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND),
-        ))
+        ), "me-halo")
         add(LineLayer(id, id).withProperties(
             P.lineColor(color.hex()), P.lineWidth(width), P.lineOpacity(opacity),
             P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND),
             *(if (dashed) arrayOf(P.lineDasharray(arrayOf(1.5f, 1.5f))) else emptyArray()),
-        ))
+        ), "me-halo")
     }
 
     fun remove(id: String) {
@@ -274,6 +274,8 @@ fun MvMap(
     dark: Boolean,
     interactive: Boolean = true,
     compassTopDp: Int = 12,
+    /** Suivi d'une position : 20 images par seconde suffisent et économisent la batterie. */
+    calm: Boolean = false,
     onReady: (MapHandle) -> Unit,
     onMove: ((MapHandle, Boolean) -> Unit)? = null,
     onClick: ((MapHandle, LatLng) -> Unit)? = null,
@@ -311,6 +313,7 @@ fun MvMap(
             view.onPause(); view.onStop(); view.onDestroy()
         }
     }
+    LaunchedEffect(calm) { view.setMaximumFps(if (calm) 20 else 120) }
     LaunchedEffect(dark) {
         view.getMapAsync { map ->
             map.uiSettings.apply {
