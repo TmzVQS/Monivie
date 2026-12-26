@@ -1,0 +1,297 @@
+import Foundation
+import BackgroundTasks
+import Observation
+import Security
+import UIKit
+import HealthKit
+import MoniKit
+
+/// État de l'appli : jumelages, envoi en cours, dernier envoi.
+@Observable
+@MainActor
+final class AppModel {
+    /// Jumelages, chacun facultatif : Moni-vie (la santé) et Moni-sport (les entraînements et leur tracé GPS).
+    var pairings: [Target: Pairing] = Dictionary(uniqueKeysWithValues: Target.allCases.compactMap { t in Keychain.load(t).map { (t, $0) } })
+    var anyPaired: Bool { !pairings.isEmpty }
+    var sending = false
+    var step = ""
+    var progress: Double = 0
+    /** Relié à l'instant : envoyer dès que l'écran de jumelage est fermé. */
+    var pendingFirstSend = false
+    var lastSent: Date? = UserDefaults.standard.object(forKey: "dernierEnvoi") as? Date
+    var lastSummary: String = UserDefaults.standard.string(forKey: "resume") ?? ""
+    var error: String?
+    var autoSend: Bool = UserDefaults.standard.object(forKey: "auto") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(autoSend, forKey: "auto") }
+    }
+    /** Suivi du cycle menstruel (désactivé par défaut). */
+    var cycle: Bool = UserDefaults.standard.bool(forKey: "cycle") {
+        didSet { UserDefaults.standard.set(cycle, forKey: "cycle") }
+    }
+    /** Option : envoi régulier quand l'iPhone est en charge et sur le Wi-Fi (désactivé par défaut). */
+    var nightSend: Bool = UserDefaults.standard.bool(forKey: "nuit") {
+        didSet { UserDefaults.standard.set(nightSend, forKey: "nuit"); NightSend.schedule(enabled: nightSend) }
+    }
+
+    let health = Health()
+
+    init() {
+        // Nouveaux entraînements ou mesures : Santé réveille l'appli, qui envoie (si Android est joignable)
+        health.watch { [weak self] in await self?.healthChanged() }
+    }
+
+    /// Dernier envoi complet (tout l'historique), par appli : un par mois, sinon seulement les 7 derniers jours.
+    private static func fullKey(_ t: Target) -> String { t == .vie ? "dernierComplet" : "dernierCompletSport" }
+    private func lastFull(_ t: Target) -> Date? { UserDefaults.standard.object(forKey: Self.fullKey(t)) as? Date }
+
+    /// Santé signale un changement. Elle le fait aussi à chaque ouverture de l'appli : appli ouverte,
+    /// on suit donc le réglage « Envoyer à l'ouverture » (au plus une fois par heure) ; appli fermée (réveillée par Santé), on envoie.
+    func healthChanged() async {
+        if UIApplication.shared.applicationState != .background { await sendIfDue(); return }
+        await backgroundSend()
+    }
+
+    /// Envoi discret en arrière-plan (pas d'alerte : on réessaiera à la prochaine occasion).
+    func backgroundSend() async {
+        guard anyPaired, !sending else { return }
+        if let d = lastSent, Date().timeIntervalSince(d) < 15 * 60 { return }
+        // Sans gestionnaire d'expiration, iOS tue l'appli si l'envoi dépasse le temps accordé en arrière-plan :
+        // l'envoi est alors annulé proprement (on réessaiera à la prochaine occasion) et la tâche rendue une seule fois
+        var id = UIBackgroundTaskIdentifier.invalid
+        let work = Task { await send(quietlyIfAbsent: true) }
+        id = UIApplication.shared.beginBackgroundTask(withName: "envoi-sante") {
+            work.cancel()
+            MainActor.assumeIsolated {
+                if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid }
+            }
+        }
+        await work.value
+        if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid }
+    }
+
+    /// Jumelage réussi (code vérifié sur les deux écrans).
+    func paired(_ p: Pairing, target: Target) {
+        Keychain.save(p, target)
+        pairings[target] = p
+        error = nil
+        // Le prochain envoi part tout de suite, avec tout l'historique pour cette appli
+        lastSent = nil
+        UserDefaults.standard.removeObject(forKey: "dernierEnvoi"); UserDefaults.standard.removeObject(forKey: Self.fullKey(target))
+    }
+
+    /// Ancien jumelage par lien (QR code de Moni-vie).
+    func pair(link: String) -> String? {
+        guard let p = Pairing(link: link) else { return "Ce QR code ne vient pas de Moni-vie (Réglages › iPhone et Apple Watch)." }
+        paired(p, target: .vie)
+        return nil
+    }
+
+    func unpair(_ t: Target) {
+        Keychain.delete(t)
+        pairings[t] = nil
+        UserDefaults.standard.removeObject(forKey: Self.fullKey(t))
+        if pairings.isEmpty {
+            lastSent = nil; lastSummary = ""
+            UserDefaults.standard.removeObject(forKey: "dernierEnvoi"); UserDefaults.standard.removeObject(forKey: "resume")
+        }
+    }
+
+    /// À l'ouverture : envoi automatique si le dernier date d'il y a plus d'une heure.
+    func sendIfDue() async {
+        guard autoSend, anyPaired, !sending else { return }
+        if let d = lastSent, Date().timeIntervalSince(d) < 3600 { return }
+        await send(quietlyIfAbsent: true)
+    }
+
+    /// Envoie à chaque appli reliée : la santé à Moni-vie, les entraînements et leurs tracés à Moni-sport.
+    func send(quietlyIfAbsent: Bool = false) async {
+        let targets = Target.allCases.filter { pairings[$0] != nil }
+        guard !targets.isEmpty, !sending else { return }
+        sending = true; error = nil; progress = 0
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { sending = false; step = ""; UIApplication.shared.isIdleTimerDisabled = false }
+        do {
+            step = "Accès à Santé…"
+            #if DEBUG
+            let demo = ProcessInfo.processInfo.arguments.contains("-demo")
+            #else
+            let demo = false
+            #endif
+            if !demo {
+                try await health.authorize { [weak self] in
+                    self?.step = "Autorisez l'accès à Santé dans la fenêtre d'iOS…"
+                }
+            }
+        } catch {
+            self.error = error.localizedDescription
+            return
+        }
+        var parts: [String] = [], problems: [String] = []
+        var absent = 0
+        for (i, t) in targets.enumerated() {
+            let base = Double(i) / Double(targets.count), span = 1 / Double(targets.count)
+            do {
+                parts.append(try await send(to: t) { [weak self] f in self?.progress = base + span * f })
+            } catch {
+                if case LinkError.notFound = error { absent += 1 }
+                problems.append(error.localizedDescription)
+            }
+        }
+        progress = 1
+        if !parts.isEmpty {
+            lastSent = Date(); lastSummary = parts.joined(separator: " · ")
+            UserDefaults.standard.set(lastSent, forKey: "dernierEnvoi"); UserDefaults.standard.set(lastSummary, forKey: "resume")
+        }
+        // Envoi automatique et Android absent, ou envoi coupé par iOS (arrière-plan) : pas d'alerte, on réessaiera
+        if quietlyIfAbsent && (absent == problems.count || Task.isCancelled) { return }
+        if !problems.isEmpty { error = problems.joined(separator: "\n") }
+    }
+
+    /// Un envoi vers une appli ; [progress] de 0 à 1.
+    private func send(to t: Target, progress: @escaping (Double) -> Void) async throws -> String {
+        guard var p = pairings[t] else { return "" }
+        step = "Recherche de \(t.appName)…"
+        var link = Link(pairing: p, target: t)
+        try await link.locate()
+        if link.pairing != p { p = link.pairing; Keychain.save(p, t); pairings[t] = p }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-demo") { return try await sendDemo(link, t) }
+        #endif
+        // Tout l'historique au premier envoi puis une fois par mois ; sinon les 7 derniers jours
+        let full = lastFull(t).map { Date().timeIntervalSince($0) > 30 * 86_400 } ?? true
+        let cal = Calendar.current
+        let fromDay = cal.startOfDay(for: cal.date(byAdding: .day, value: -7, to: Date())!)
+        let since = full ? health.store.earliestPermittedSampleDate() : cal.date(byAdding: .day, value: -1, to: fromDay)!
+        let partial = full ? nil : ExportBuilder().day(fromDay)
+        let device = UIDevice.current.name
+        if t == .vie {
+            let main = try await health.buildMain(since: since) { [weak self] s in self?.step = "Moni-vie : " + s }
+            progress(0.6)
+            step = "Moni-vie : envoi des mesures (\(main.records) éléments)…"
+            let summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", main.xml)]), tracks: false, device: device, since: partial)
+            if full { UserDefaults.standard.set(Date(), forKey: Self.fullKey(t)) }
+            return "Moni-vie : " + summary
+        }
+        // Moni-sport : entraînements, puis les tracés GPS qu'il n'a pas encore
+        let known = try await link.knownTracks()
+        let main = try await health.buildSport(since: since) { [weak self] s in self?.step = "Moni-sport : " + s }
+        step = "Moni-sport : envoi des entraînements…"
+        var summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", main.xml)]), tracks: false, device: device, since: partial)
+        if full { UserDefaults.standard.set(Date(), forKey: Self.fullKey(t)) }
+        progress(0.3)
+        step = "Moni-sport : recherche des tracés GPS…"
+        var missing: [HKWorkout] = []
+        for w in main.workouts where !known.contains(workoutID(start: w.startDate)) {
+            if await health.hasRoute(w) { missing.append(w) }
+        }
+        var sent = 0
+        for chunk in stride(from: 0, to: missing.count, by: 20).map({ Array(missing[$0..<min($0 + 20, missing.count)]) }) {
+            step = "Moni-sport : tracés GPS \(sent)/\(missing.count)…"
+            let r = try await health.buildRoutes(chunk)
+            if r.count > 0 { _ = try await link.send(zip: r.zip, tracks: true, device: device) }
+            sent += chunk.count
+            progress(0.3 + 0.7 * Double(sent) / Double(max(missing.count, 1)))
+        }
+        if !missing.isEmpty { summary += ", \(missing.count) tracé\(missing.count > 1 ? "s" : "") GPS ajouté\(missing.count > 1 ? "s" : "")" }
+        return "Moni-sport : " + summary
+    }
+}
+
+#if DEBUG
+extension AppModel {
+    /// Envoi de démonstration (simulateur, sans données de Santé), le réseau et le chiffrement étant réels.
+    /// Moni-vie : 30 jours de pas et de pouls, et une course ; Moni-sport : la course et son tracé.
+    func sendDemo(_ link: Link, _ t: Target) async throws -> String {
+        var b = ExportBuilder()
+        let cal = Calendar.current
+        if t == .vie {
+            for i in 0..<30 {
+                let d = cal.date(byAdding: .day, value: -i, to: cal.startOfDay(for: Date()))!
+                b.dayStat(type: "HKQuantityTypeIdentifierStepCount", day: d, unit: "count", sum: Double(6000 + (i * 397) % 6000))
+                b.dayStat(type: "HKQuantityTypeIdentifierHeartRate", day: d, unit: "count/min", avg: 68, min: 50, max: 150)
+                b.dayStat(type: "HKQuantityTypeIdentifierRestingHeartRate", day: d, unit: "count/min", avg: 54 + Double(i % 5))
+            }
+        }
+        let start = cal.date(byAdding: .hour, value: -20, to: Date())!, end = start.addingTimeInterval(1800)
+        let stats: [ExportBuilder.Stat] = [.init(type: "HKQuantityTypeIdentifierActiveEnergyBurned", unit: "kcal", sum: 380),
+                                           .init(type: "HKQuantityTypeIdentifierDistanceWalkingRunning", unit: "m", sum: 5100),
+                                           .init(type: "HKQuantityTypeIdentifierHeartRate", unit: "count/min", average: 148, maximum: 171),
+                                           .init(type: "HKQuantityTypeIdentifierRunningPower", unit: "W", average: 245, maximum: 410)]
+        b.workout(activityType: "HKWorkoutActivityTypeRunning", start: start, end: end, source: "Apple Watch (démo)", stats: stats,
+                  metadata: [("HKElevationAscended", "4523 cm")])
+        step = "\(t.appName) : envoi…"
+        var summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", b.finish())]), tracks: false, device: "iPhone (démo)")
+        if t == .sport, !(try await link.knownTracks()).contains(workoutID(start: start)) {
+            var pts: [RoutePoint] = []
+            for i in 0..<300 {
+                let x = Double(i)
+                let lat: Double = 45.899 - x * 0.00009
+                let lon: Double = 6.1296 + sin(x / 40) * 0.002
+                let ele: Double = 450 + Double(i % 100) * 0.4
+                let hr: Double = 140 + Double(i % 30)
+                pts.append(RoutePoint(time: start.addingTimeInterval(x * 6), lat: lat, lon: lon, ele: ele, hr: hr))
+            }
+            var tr = ExportBuilder()
+            tr.workout(activityType: "HKWorkoutActivityTypeRunning", start: start, end: end, source: "Apple Watch (démo)", stats: stats,
+                       routePath: "workout-routes/route_demo.gpx", metadata: [("HKElevationAscended", "4523 cm")])
+            _ = try await link.send(zip: Zip.make([("apple_health_export/export.xml", tr.finish()), ("workout-routes/route_demo.gpx", GPX.make(name: "Course", points: pts))]),
+                                    tracks: true, device: "iPhone (démo)")
+            summary += ", 1 tracé GPS ajouté"
+        }
+        return "\(t.appName) : " + summary
+    }
+}
+#endif
+
+/// Le jumelage (et sa clé) dans le trousseau de l'iPhone, jamais dans les fichiers de l'appli.
+enum Keychain {
+    private static func base(_ t: Target) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "io.github.tmzvqs.monivie", kSecAttrAccount as String: t.keychainAccount]
+    }
+
+    static func save(_ p: Pairing, _ t: Target) {
+        guard let d = try? JSONEncoder().encode(p) else { return }
+        SecItemDelete(base(t) as CFDictionary)
+        var q = base(t)
+        q[kSecValueData as String] = d
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(q as CFDictionary, nil)
+    }
+
+    static func load(_ t: Target) -> Pairing? {
+        var q = base(t)
+        q[kSecReturnData as String] = true
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return try? JSONDecoder().decode(Pairing.self, from: d)
+    }
+
+    static func delete(_ t: Target) { SecItemDelete(base(t) as CFDictionary) }
+}
+
+/// Envoi de nuit (option) : une tâche de fond qu'iOS ne lance que l'iPhone branché et sur le réseau.
+enum NightSend {
+    static let id = "io.github.tmzvqs.monivie.nuit"
+
+    static func register(_ model: AppModel) {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: nil) { task in
+            guard let task = task as? BGProcessingTask else { task.setTaskCompleted(success: false); return }
+            let work = Task { @MainActor in
+                await model.backgroundSend()
+                task.setTaskCompleted(success: true)
+                schedule(enabled: model.nightSend)
+            }
+            task.expirationHandler = { work.cancel() }
+        }
+    }
+
+    static func schedule(enabled: Bool) {
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: id)
+        guard enabled else { return }
+        let r = BGProcessingTaskRequest(identifier: id)
+        r.requiresExternalPower = true          // jamais sur batterie
+        r.requiresNetworkConnectivity = true
+        r.earliestBeginDate = Date().addingTimeInterval(4 * 3600)
+        try? BGTaskScheduler.shared.submit(r)
+    }
+}
