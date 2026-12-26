@@ -26,6 +26,15 @@ struct MonivieApp: App {
                 .task {
                     let args = ProcessInfo.processInfo.arguments
                     // « -agenda » : rendez-vous seulement
+                    // « -fond » : attend que l'appli passe en arrière-plan, puis fait comme si le Mac l'avait réveillée
+                    if args.contains("-fond") {
+                        while UIApplication.shared.applicationState != .background { try? await Task.sleep(for: .milliseconds(300)) }
+                        for r in [Raison.regulier, .mac] {
+                            let t = Date(), dit = await app.backgroundSend(r)
+                            print("FOND \(r.rawValue) \(UIApplication.shared.applicationState == .background) \(String(format: "%.1f", Date().timeIntervalSince(t))) s : \(dit) | journal : \(app.envois.first?.raison.rawValue ?? "vide")")
+                            try? await Task.sleep(for: .seconds(1))
+                        }
+                    }
                     if args.contains("-agenda-essai") { await Agenda.ici.essai() }
                     if args.contains("-agenda") { await app.syncAgenda(); print("AGENDA \(app.envois.first?.resultat ?? "rien")") }
                     // Demande d'accès à Santé seule (vérifie que tous les types sont acceptés par iOS)
