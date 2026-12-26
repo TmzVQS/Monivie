@@ -1,5 +1,4 @@
 import Foundation
-import BackgroundTasks
 import Observation
 import Security
 import UIKit
@@ -10,9 +9,23 @@ import MoniKit
 @Observable
 @MainActor
 final class AppModel {
+    static let shared = AppModel()
+
     /// Jumelages, chacun facultatif : DomoTech sur Mac (tout), Moni-vie (la santé) et Moni-sport (les entraînements et leur tracé GPS).
     var pairings: [Target: Pairing] = Dictionary(uniqueKeysWithValues: Target.allCases.compactMap { t in Keychain.load(t).map { (t, $0) } })
     var anyPaired: Bool { !pairings.isEmpty }
+    /// Jumelages de l'ancien protocole : plus utilisés, à refaire une fois.
+    func outdated(_ t: Target) -> Bool { t != .mac && pairings[t].map { ($0.version ?? 1) < 2 } ?? false }
+    private var usable: [Target] { Target.allCases.filter { pairings[$0] != nil && !outdated($0) } }
+    var envois = Envoi.lit()
+    /// Rendez-vous de DomoTech dans le calendrier de l'iPhone.
+    var agenda: Bool = Agenda.actif {
+        didSet {
+            UserDefaults.standard.set(agenda, forKey: "agenda")
+            if agenda { Task { await syncAgenda() } } else { Agenda.ici.retire() }
+        }
+    }
+    private var agendaEncore = false
     var sending = false
     var step = ""
     var progress: Double = 0
@@ -28,9 +41,9 @@ final class AppModel {
     var cycle: Bool = UserDefaults.standard.bool(forKey: "cycle") {
         didSet { UserDefaults.standard.set(cycle, forKey: "cycle") }
     }
-    /** Option : envoi régulier quand l'iPhone est en charge et sur le Wi-Fi (désactivé par défaut). */
-    var nightSend: Bool = UserDefaults.standard.bool(forKey: "nuit") {
-        didSet { UserDefaults.standard.set(nightSend, forKey: "nuit"); NightSend.schedule(enabled: nightSend) }
+    /** Option : envoi régulier quand l'iPhone est en charge et sur le Wi-Fi (activé par défaut). */
+    var nightSend: Bool = UserDefaults.standard.object(forKey: "nuit") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(nightSend, forKey: "nuit"); TachesDeFond.prevoit() }
     }
 
     let health = Health()
@@ -38,6 +51,12 @@ final class AppModel {
     init() {
         // Nouveaux entraînements ou mesures : Santé réveille l'appli, qui envoie (si Android est joignable)
         health.watch { [weak self] in await self?.healthChanged() }
+        // Le Mac fait signe par Bluetooth : à préparer dès le lancement, iOS rouvre l'appli pour ça
+        Reveil.ici.signal = { [weak self] quoi in
+            guard let self else { return }
+            if quoi == 2 { await self.enArrierePlan { await self.syncAgenda() } } else { await self.backgroundSend(.mac) }
+        }
+        Reveil.ici.suit(pairings[.mac])
     }
 
     /// Dernier envoi complet (tout l'historique), par appli : un par mois, sinon seulement les 7 derniers jours.
@@ -48,25 +67,67 @@ final class AppModel {
     /// on suit donc le réglage « Envoyer à l'ouverture » (au plus une fois par heure) ; appli fermée (réveillée par Santé), on envoie.
     func healthChanged() async {
         if UIApplication.shared.applicationState != .background { await sendIfDue(); return }
-        await backgroundSend()
+        await backgroundSend(.sante)
     }
 
-    /// Envoi discret en arrière-plan (pas d'alerte : on réessaiera à la prochaine occasion).
-    func backgroundSend() async {
-        guard anyPaired, !sending else { return }
-        if let d = lastSent, Date().timeIntervalSince(d) < 15 * 60 { return }
-        // Sans gestionnaire d'expiration, iOS tue l'appli si l'envoi dépasse le temps accordé en arrière-plan :
-        // l'envoi est alors annulé proprement (on réessaiera à la prochaine occasion) et la tâche rendue une seule fois
+    /// Demande à iOS le temps de finir. Sans gestionnaire d'expiration, il tuerait l'appli si le travail dépassait le temps
+    /// accordé : le travail est alors annulé proprement (on réessaiera à la prochaine occasion) et la tâche rendue une seule fois.
+    private func enArrierePlan(_ travail: @escaping @MainActor () async -> Void) async {
         var id = UIBackgroundTaskIdentifier.invalid
-        let work = Task { await send(quietlyIfAbsent: true) }
+        let work = Task { @MainActor in await travail() }
         id = UIApplication.shared.beginBackgroundTask(withName: "envoi-sante") {
             work.cancel()
             MainActor.assumeIsolated {
                 if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid }
             }
         }
-        await work.value
+        await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid }
+    }
+
+    /// Envoi appli fermée (pas d'alerte : le résultat va dans le journal). Renvoie ce qui s'est passé, en clair.
+    @discardableResult
+    func backgroundSend(_ raison: Raison) async -> String {
+        guard !usable.isEmpty else { return "Aucun appareil relié : ouvrez Moni-vie." }
+        guard !sending else { return "Un envoi est déjà en cours." }
+        // Demandé par quelqu'un : presque toujours. Tout seul : au plus toutes les 15 minutes
+        let pause: TimeInterval = raison == .mac || raison == .raccourci ? 45 : 15 * 60
+        if let d = lastSent, Date().timeIntervalSince(d) < pause { return "Déjà envoyé à l'instant." }
+        var dit = ""
+        await enArrierePlan { [self] in
+            guard UIApplication.shared.isProtectedDataAvailable else {
+                // iOS ferme Santé à clé quand l'iPhone est verrouillé ; le calendrier, lui, peut être mis à jour
+                await syncAgenda(verrouille: true)
+                dit = "iPhone verrouillé : Santé est illisible, l'envoi se fera plus tard."
+                note(raison, dit, false)
+                return
+            }
+            dit = await send(raison)
+        }
+        TachesDeFond.prevoit()
+        return dit
+    }
+
+    private func note(_ r: Raison, _ t: String, _ ok: Bool) { envois = Envoi.ajoute(Envoi(date: Date(), raison: r, resultat: t, reussi: ok)) }
+
+    /// Rendez-vous du Mac vers le calendrier de l'iPhone.
+    func syncAgenda(verrouille: Bool = false) async {
+        guard let p = pairings[.mac] else { return }
+        // Un envoi en cours s'en occupe déjà ; un changement arrivé entre-temps est repris à la fin
+        if sending { agendaEncore = true; return }
+        var link = Link(pairing: p, target: .mac)
+        guard (try? await link.locate()) != nil else { return }
+        await syncAgenda(link, verrouille: verrouille)
+    }
+
+    private func syncAgenda(_ link: Link, verrouille: Bool = false) async {
+        let pret = await Agenda.ici.pret(demande: UIApplication.shared.applicationState == .active)
+        guard pret || verrouille else { return }
+        guard let r = try? await link.agenda(empreinte: pret ? Agenda.ici.empreinte : nil, verrouille: verrouille), r.etat == "pret", let l = r.evenements, let e = r.empreinte else { return }
+        do {
+            let n = try Agenda.ici.applique(l, empreinte: e)
+            if n > 0 { note(UIApplication.shared.applicationState == .active ? .ouverture : .mac, "Calendrier : \(n) rendez-vous mis à jour", true) }
+        } catch { note(.mac, "Calendrier : " + error.localizedDescription, false) }
     }
 
     /// Jumelage réussi (code vérifié sur les deux écrans).
@@ -74,41 +135,44 @@ final class AppModel {
         Keychain.save(p, target)
         pairings[target] = p
         error = nil
-        if target == .mac { UserDefaults.standard.set(true, forKey: "relieMac") }
+        if target == .mac { UserDefaults.standard.set(true, forKey: "relieMac"); Agenda.ici.oublie(); Reveil.ici.suit(p) }
         // Le prochain envoi part tout de suite, avec tout l'historique pour cette appli
         lastSent = nil
         UserDefaults.standard.removeObject(forKey: "dernierEnvoi"); UserDefaults.standard.removeObject(forKey: Self.fullKey(target))
-    }
-
-    /// Ancien jumelage par lien (QR code de Moni-vie).
-    func pair(link: String) -> String? {
-        guard let p = Pairing(link: link) else { return "Ce QR code ne vient pas de Moni-vie (Réglages › iPhone et Apple Watch)." }
-        paired(p, target: .vie)
-        return nil
     }
 
     func unpair(_ t: Target) {
         Keychain.delete(t)
         pairings[t] = nil
         UserDefaults.standard.removeObject(forKey: Self.fullKey(t))
-        if t == .mac { UserDefaults.standard.set(false, forKey: "relieMac") }
+        if t == .mac { UserDefaults.standard.set(false, forKey: "relieMac"); Agenda.ici.oublie(); Reveil.ici.suit(nil) }
         if pairings.isEmpty {
             lastSent = nil; lastSummary = ""
             UserDefaults.standard.removeObject(forKey: "dernierEnvoi"); UserDefaults.standard.removeObject(forKey: "resume")
         }
     }
 
-    /// À l'ouverture : envoi automatique si le dernier date d'il y a plus d'une heure.
+    /// À l'ouverture : envoi automatique si le dernier date d'il y a plus de 10 minutes, sinon au moins le calendrier.
     func sendIfDue() async {
-        guard autoSend, anyPaired, !sending else { return }
-        if let d = lastSent, Date().timeIntervalSince(d) < 3600 { return }
-        await send(quietlyIfAbsent: true)
+        guard !usable.isEmpty, !sending else { return }
+        if !autoSend || lastSent.map({ Date().timeIntervalSince($0) < 600 }) ?? false { await syncAgenda(); return }
+        await send(.ouverture)
     }
 
     /// Envoie à chaque appli reliée : tout à DomoTech sur Mac ; la santé à Moni-vie, les entraînements et leurs tracés à Moni-sport.
-    func send(quietlyIfAbsent: Bool = false) async {
-        let targets = Target.allCases.filter { pairings[$0] != nil }
-        guard !targets.isEmpty, !sending else { return }
+    /// Le résultat (en clair) va aussi dans le journal ; seul un envoi à la main affiche une alerte si l'appareil est absent.
+    @discardableResult
+    func send(_ raison: Raison = .main) async -> String {
+        let r = await envoie(raison)
+        if !r.0.isEmpty { note(raison, r.0, r.1) }
+        if agendaEncore { agendaEncore = false; await syncAgenda() }
+        return r.0
+    }
+
+    private func envoie(_ raison: Raison) async -> (String, Bool) {
+        let ferme = UIApplication.shared.applicationState == .background
+        let targets = usable
+        guard !targets.isEmpty, !sending else { return ("", false) }
         sending = true; error = nil; progress = 0
         UIApplication.shared.isIdleTimerDisabled = true
         defer { sending = false; step = ""; UIApplication.shared.isIdleTimerDisabled = false }
@@ -120,20 +184,20 @@ final class AppModel {
             let demo = false
             #endif
             if !demo {
-                try await health.authorize { [weak self] in
+                try await health.authorize(background: ferme) { [weak self] in
                     self?.step = "Autorisez l'accès à Santé dans la fenêtre d'iOS…"
                 }
             }
         } catch {
-            self.error = error.localizedDescription
-            return
+            if !ferme { self.error = error.localizedDescription }
+            return (error.localizedDescription, false)
         }
         var parts: [String] = [], problems: [String] = []
         var absent = 0
         for (i, t) in targets.enumerated() {
             let base = Double(i) / Double(targets.count), span = 1 / Double(targets.count)
             do {
-                parts.append(try await send(to: t) { [weak self] f in self?.progress = base + span * f })
+                parts.append(try await send(to: t, partiel: ferme) { [weak self] f in self?.progress = base + span * f })
             } catch {
                 if case LinkError.notFound = error { absent += 1 }
                 problems.append(error.localizedDescription)
@@ -144,23 +208,26 @@ final class AppModel {
             lastSent = Date(); lastSummary = parts.joined(separator: " · ")
             UserDefaults.standard.set(lastSent, forKey: "dernierEnvoi"); UserDefaults.standard.set(lastSummary, forKey: "resume")
         }
-        // Envoi automatique et Android absent, ou envoi coupé par iOS (arrière-plan) : pas d'alerte, on réessaiera
-        if quietlyIfAbsent && (absent == problems.count || Task.isCancelled) { return }
-        if !problems.isEmpty { error = problems.joined(separator: "\n") }
+        if Task.isCancelled { return (parts.isEmpty ? "Coupé par iOS avant la fin, on réessaiera." : lastSummary, !parts.isEmpty) }
+        // Envoi automatique et appareil absent, ou appli fermée : pas d'alerte, on réessaiera
+        if !problems.isEmpty, raison == .main || !(ferme || absent == problems.count) { error = problems.joined(separator: "\n") }
+        return ((parts + problems).joined(separator: " · "), !parts.isEmpty)
     }
 
     /// Un envoi vers une appli ; [progress] de 0 à 1.
-    private func send(to t: Target, progress: @escaping (Double) -> Void) async throws -> String {
+    private func send(to t: Target, partiel: Bool, progress: @escaping (Double) -> Void) async throws -> String {
         guard var p = pairings[t] else { return "" }
         step = "Recherche de \(t.appName)…"
         var link = Link(pairing: p, target: t)
         try await link.locate()
         if link.pairing != p { p = link.pairing; Keychain.save(p, t); pairings[t] = p }
+        if t == .mac { step = "DomoTech : calendrier…"; await syncAgenda(link) }
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-demo") { return try await sendDemo(link, t) }
         #endif
         // Tout l'historique au premier envoi puis une fois par mois ; sinon les 7 derniers jours
-        let full = lastFull(t).map { Date().timeIntervalSince($0) > 30 * 86_400 } ?? true
+        // (jamais tout l'historique appli fermée : iOS ne laisse qu'une trentaine de secondes)
+        let full = !partiel && (lastFull(t).map { Date().timeIntervalSince($0) > 30 * 86_400 } ?? true)
         let cal = Calendar.current
         let fromDay = cal.startOfDay(for: cal.date(byAdding: .day, value: -7, to: Date())!)
         let since = full ? health.store.earliestPermittedSampleDate() : cal.date(byAdding: .day, value: -1, to: fromDay)!
@@ -279,31 +346,4 @@ enum Keychain {
     }
 
     static func delete(_ t: Target) { SecItemDelete(base(t) as CFDictionary) }
-}
-
-/// Envoi de nuit (option) : une tâche de fond qu'iOS ne lance que l'iPhone branché et sur le réseau.
-enum NightSend {
-    static let id = "io.github.tmzvqs.monivie.nuit"
-
-    static func register(_ model: AppModel) {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: nil) { task in
-            guard let task = task as? BGProcessingTask else { task.setTaskCompleted(success: false); return }
-            let work = Task { @MainActor in
-                await model.backgroundSend()
-                task.setTaskCompleted(success: true)
-                schedule(enabled: model.nightSend)
-            }
-            task.expirationHandler = { work.cancel() }
-        }
-    }
-
-    static func schedule(enabled: Bool) {
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: id)
-        guard enabled else { return }
-        let r = BGProcessingTaskRequest(identifier: id)
-        r.requiresExternalPower = true          // jamais sur batterie
-        r.requiresNetworkConnectivity = true
-        r.earliestBeginDate = Date().addingTimeInterval(4 * 3600)
-        try? BGTaskScheduler.shared.submit(r)
-    }
 }

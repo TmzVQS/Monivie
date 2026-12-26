@@ -8,10 +8,8 @@ struct MonivieApp: App {
     @Environment(\.scenePhase) private var phase
 
     init() {
-        let model = AppModel()
-        _app = State(initialValue: model)
-        // À enregistrer avant la fin du lancement (exigence d'iOS), même si l'option est coupée
-        NightSend.register(model)
+        _app = State(initialValue: AppModel.shared)
+        TachesDeFond.enregistre()
     }
 
     var body: some Scene {
@@ -21,13 +19,15 @@ struct MonivieApp: App {
                 .tint(.monivie)
                 .onChange(of: phase) { _, p in
                     if p == .active { Task { await app.sendIfDue() } }
-                    if p == .background { NightSend.schedule(enabled: app.nightSend) }
+                    if p == .background { TachesDeFond.prevoit() }
                 }
                 #if DEBUG
-                // Versions de test : jumelage par argument (« -pair monivie://relier?… »), pour les essais au simulateur
+                // Versions de test : jumelage par argument, pour les essais au simulateur
                 .task {
                     let args = ProcessInfo.processInfo.arguments
-                    if let i = args.firstIndex(of: "-pair"), i + 1 < args.count { _ = app.pair(link: args[i + 1]); await app.sendIfDue() }
+                    // « -agenda » : rendez-vous seulement
+                    if args.contains("-agenda-essai") { await Agenda.ici.essai() }
+                    if args.contains("-agenda") { await app.syncAgenda(); print("AGENDA \(app.envois.first?.resultat ?? "rien")") }
                     // Demande d'accès à Santé seule (vérifie que tous les types sont acceptés par iOS)
                     if args.contains("-sante") {
                         do { try await app.health.authorize(); print("SANTE-OK") } catch { print("SANTE-ERREUR \(error)") }
@@ -144,12 +144,25 @@ struct HomeView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            if let p = app.pairings[t] {
+            if let p = app.pairings[t], app.outdated(t) {
+                Label("Liaison à refaire une fois", systemImage: "lock.trianglebadge.exclamationmark").font(.subheadline).foregroundStyle(.orange)
+                Text("La liaison avec « \(p.name) » est maintenant mieux protégée. Mettez \(t.appName) à jour sur Android (\(t == .vie ? "1.11" : "1.5") ou plus récente), puis reliez à nouveau. Rien n'est perdu ; en attendant, l'iPhone ne lui envoie plus rien.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Button { pairing = t } label: { Label("Relier à nouveau", systemImage: "link").frame(maxWidth: .infinity).padding(.vertical, 6) }.buttonStyle(.borderedProminent).tint(t.color)
+            } else if let p = app.pairings[t] {
                 Label("Relié à « \(p.name) »", systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(.green)
                 HStack {
                     Button("Relier à nouveau") { pairing = t }.font(.subheadline)
                     Spacer()
                     Button("Délier", role: .destructive) { confirmUnpair = t }.font(.subheadline)
+                }
+                if t == .mac {
+                    @Bindable var app = app
+                    Divider()
+                    Toggle("Rendez-vous dans le calendrier", isOn: $app.agenda)
+                    Text(app.agenda && Agenda.ici.refuse ? "Moni-vie n'a pas accès au calendrier : Réglages › Apps › Moni-vie › Calendriers › « Accès complet »."
+                         : "Les rendez-vous de DomoTech arrivent dans un calendrier « DomoTech » de l'app Calendrier, avec leurs rappels. Changez-les sur le Mac : ici, ils seraient remplacés.")
+                        .font(.caption).foregroundStyle(app.agenda && Agenda.ici.refuse ? Color.orange : .secondary)
                 }
             } else {
                 Text(t.howTo + " Puis touchez « Relier » ici : les deux écrans afficheront le même code.")
@@ -184,6 +197,21 @@ struct HomeView: View {
                 }.buttonStyle(.borderedProminent)
             }
             if let e = app.error { Text(e).font(.footnote).foregroundStyle(.red) }
+            if !app.envois.isEmpty {
+                Divider()
+                DisclosureGroup("Derniers envois") {
+                    ForEach(app.envois.prefix(12)) { e in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Image(systemName: e.reussi ? "checkmark.circle.fill" : "clock.arrow.circlepath").foregroundStyle(e.reussi ? .green : .orange)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(e.date.formatted(.dateTime.weekday(.wide).hour().minute()) + ", " + e.raison.texte).font(.footnote.weight(.medium))
+                                Text(e.resultat).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }.padding(.top, 8)
+                    }
+                }.font(.subheadline)
+            }
         }
     }
 
@@ -210,11 +238,20 @@ struct HomeView: View {
     private var settingsCard: some View {
         @Bindable var app = app
         return Card {
-            Toggle("Envoyer à l'ouverture de l'appli", isOn: $app.autoSend)
-            Text("Au plus une fois par heure, si le Mac ou le téléphone Android est sur le même Wi-Fi. Après un entraînement, une nuit ou une pesée, l'iPhone envoie aussi tout seul, appli fermée (sur Android, activez « Toujours prêt »).").font(.caption).foregroundStyle(.secondary)
+            Text("Envois automatiques").font(.headline)
+            Text("Appli fermée, l'iPhone envoie tout seul : après un entraînement, une nuit ou une pesée, environ une fois par heure quand vous marchez, et quand vous le demandez depuis DomoTech sur le Mac (Bluetooth activé). Il doit être déverrouillé : iOS ferme Santé à clé sinon. Sur Android, activez « Toujours prêt ».").font(.caption).foregroundStyle(.secondary)
+            if UIApplication.shared.backgroundRefreshStatus != .available {
+                Label("« Actualiser en arrière-plan » est coupé pour Moni-vie : les envois automatiques seront rares. Réglages › Général › Actualiser en arrière-plan.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+            }
+            Text("Ne fermez pas Moni-vie en la faisant glisser vers le haut : iOS arrête alors tous ses envois jusqu'à la prochaine ouverture.").font(.caption).foregroundStyle(.secondary)
             Divider()
-            Toggle("Envoyer aussi la nuit, en charge", isOn: $app.nightSend)
-            Text("Pour que les pas et le pouls arrivent même sans entraînement. Seulement quand l'iPhone est branché et sur le Wi-Fi (iOS choisit le moment, souvent la nuit) : aucun effet sur la batterie.").font(.caption).foregroundStyle(.secondary)
+            Toggle("Envoyer à l'ouverture de l'appli", isOn: $app.autoSend)
+            Divider()
+            Toggle("Envoyer aussi en charge", isOn: $app.nightSend)
+            Text("Une fois de plus quand l'iPhone est branché et sur le Wi-Fi : aucun effet sur la batterie.").font(.caption).foregroundStyle(.secondary)
+            Divider()
+            Text("À heure fixe").font(.subheadline.weight(.medium))
+            Text("Dans l'app Raccourcis, une automatisation (« Heure de la journée », « Arrivée »…) peut lancer « Envoyer ma santé ». Dites aussi à Siri : « Envoyer ma santé avec Moni-vie ».").font(.caption).foregroundStyle(.secondary)
             Divider()
             Toggle("Suivi du cycle menstruel", isOn: $app.cycle)
             Text("Règles, ovulation, température basale. Santé vous demandera l'accès au prochain envoi.").font(.caption).foregroundStyle(.secondary)

@@ -58,8 +58,7 @@ public enum Box {
     public static func inflate(_ d: Data) throws -> Data { try (d as NSData).decompressed(using: .zlib) as Data }
 }
 
-/// Lien de jumelage lu dans le QR code de Moni-vie Android :
-/// `monivie://relier?k=<clé base64url>&h=<adresse>&p=<port>&n=<nom>`.
+/// Un appareil relié : sa clé et où le trouver.
 public struct Pairing: Equatable, Codable {
     public var key: Data
     public var host: String
@@ -67,21 +66,10 @@ public struct Pairing: Equatable, Codable {
     public var name: String
     /// Nom du téléphone sur le Wi-Fi (Bonjour), pour le retrouver si son adresse change.
     public var service: String?
+    /// Version du protocole au jumelage ; absente : l'ancien, moins protégé, à refaire.
+    public var version: Int?
 
-    public init(key: Data, host: String, port: Int, name: String, service: String? = nil) {
-        self.key = key; self.host = host; self.port = port; self.name = name; self.service = service
-    }
-
-    public init?(link: String) {
-        guard let u = URLComponents(string: link), u.scheme == "monivie", u.host == "relier" else { return nil }
-        func q(_ n: String) -> String? { u.queryItems?.first { $0.name == n }?.value }
-        guard var k = q("k") else { return nil }
-        k = k.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        while k.count % 4 != 0 { k += "=" }
-        guard let key = Data(base64Encoded: k), key.count == 32 else { return nil }
-        self.key = key
-        host = q("h") ?? ""
-        port = Int(q("p") ?? "") ?? 47821
-        name = q("n") ?? "Android"
+    public init(key: Data, host: String, port: Int, name: String, service: String? = nil, version: Int? = 2) {
+        self.key = key; self.host = host; self.port = port; self.name = name; self.service = service; self.version = version
     }
 }

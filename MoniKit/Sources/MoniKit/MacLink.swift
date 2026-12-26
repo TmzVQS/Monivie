@@ -1,9 +1,10 @@
 import CryptoKit
 import Foundation
 
-/// Liaison avec DomoTech sur Mac (protocole v2, décrit dans `mac/moteur/src/iphone.rs` de TmzVQS/DomoTech).
+/// Liaison avec DomoTech sur Mac, Moni-vie et Moni-sport sur Android (protocole v2, décrit dans `mac/moteur/src/iphone.rs`
+/// de TmzVQS/DomoTech et dans `LinkV2.kt` de TmzVQS/Monivie).
 ///
-/// Par rapport au jumelage avec Android : l'iPhone s'engage sur sa clé (empreinte) avant de voir celle du Mac, pour
+/// Par rapport au premier protocole d'Android : l'iPhone s'engage sur sa clé (empreinte) avant de voir celle du Mac, pour
 /// que personne ne puisse chercher une clé qui donnerait le même code ; et chaque message porte un numéro croissant
 /// et un sceau, pour qu'un message copié sur le réseau ne puisse pas être renvoyé.
 public enum MacPairing {
@@ -14,11 +15,20 @@ public enum MacPairing {
 
     public static func randomSalt() -> Data { SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) } }
 
+    /// Identifiant Bluetooth par lequel le Mac réveille l'iPhone, tiré de la clé commune ([what] : « service » ou « signal »).
+    public static func wakeID(key: Data, _ what: String) -> String {
+        var b = Array(HMAC<SHA256>.authenticationCode(for: Data("reveil\n\(what)".utf8), using: SymmetricKey(data: key)).prefix(16))
+        b[6] = b[6] & 0x0f | 0x40; b[8] = b[8] & 0x3f | 0x80
+        return NSUUID(uuidBytes: b).uuidString
+    }
+
     public static func sharedKey(mine: P256.KeyAgreement.PrivateKey, macPub: Data) throws -> Data {
         let secret = try mine.sharedSecretFromKeyAgreement(with: P256.KeyAgreement.PublicKey(x963Representation: macPub))
         return secret.hkdfDerivedSymmetricKey(using: SHA256.self, salt: salt, sharedInfo: mine.publicKey.x963Representation + macPub, outputByteCount: 32)
             .withUnsafeBytes { Data($0) }
     }
+
+    static func seal(_ head: String, key: Data) -> Data { Data(HMAC<SHA256>.authenticationCode(for: Data(("sceau\n" + head).utf8), using: SymmetricKey(data: key))) }
 }
 
 /// Un message chiffré vers le Mac : en-têtes, corps, et de quoi lire la réponse.
@@ -35,8 +45,7 @@ public struct MacMessage {
         head = "\(path)\n\(counter)\n\(kind)\n\(since)\n\(device)\n\(size)"
         self.key = key
         body = try Box.seal(plain, key: key, path: head)
-        let mac = HMAC<SHA256>.authenticationCode(for: Data(("sceau\n" + head).utf8), using: SymmetricKey(data: key))
-        headers = ["X-Compteur": String(counter), "X-Envoi": kind, "X-Depuis": since, "X-Appareil": device, "X-Sceau": Data(mac).base64EncodedString()]
+        headers = ["X-Compteur": String(counter), "X-Envoi": kind, "X-Depuis": since, "X-Appareil": device, "X-Sceau": MacPairing.seal(head, key: key).base64EncodedString()]
     }
 
     public func open(_ answer: Data) throws -> Data { try Box.open(answer, key: key, path: "reponse\n" + head) }

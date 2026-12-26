@@ -114,27 +114,30 @@ final class Health {
         return s
     }
 
-    /// Santé prévient l'appli (même en arrière-plan) quand un entraînement ou une nuit de sommeil arrive.
+    /// Santé prévient l'appli (même fermée) quand un entraînement, une nuit ou une pesée arrive, et au plus une fois par heure
+    /// quand il y a de nouveaux pas : c'est ce qui garde les données à jour dans la journée.
     func watch(_ changed: @escaping @MainActor () async -> Void) {
         guard available else { return }
-        for type in [HKObjectType.workoutType(), HKCategoryType(.sleepAnalysis), HKQuantityType(.bodyMass)] as [HKSampleType] {
+        for type in [HKObjectType.workoutType(), HKCategoryType(.sleepAnalysis), HKQuantityType(.bodyMass), HKQuantityType(.stepCount)] as [HKSampleType] {
             let q = HKObserverQuery(sampleType: type, predicate: nil) { _, done, error in
                 guard error == nil else { done(); return }
                 Task { @MainActor in await changed(); done() }
             }
             store.execute(q)
-            store.enableBackgroundDelivery(for: type, frequency: .immediate) { _, _ in }
+            store.enableBackgroundDelivery(for: type, frequency: type == HKQuantityType(.stepCount) ? .hourly : .immediate) { _, _ in }
         }
     }
 
     /// Accès en lecture à Santé. Déjà demandé : on passe tout de suite. Sinon iOS affiche sa fenêtre ;
     /// si rien ne se passe en 3 minutes (fenêtre jamais affichée), on abandonne avec un message au lieu d'attendre sans fin.
     @MainActor
-    func authorize(asking: @escaping @MainActor () -> Void = {}) async throws {
+    func authorize(background: Bool = false, asking: @escaping @MainActor () -> Void = {}) async throws {
         let status: HKAuthorizationRequestStatus = await withCheckedContinuation { cont in
             store.getRequestStatusForAuthorization(toShare: [], read: readTypes) { s, _ in cont.resume(returning: s) }
         }
         if status == .unnecessary { return }
+        // Appli fermée : iOS n'afficherait rien
+        if background { throw HealthError.openApp }
         asking()
         let once = Once()
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
@@ -466,9 +469,10 @@ final class Health {
 }
 
 enum HealthError: LocalizedError {
-    case noAnswer
+    case noAnswer, openApp
     var errorDescription: String? {
-        "Santé n'a pas répondu. Touchez « Envoyer maintenant » ; si la fenêtre d'autorisation n'apparaît pas, fermez l'appli et rouvrez-la."
+        self == .openApp ? "Ouvrez Moni-vie une fois : Santé doit autoriser de nouvelles mesures."
+            : "Santé n'a pas répondu. Touchez « Envoyer maintenant » ; si la fenêtre d'autorisation n'apparaît pas, fermez l'appli et rouvrez-la."
     }
 }
 

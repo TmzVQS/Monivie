@@ -9,8 +9,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "1.5.0"
-    CURRENT_PROJECT_VERSION: "10"
+    MARKETING_VERSION: "1.6.0"
+    CURRENT_PROJECT_VERSION: "11"
     SWIFT_VERSION: "5.0"
     # Équipe : ton compte Apple connecté dans Xcode (local.xcconfig, jamais versionné)
     CODE_SIGN_STYLE: Automatic
@@ -47,12 +47,14 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_NSHealthShareUsageDescription: "Moni-vie lit vos données de Santé (pas, sommeil, cœur, poids, entraînements et leurs tracés…) pour les envoyer à votre Mac ou à votre téléphone Android, chiffrées, par le Wi-Fi de la maison. Rien ne part sur Internet."
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Pour ranger les rendez-vous de DomoTech (sur votre Mac) dans un calendrier « DomoTech » de l'iPhone. Vos autres calendriers ne sont ni modifiés ni envoyés."
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Pour que votre Mac puisse demander des données à jour quand Moni-vie est fermée. Aucune donnée ne passe par le Bluetooth."
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Pour trouver votre Mac ou votre téléphone Android sur le Wi-Fi de la maison et lui envoyer vos données de Santé."
     info:
       path: Monivie/Info.plist
       properties:
         NSBonjourServices: [_domotech._tcp, _monivie._tcp, _monisport._tcp]
-        UIBackgroundModes: [fetch, processing]
-        BGTaskSchedulerPermittedIdentifiers: [io.github.tmzvqs.monivie.nuit]
+        UIBackgroundModes: [fetch, processing, bluetooth-central]
+        BGTaskSchedulerPermittedIdentifiers: [io.github.tmzvqs.monivie.nuit, io.github.tmzvqs.monivie.actualise]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

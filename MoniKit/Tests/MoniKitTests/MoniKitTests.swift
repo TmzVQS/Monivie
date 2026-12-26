@@ -18,13 +18,19 @@ final class MoniKitTests: XCTestCase {
         XCTAssertEqual(ExportBuilder.num(4523), "4523")
     }
 
-    func testPairingLink() {
-        let k = key.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-        let p = Pairing(link: "monivie://relier?k=\(k)&h=192.168.1.20&p=47821&n=Pixel%206a")
-        XCTAssertEqual(p?.key, key)
-        XCTAssertEqual(p?.host, "192.168.1.20")
-        XCTAssertEqual(p?.name, "Pixel 6a")
-        XCTAssertNil(Pairing(link: "https://exemple.fr"))
+    /// Un jumelage gardé par une version d'avant se relit, et se reconnaît (à refaire).
+    func testOldPairing() throws {
+        let old = #"{"key":"AAEC","host":"192.168.1.20","port":47821,"name":"Pixel"}"#
+        XCTAssertNil(try JSONDecoder().decode(Pairing.self, from: Data(old.utf8)).version)
+        let new = Pairing(key: key, host: "h", port: 1, name: "n")
+        XCTAssertEqual(try JSONDecoder().decode(Pairing.self, from: JSONEncoder().encode(new)).version, 2)
+    }
+
+    /// Les mêmes valeurs sont vérifiées par DomoTech (Mac) et Moni-vie (Android).
+    func testSharedValues() {
+        XCTAssertEqual(MacPairing.seal("/v2/envoi\n42\ncomplet\n2026-12-20\niPhone\n100", key: key).map { String(format: "%02x", $0) }.joined(), "fd98d3766b8f59e37e449f2e2328fa3558b50cda2a7f974b721fc5df3871e33b")
+        XCTAssertEqual(MacPairing.wakeID(key: key, "service"), "0FC17DDF-C3D5-48E6-9DA2-4DC2C4C6D877")
+        XCTAssertEqual(PairingCrypto.code(key), "558419")
     }
 
     func testBoxRoundTripAndTamper() throws {

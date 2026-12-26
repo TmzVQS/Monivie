@@ -13,7 +13,7 @@ enum LinkError: LocalizedError {
         switch self {
         case .notFound(.mac): "DomoTech introuvable sur le Wi-Fi : le Mac est-il allumé, DomoTech ouvert, sur le même Wi-Fi que l'iPhone ?"
         case .refused(.mac): "DomoTech a refusé l'envoi : reliez à nouveau l'iPhone (sur le Mac : DomoTech › Relier)."
-        case .notFound(let t): "\(t.appName) introuvable sur le Wi-Fi. Ouvrez \(t.appName) sur le téléphone Android (ou activez « Toujours prêt »), sur le même Wi-Fi que l'iPhone."
+        case .notFound(let t): "\(t.appName) introuvable sur le Wi-Fi. Ouvrez \(t.appName) (à jour) sur le téléphone Android, ou activez « Toujours prêt », sur le même Wi-Fi que l'iPhone."
         case .refused(let t): "\(t.appName) a refusé l'envoi : reliez-les à nouveau (\(t.appName) › Réglages › iPhone et Apple Watch › Relier un iPhone)."
         case .server(let m): m
         case .unreachable: "Appareil injoignable sur le Wi-Fi : vérifiez que les deux sont sur le même réseau."
@@ -128,9 +128,11 @@ enum Target: String, CaseIterable, Identifiable {
     var appName: String { switch self { case .mac: "DomoTech"; case .vie: "Moni-vie"; case .sport: "Moni-sport" } }
     var bonjour: String { switch self { case .mac: "_domotech._tcp"; case .vie: "_monivie._tcp"; case .sport: "_monisport._tcp" } }
     var port: Int { switch self { case .mac: 47823; case .vie: 47821; case .sport: 47822 } }
+    var refusPairing: String {
+        self == .mac ? "Le Mac n'accepte pas de jumelage. Sur le Mac : DomoTech › Relier › « Relier l'iPhone »."
+            : "Le téléphone n'accepte pas de jumelage. Sur Android : \(appName) à jour (\(self == .vie ? "1.11" : "1.5") ou plus récente), puis Réglages › iPhone et Apple Watch › « Relier un iPhone »."
+    }
     var keychainAccount: String { switch self { case .mac: "jumelage-mac"; case .vie: "jumelage-android"; case .sport: "jumelage-sport" } }
-    /// Version du protocole, en tête des chemins.
-    var api: String { self == .mac ? "/v2" : "/v1" }
 }
 
 struct Link {
@@ -142,7 +144,7 @@ struct Link {
     init(pairing: Pairing, target: Target) { self.pairing = pairing; self.target = target }
 
     private func ping(_ e: NWEndpoint) async -> Bool {
-        (try? await LocalHTTP.send(e, method: "GET", path: target.api + "/bonjour", timeout: 4))?.status == 200
+        (try? await LocalHTTP.send(e, method: "GET", path: "/v2/bonjour", timeout: 4))?.status == 200
     }
 
     /// Retrouve le téléphone : à sa dernière adresse, sinon sur le Wi-Fi (Bonjour, « _monivie._tcp » ou « _monisport._tcp »).
@@ -157,34 +159,30 @@ struct Link {
         throw LinkError.notFound(target)
     }
 
-    private func post(_ path: String, body: Data, headers: [String: String] = [:]) async throws -> Data {
+    /// Chaque message a son numéro et son sceau (voir `MacMessage`).
+    private func post(_ path: String, body: Data, headers: [String: String] = [:], timeout: TimeInterval = 900) async throws -> Data {
         guard let e = endpoint else { throw LinkError.notFound(target) }
-        if target == .mac { return try await postMac(e, path, body: body, headers: headers) }
-        var h = headers
-        h["Content-Type"] = "application/octet-stream"
-        let r = try await LocalHTTP.send(e, method: "POST", path: path, headers: h,
-                                         body: try Box.seal(body, key: pairing.key, path: path), timeout: 900)
+        let cle = target == .mac ? "compteurMac" : "compteur-" + target.rawValue
+        let counter = MacMessage.next(after: Int64(UserDefaults.standard.integer(forKey: cle)))
+        UserDefaults.standard.set(Int(counter), forKey: cle)
+        let m = try MacMessage(path: path, plain: body, key: pairing.key, counter: counter, kind: headers["X-Envoi"] ?? "", since: headers["X-Depuis"] ?? "", device: headers["X-Appareil"] ?? "")
+        let r = try await LocalHTTP.send(e, method: "POST", path: path, headers: m.headers.merging(["Content-Type": "application/octet-stream"]) { a, _ in a }, body: m.body, timeout: timeout)
         if r.status == 401 { throw LinkError.refused(target) }
         guard r.status == 200 else { throw LinkError.server("Erreur de \(target.appName) (\(r.status)).") }
-        guard let plain = try? Box.open(r.body, key: pairing.key, path: path) else { throw LinkError.refused(target) }
-        return plain
-    }
-
-    /// Vers le Mac : chaque message a son numéro et son sceau (voir `MacMessage`).
-    private func postMac(_ e: NWEndpoint, _ path: String, body: Data, headers: [String: String]) async throws -> Data {
-        let counter = MacMessage.next(after: Int64(UserDefaults.standard.integer(forKey: "compteurMac")))
-        UserDefaults.standard.set(Int(counter), forKey: "compteurMac")
-        let m = try MacMessage(path: path, plain: body, key: pairing.key, counter: counter, kind: headers["X-Envoi"] ?? "", since: headers["X-Depuis"] ?? "", device: headers["X-Appareil"] ?? "")
-        let r = try await LocalHTTP.send(e, method: "POST", path: path, headers: m.headers.merging(["Content-Type": "application/octet-stream"]) { a, _ in a }, body: m.body, timeout: 900)
-        if r.status == 401 { throw LinkError.refused(target) }
-        guard r.status == 200 else { throw LinkError.server("Erreur de DomoTech (\(r.status)).") }
         guard let plain = try? m.open(r.body) else { throw LinkError.refused(target) }
         return plain
     }
 
+    /// Rendez-vous du Mac (seulement s'ils ont changé), et dit s'il faut attendre que l'iPhone soit déverrouillé.
+    func agenda(empreinte: String?, verrouille: Bool) async throws -> Agenda.Reponse {
+        var o: [String: Any] = ["calendrier": empreinte != nil, "verrouille": verrouille]
+        o["empreinte"] = empreinte
+        return try JSONDecoder().decode(Agenda.Reponse.self, from: try await post("/v2/agenda", body: try JSONSerialization.data(withJSONObject: o), timeout: 20))
+    }
+
     /// Séances qui ont déjà leur tracé sur Android (inutile de les renvoyer).
     func knownTracks() async throws -> Set<String> {
-        let d = try await post(target.api + "/etat", body: Data("{}".utf8))
+        let d = try await post("/v2/etat", body: Data("{}".utf8))
         let o = try JSONSerialization.jsonObject(with: d) as? [String: Any]
         return Set((o?["avecTrace"] as? [String]) ?? [])
     }
@@ -195,7 +193,7 @@ struct Link {
         var h = ["X-Envoi": tracks ? "traces" : "complet",
                  "X-Appareil": device.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "iPhone"]
         if let since { h["X-Depuis"] = since }
-        let d = try await post(target.api + "/envoi", body: try Box.deflate(zip), headers: h)
+        let d = try await post("/v2/envoi", body: try Box.deflate(zip), headers: h)
         let o = try JSONSerialization.jsonObject(with: d) as? [String: Any]
         if (o?["ok"] as? Bool) != true { throw LinkError.server((o?["message"] as? String) ?? "Échec de la réception.") }
         return (o?["message"] as? String) ?? ""
@@ -288,55 +286,38 @@ struct Pairer {
     private(set) var code = ""
     private(set) var id = ""
     private(set) var androidName = ""
-    private var proof: String { target.api + "/jumelage" }
 
     init(endpoint: NWEndpoint, target: Target) { self.endpoint = endpoint; self.target = target }
 
-    /// Envoie notre clé publique, reçoit celle du téléphone : les deux affichent alors le même code.
+    /// L'empreinte de notre clé d'abord, la clé elle-même une fois celle de l'autre appareil reçue (voir `MacPairing`).
     mutating func start(deviceName: String) async throws {
-        if target == .mac { try await startMac(deviceName: deviceName); return }
-        let body = try JSONSerialization.data(withJSONObject: ["pub": mine.publicKey.x963Representation.base64EncodedString(), "nom": deviceName])
-        let r = try await LocalHTTP.send(endpoint, method: "POST", path: "/v1/jumelage",
-                                         headers: ["Content-Type": "application/json"], body: body, timeout: 10)
-        let o = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any]
-        guard r.status == 200, let pub = (o?["pub"] as? String).flatMap({ Data(base64Encoded: $0) }), let id = o?["id"] as? String else {
-            throw LinkError.server((o?["erreur"] as? String) ?? "Le téléphone n'accepte pas de jumelage. Sur Android : \(target.appName) › Réglages › iPhone et Apple Watch › « Relier un iPhone ».")
-        }
-        key = try PairingCrypto.sharedKey(mine: mine, androidPub: pub)
-        code = PairingCrypto.code(key)
-        self.id = id
-        androidName = (o?["nom"] as? String) ?? "Android"
-    }
-
-    /// Mac : l'empreinte de notre clé d'abord, la clé elle-même une fois celle du Mac reçue (voir `MacPairing`).
-    private mutating func startMac(deviceName: String) async throws {
         let pub = mine.publicKey.x963Representation, salt = MacPairing.randomSalt()
         func ask(_ path: String, _ o: [String: String]) async throws -> [String: Any] {
             let r = try await LocalHTTP.send(endpoint, method: "POST", path: path, headers: ["Content-Type": "application/json"], body: try JSONSerialization.data(withJSONObject: o), timeout: 10)
             let a = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any] ?? [:]
-            guard r.status == 200 else { throw LinkError.server((a["erreur"] as? String) ?? "Le Mac n'accepte pas de jumelage. Sur le Mac : DomoTech › Relier › « Relier l'iPhone ».") }
+            guard r.status == 200 else { throw LinkError.server((a["erreur"] as? String) ?? target.refusPairing) }
             return a
         }
         let o = try await ask("/v2/jumelage", ["engagement": MacPairing.commitment(pub: pub, salt: salt).base64EncodedString(), "nom": deviceName])
-        guard let mac = (o["pub"] as? String).flatMap({ Data(base64Encoded: $0) }), let id = o["id"] as? String, id.allSatisfy(\.isHexDigit) else { throw LinkError.server("Réponse du Mac illisible.") }
+        guard let mac = (o["pub"] as? String).flatMap({ Data(base64Encoded: $0) }), let id = o["id"] as? String, id.allSatisfy(\.isHexDigit) else { throw LinkError.server("Réponse illisible.") }
         _ = try await ask("/v2/jumelage/\(id)/cle", ["pub": pub.base64EncodedString(), "sel": salt.base64EncodedString()])
         key = try MacPairing.sharedKey(mine: mine, macPub: mac)
         code = PairingCrypto.code(key)
         self.id = id
-        androidName = (o["nom"] as? String) ?? "Mac"
+        androidName = (o["nom"] as? String) ?? (target == .mac ? "Mac" : "Android")
     }
 
     /// Attend la confirmation sur l'autre écran (2 minutes au plus). true = relié.
     func waitForAcceptance() async throws -> Bool {
         for _ in 0..<120 {
             try await Task.sleep(for: .seconds(1))
-            guard let r = try? await LocalHTTP.send(endpoint, method: "GET", path: "\(proof)/\(id)", timeout: 5),
+            guard let r = try? await LocalHTTP.send(endpoint, method: "GET", path: "/v2/jumelage/\(id)", timeout: 5),
                   let o = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any] else { continue }
             switch o["etat"] as? String {
             case "accepte":
                 // Preuve : un message chiffré avec la clé commune (personne d'autre ne peut le fabriquer)
                 guard let p = (o["preuve"] as? String).flatMap({ Data(base64Encoded: $0) }),
-                      let plain = try? Box.open(p, key: key, path: proof), plain == Data("accepte".utf8) else { return false }
+                      let plain = try? Box.open(p, key: key, path: "/v2/jumelage"), plain == Data("accepte".utf8) else { return false }
                 return true
             case "refuse", "inconnu": return false
             default: continue
