@@ -35,7 +35,7 @@
 		FA77F1383DAB7DDC2DD10365 /* Reveil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reveil.swift; sourceTree = "<group>"; };
 		FEA10CD50196EB4DE8A8F75D /* Envois.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Envois.swift; sourceTree = "<group>"; };
 		FFFB0B522673A6E2DAE25583 /* MoniKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MoniKit; path = MoniKit; sourceTree = SOURCE_ROOT; };
-		"TEMP_961E2A5C-60F3-45D5-A9EC-2CF269EDF981" /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		"TEMP_8AFB0111-F950-442D-8617-DC145B8682AA" /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -119,10 +119,10 @@
 			path = Monivie;
 			sourceTree = "<group>";
 		};
-		"TEMP_DA45BDA5-ED5E-475C-B4B9-2E77D06BEE47" /* Monivie-iPhone */ = {
+		"TEMP_C52A9C1B-7A33-4C8D-A7C6-F52A4A08C3C4" /* Monivie-iPhone */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_961E2A5C-60F3-45D5-A9EC-2CF269EDF981" /* Base.xcconfig */,
+				"TEMP_8AFB0111-F950-442D-8617-DC145B8682AA" /* Base.xcconfig */,
 			);
 			path = "Monivie-iPhone";
 			sourceTree = "<group>";
@@ -245,7 +245,7 @@
 		};
 		89EB2008A3BA0B996CB6D135 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_961E2A5C-60F3-45D5-A9EC-2CF269EDF981" /* Base.xcconfig */;
+			baseConfigurationReference = "TEMP_8AFB0111-F950-442D-8617-DC145B8682AA" /* Base.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -279,7 +279,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -298,7 +298,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.7.0;
+				MARKETING_VERSION = 1.7.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -312,7 +312,7 @@
 		};
 		A24E626DFADA02EE79BAAC8B /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_961E2A5C-60F3-45D5-A9EC-2CF269EDF981" /* Base.xcconfig */;
+			baseConfigurationReference = "TEMP_8AFB0111-F950-442D-8617-DC145B8682AA" /* Base.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -346,7 +346,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -359,7 +359,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.7.0;
+				MARKETING_VERSION = 1.7.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

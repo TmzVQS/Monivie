@@ -290,6 +290,27 @@ struct AppareilView: View {
                     Text("Les rendez-vous de ce Mac vont dans un calendrier « DomoTech » de l'iPhone, avec leurs rappels. Changez-les sur le Mac : ici, ils seraient remplacés." + (app.macs.count > 1 ? " Un seul Mac à la fois remplit ce calendrier." : ""))
                 }
             }
+            if lien.target == .mac {
+                Section {
+                    LabeledContent("Demandes du Mac") {
+                        switch Reveil.ici.etat(lien) {
+                        case .connecte: Label("À portée", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        case .attend: Text("Mac pas à portée")
+                        case .coupe: Text("Bluetooth coupé").foregroundStyle(.orange)
+                        case .refuse: Text("Bluetooth refusé").foregroundStyle(.orange)
+                        case .indisponible: Text("Indisponible")
+                        }
+                    }
+                } footer: {
+                    switch Reveil.ici.etat(lien) {
+                    case .connecte: Text("« Demander à l'iPhone » fonctionne, même quand Moni-vie est fermée.")
+                    case .attend: Text("Ce Mac doit être allumé, avec DomoTech ouvert (2.2 ou plus récent) et le Bluetooth autorisé.")
+                    case .coupe: Text("Rallumez-le dans Réglages › Bluetooth. Le bouton du Centre de contrôle le coupe pour les applis jusqu'au lendemain.")
+                    case .refuse: Text("Réglages › Apps › Moni-vie › Bluetooth.")
+                    case .indisponible: Text("")
+                    }
+                }
+            }
             Section {
                 Button("Relier à nouveau", action: relie)
                 Button("Délier cet appareil", role: .destructive) { confirme = true }

@@ -211,6 +211,7 @@ final class AppModel {
     /// À l'ouverture : envoi automatique si le dernier date d'il y a plus de 10 minutes, sinon au moins le calendrier.
     func sendIfDue() async {
         relit()
+        if !macs.isEmpty { Reveil.ici.suit(liens) }
         guard !usable.isEmpty, !sending else { return }
         let l = autoSend ? enRetard(600) : []
         if !l.isEmpty { await send(.ouverture, vers: l) }
