@@ -29,6 +29,7 @@
 	</dict>
 	<key>NSBonjourServices</key>
 	<array>
+		<string>_domotech._tcp</string>
 		<string>_monivie._tcp</string>
 		<string>_monisport._tcp</string>
 	</array>

@@ -1,10 +1,11 @@
 # Moni-vie pour iPhone
 
-Envoie votre santé de l'iPhone et de l'Apple Watch vers **Moni-vie** et **Moni-sport** sur Android, par le Wi-Fi de la maison. Rien ne passe par Internet.
+Envoie votre santé de l'iPhone et de l'Apple Watch vers **DomoTech** sur Mac, ou vers **Moni-vie** et **Moni-sport** sur Android, par le Wi-Fi de la maison. Rien ne passe par Internet.
 
 <p align="center"><img src="docs/1-accueil.png" width="260" alt="Moni-vie pour iPhone"></p>
 
 - **Moni-vie** reçoit la santé : pas, sommeil, cœur, poids, mesures, nutrition, séances (sans tracé GPS).
+- **DomoTech pour Mac** ([branche macOS](https://github.com/TmzVQS/DomoTech/tree/macOS), depuis la 1.5.0) reçoit tout : santé, sommeil, anneaux d'activité, séances et leur tracé GPS. **Relier › Relier l'iPhone** sur le Mac, puis **DomoTech sur Mac › Relier** sur l'iPhone, et comparer les deux codes.
 - **Moni-sport** reçoit les entraînements, leur tracé GPS et le poids.
 - Jumelage sans caméra : les deux écrans affichent le même code à 6 chiffres. Envoi chiffré ; après le premier envoi, seuls les derniers jours repartent.
 
@@ -17,7 +18,7 @@ Le fichier `.ipa` n'est **pas signé** : il ne contient aucun compte Apple. Pour
 
 L'appareil doit avoir le **mode développeur** activé (Réglages › Confidentialité et sécurité).
 
-Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 1.4.2. L'appli Android est sur la branche [`main`](../../tree/main).
+Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 1.5.0. L'appli Android est sur la branche [`main`](../../tree/main).
 
 ## En détail
 
@@ -25,7 +26,7 @@ Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/
 |---|---|
 | 📲 **Ce qui part** | Totaux du jour (pas, distance, étages, minutes d'exercice, calories actives et de base, nutrition, eau), moyennes du jour (pouls avec mini/maxi, pouls au repos, VFC, oxygène, respiration, température au poignet), pesées, masse grasse, tension, glycémie, VO₂ max, taille, **sommeil et ses phases**, **entraînements** (sport, durée, distance, calories, pouls moyen et maxi) et leur **tracé GPS avec le pouls point par point** (le tracé et le poids seulement à Moni-sport, avec les entraînements ; tout le reste seulement à Moni-vie). |
 | 🔐 **Sécurité** | Jumelage sans caméra : échange de clés Diffie-Hellman (P-256) sur le Wi-Fi, puis les deux écrans affichent le même code à 6 chiffres (confirmé sur Android). Clé de 256 bits gardée dans le trousseau de l'iPhone. Chaque envoi : compressé, chiffré AES-256-GCM, authentifié. |
-| 📶 **Réseau** | Le téléphone Android est trouvé par Bonjour (`_monivie._tcp`), ou par son adresse affichée sur Android. |
+| 📶 **Réseau** | Le téléphone Android est trouvé par Bonjour (`_monivie._tcp`), ou par son adresse affichée sur Android. Le Mac de même (`_domotech._tcp`, port 47823), avec un protocole renforcé : engagement sur la clé avant l'échange, messages numérotés et scellés (`MoniKit/…/MacLink.swift`). |
 | 🔄 **Envois** | Tout l'historique au premier envoi puis une fois par mois ; sinon les 7 derniers jours. Après un entraînement, une nuit ou une pesée, Santé réveille l'appli qui envoie en arrière-plan (si Android est joignable : « Toujours prêt »). |
 | ⚡ **Léger** | Santé calcule les totaux du jour (dédoublonnés entre iPhone et montre) : quelques Mo pour des années. Les tracés GPS déjà reçus ne sont jamais renvoyés ; les nouveaux partent par paquets de 20. |
 

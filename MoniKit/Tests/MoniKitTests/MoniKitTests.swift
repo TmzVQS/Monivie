@@ -33,6 +33,28 @@ final class MoniKitTests: XCTestCase {
         XCTAssertThrowsError(try Box.open(sealed, key: key, path: "/v1/envoi"), "le chemin est authentifié")
     }
 
+    /// Les deux côtés du jumelage avec le Mac trouvent la même clé, et l'empreinte engage bien la clé.
+    func testMacPairing() throws {
+        let phone = P256.KeyAgreement.PrivateKey(), mac = P256.KeyAgreement.PrivateKey()
+        let k = try MacPairing.sharedKey(mine: phone, macPub: mac.publicKey.x963Representation)
+        let other = try mac.sharedSecretFromKeyAgreement(with: phone.publicKey)
+            .hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data("domotech-jumelage-v1".utf8), sharedInfo: phone.publicKey.x963Representation + mac.publicKey.x963Representation, outputByteCount: 32)
+        XCTAssertEqual(k, other.withUnsafeBytes { Data($0) })
+        let salt = MacPairing.randomSalt()
+        XCTAssertEqual(salt.count, 32)
+        XCTAssertNotEqual(MacPairing.commitment(pub: phone.publicKey.x963Representation, salt: salt), MacPairing.commitment(pub: mac.publicKey.x963Representation, salt: salt))
+    }
+
+    func testMacMessage() throws {
+        let m = try MacMessage(path: "/v2/envoi", plain: Data("bonjour".utf8), key: key, counter: 42, kind: "complet", since: "2026-12-20", device: "iPhone")
+        let head = "/v2/envoi\n42\ncomplet\n2026-12-20\niPhone\n\(m.body.count)"
+        XCTAssertEqual(try Box.open(m.body, key: key, path: head), Data("bonjour".utf8))
+        XCTAssertEqual(try m.open(Box.seal(Data("ok".utf8), key: key, path: "reponse\n" + head)), Data("ok".utf8))
+        XCTAssertThrowsError(try m.open(Box.seal(Data("ok".utf8), key: key, path: head)))
+        XCTAssertEqual(MacMessage.next(after: 10, now: Date(timeIntervalSince1970: 5)), 5000)
+        XCTAssertEqual(MacMessage.next(after: 9000, now: Date(timeIntervalSince1970: 5)), 9001)
+    }
+
     func testThinAndHeartRate() {
         let t0 = Date(timeIntervalSince1970: 1_700_000_000)
         let pts = (0..<10).map { RoutePoint(time: t0.addingTimeInterval(Double($0)), lat: 45, lon: 6, ele: nil, hr: nil) }

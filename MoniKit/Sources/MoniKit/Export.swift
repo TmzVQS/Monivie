@@ -59,6 +59,19 @@ public struct ExportBuilder {
         count += 1
     }
 
+    /// Total ou moyenne d'une heure (pour DomoTech sur Mac).
+    public mutating func hourStat(type: String, at d: Date, unit: String, sum: Double? = nil, avg: Double? = nil, min: Double? = nil, max: Double? = nil) {
+        var s = "<HourStat type=\"\(type)\" date=\"\(day(d))\" hour=\"\(Calendar.current.component(.hour, from: d))\" unit=\"\(Self.escape(unit))\""
+        for (n, v) in [("sum", sum), ("avg", avg), ("min", min), ("max", max)] { if let v { s += " \(n)=\"\(Self.num(v))\"" } }
+        out += s + "/>\n"
+        count += 1
+    }
+
+    /// Objectifs des anneaux d'activité (pour DomoTech sur Mac).
+    public mutating func goals(move: Double, exercise: Double, stand: Double) {
+        out += "<Goals move=\"\(Self.num(move))\" exercise=\"\(Self.num(exercise))\" stand=\"\(Self.num(stand))\"/>\n"
+    }
+
     /// Mesure ponctuelle (pesée, tension…) ou période de sommeil.
     public mutating func record(type: String, unit: String = "", value: String, start: Date, end: Date, source: String) {
         out += "<Record type=\"\(type)\" sourceName=\"\(Self.escape(source))\" unit=\"\(Self.escape(unit))\" startDate=\"\(date(start))\" endDate=\"\(date(end))\" value=\"\(Self.escape(value))\"/>\n"

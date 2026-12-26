@@ -3,7 +3,7 @@ import HealthKit
 import CoreLocation
 import MoniKit
 
-/// Lecture de Santé et fabrication des envois pour Moni-vie Android.
+/// Lecture de Santé et fabrication des envois (Android, ou DomoTech sur Mac).
 @MainActor
 final class Health {
     let store = HKHealthStore()
@@ -86,6 +86,9 @@ final class Health {
     /// Suivi du cycle menstruel : seulement si la personne l'a activé (rien n'est demandé à Santé sinon).
     static var cycle: Bool { UserDefaults.standard.bool(forKey: "cycle") }
 
+    /// Relié à DomoTech sur Mac : les objectifs des anneaux d'activité sont aussi demandés à Santé (rien de plus sinon).
+    static var mac: Bool { UserDefaults.standard.bool(forKey: "relieMac") }
+
     /// Mesures de séance (montre, capteurs) : moyenne et maximum.
     static let workoutStats: [(HKQuantityTypeIdentifier, HKUnit, String)] = [
         (.runningPower, .watt(), "W"),
@@ -107,6 +110,7 @@ final class Health {
         s.insert(HKCategoryType(.sleepAnalysis))
         s.insert(HKObjectType.workoutType())
         s.insert(HKSeriesType.workoutRoute())
+        if Self.mac { s.insert(HKObjectType.activitySummaryType()) }
         return s
     }
 
@@ -145,9 +149,41 @@ final class Health {
 
     // MARK: Envoi principal
 
+    /// Pour DomoTech sur Mac : objectifs des anneaux, et les 8 derniers jours heure par heure (pas, distance, calories, pouls).
+    private func addMac(_ b: inout ExportBuilder, now: Date) async throws {
+        if let g = await goals() { b.goals(move: g.0, exercise: g.1, stand: g.2) }
+        let cal = Calendar.current
+        let from = cal.date(byAdding: .day, value: -7, to: cal.startOfDay(for: now))!
+        for (id, unit, u) in Self.cumulative where [.stepCount, .distanceWalkingRunning, .activeEnergyBurned].contains(id) {
+            for (d, s) in try await daily(id, options: .cumulativeSum, since: from, until: now, step: DateComponents(hour: 1)) {
+                if let v = s.sumQuantity()?.doubleValue(for: unit), v > 0 { b.hourStat(type: "HKQuantityTypeIdentifier" + Self.name(id), at: d, unit: u, sum: v) }
+            }
+        }
+        let bpm = HKUnit.count().unitDivided(by: .minute())
+        for (d, s) in try await daily(.heartRate, options: [.discreteAverage, .discreteMin, .discreteMax], since: from, until: now, step: DateComponents(hour: 1)) {
+            guard let avg = s.averageQuantity()?.doubleValue(for: bpm) else { continue }
+            b.hourStat(type: "HKQuantityTypeIdentifierHeartRate", at: d, unit: "count/min", avg: avg, min: s.minimumQuantity()?.doubleValue(for: bpm), max: s.maximumQuantity()?.doubleValue(for: bpm))
+        }
+    }
+
+    /// Objectifs les plus récents (bouger en kcal, exercice en min, debout en h) ; nil sans Apple Watch.
+    private func goals() async -> (Double, Double, Double)? {
+        let cal = Calendar(identifier: .gregorian)
+        let units: Set<Calendar.Component> = [.era, .year, .month, .day]
+        var a = cal.dateComponents(units, from: cal.date(byAdding: .day, value: -14, to: Date())!), z = cal.dateComponents(units, from: Date())
+        a.calendar = cal; z.calendar = cal
+        return await withCheckedContinuation { cont in
+            store.execute(HKActivitySummaryQuery(predicate: HKQuery.predicate(forActivitySummariesBetweenStart: a, end: z)) { _, r, _ in
+                guard let s = r?.last else { cont.resume(returning: nil); return }
+                cont.resume(returning: (s.activeEnergyBurnedGoal.doubleValue(for: .kilocalorie()), (s.exerciseTimeGoal ?? s.appleExerciseTimeGoal).doubleValue(for: .minute()),
+                                        (s.standHoursGoal ?? s.appleStandHoursGoal).doubleValue(for: .count())))
+            })
+        }
+    }
+
     /// Tout sauf les tracés : totaux du jour, mesures, sommeil, entraînements (avec pouls et calories).
     /// Renvoie aussi les entraînements qui ont un tracé GPS, pour les envois de tracés qui suivent.
-    func buildMain(since: Date, progress: @escaping (String) -> Void) async throws -> (xml: Data, records: Int, workouts: [HKWorkout]) {
+    func buildMain(since: Date, mac: Bool = false, progress: @escaping (String) -> Void) async throws -> (xml: Data, records: Int, workouts: [HKWorkout]) {
         var b = ExportBuilder()
         let now = Date()
         let averaged = Self.averaged
@@ -208,6 +244,7 @@ final class Health {
                 b.record(type: "HKDataTypeIdentifierStateOfMind", value: String(m.valence), start: m.startDate, end: m.endDate, source: m.sourceRevision.source.name)
             }
         }
+        if mac { progress("Heure par heure…"); try await addMac(&b, now: now) }
         progress("Entraînements…")
         let workouts = try await samples(HKObjectType.workoutType(), since: since).compactMap { $0 as? HKWorkout }
         for w in workouts {
@@ -349,12 +386,12 @@ final class Health {
 
     // MARK: Requêtes
 
-    private func daily(_ id: HKQuantityTypeIdentifier, options: HKStatisticsOptions, since: Date, until: Date) async throws -> [(Date, HKStatistics)] {
+    private func daily(_ id: HKQuantityTypeIdentifier, options: HKStatisticsOptions, since: Date, until: Date, step: DateComponents = DateComponents(day: 1)) async throws -> [(Date, HKStatistics)] {
         let cal = Calendar.current
         let anchor = cal.startOfDay(for: until)
         return try await withCheckedThrowingContinuation { cont in
             let q = HKStatisticsCollectionQuery(quantityType: HKQuantityType(id), quantitySamplePredicate: HKQuery.predicateForSamples(withStart: since, end: until),
-                                                options: options, anchorDate: anchor, intervalComponents: DateComponents(day: 1))
+                                                options: options, anchorDate: anchor, intervalComponents: step)
             q.initialResultsHandler = { _, results, e in
                 // Type jamais autorisé ou sans donnée : simplement rien
                 if let e = e as? HKError, e.code == .errorNoData || e.code == .errorAuthorizationDenied { cont.resume(returning: []); return }

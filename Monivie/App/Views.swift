@@ -71,6 +71,19 @@ struct MonivieApp: App {
     }
 }
 
+extension Target {
+    var icon: String { switch self { case .mac: "desktopcomputer"; case .vie: "heart.fill"; case .sport: "figure.run" } }
+    var color: Color { switch self { case .mac: .blue; case .vie: .monivie; case .sport: .monivieOrange } }
+    var gets: String {
+        switch self {
+        case .mac: "Tout : santé, sommeil, séances et leur tracé GPS, anneaux d'activité"
+        case .vie: "Santé : pas, sommeil, cœur, poids, mesures, séances (sans tracé GPS)"
+        case .sport: "Sport : entraînements, leur tracé GPS, et le poids pour les calories"
+        }
+    }
+    var howTo: String { self == .mac ? "Sur le Mac : DomoTech › Relier › « Relier l'iPhone »." : "Sur le téléphone Android : \(appName) › Réglages › iPhone et Apple Watch › « Relier un iPhone »." }
+}
+
 extension Color {
     static let monivie = Color(red: 0.85, green: 0.20, blue: 0.23)
     static let monivieOrange = Color(red: 1.0, green: 0.54, blue: 0.30)
@@ -104,15 +117,15 @@ struct HomeView: View {
             .confirmationDialog("Délier \(confirmUnpair?.appName ?? "") ?", isPresented: Binding(get: { confirmUnpair != nil }, set: { if !$0 { confirmUnpair = nil } }),
                                 titleVisibility: .visible, presenting: confirmUnpair) { t in
                 Button("Délier", role: .destructive) { app.unpair(t) }
-            } message: { t in Text("L'iPhone n'enverra plus rien à \(t.appName). Les données déjà reçues restent sur Android.") }
+            } message: { t in Text("L'iPhone n'enverra plus rien à \(t.appName). Les données déjà reçues y restent.") }
         }
     }
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: "heart.text.square.fill").font(.system(size: 40)).foregroundStyle(.white)
-            Text("Santé vers Android").font(.title.bold()).foregroundStyle(.white)
-            Text("Votre santé (pas, sommeil, cœur, poids…) vers Moni-vie, vos entraînements Apple Watch et leur tracé GPS vers Moni-sport : chacun ne reçoit que ce qui le concerne, par le Wi-Fi de la maison. Rien ne passe par Internet.")
+            Text("Votre santé, chez vous").font(.title.bold()).foregroundStyle(.white)
+            Text("Votre santé et vos entraînements Apple Watch vers DomoTech sur votre Mac, ou vers Moni-vie et Moni-sport sur Android, par le Wi-Fi de la maison. Rien ne passe par Internet.")
                 .font(.subheadline).foregroundStyle(.white.opacity(0.92))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -120,16 +133,14 @@ struct HomeView: View {
         .background(LinearGradient(colors: [.monivie, .monivieOrange], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 24))
     }
 
-    /// Une appli Android : à relier, ou reliée (avec ce qu'elle reçoit).
+    /// Un destinataire : à relier, ou reliée (avec ce qu'elle reçoit).
     private func targetCard(_ t: Target) -> some View {
         Card {
             HStack(spacing: 10) {
-                Image(systemName: t == .vie ? "heart.fill" : "figure.run")
-                    .foregroundStyle(t == .vie ? Color.monivie : Color.monivieOrange).font(.title3)
+                Image(systemName: t.icon).foregroundStyle(t.color).font(.title3)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(t.appName).font(.headline)
-                    Text(t == .vie ? "Santé : pas, sommeil, cœur, poids, mesures, séances (sans tracé GPS)"
-                                   : "Sport : entraînements, leur tracé GPS, et le poids pour les calories")
+                    Text(t == .mac ? "DomoTech sur Mac" : "\(t.appName) sur Android").font(.headline)
+                    Text(t.gets)
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -141,11 +152,11 @@ struct HomeView: View {
                     Button("Délier", role: .destructive) { confirmUnpair = t }.font(.subheadline)
                 }
             } else {
-                Text("Sur le téléphone Android : \(t.appName) › Réglages › iPhone et Apple Watch › « Relier un iPhone ». Puis touchez « Relier » ici : les deux écrans afficheront le même code.")
+                Text(t.howTo + " Puis touchez « Relier » ici : les deux écrans afficheront le même code.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 Button { pairing = t } label: {
                     Label("Relier \(t.appName)", systemImage: "link").frame(maxWidth: .infinity).padding(.vertical, 6)
-                }.buttonStyle(.borderedProminent).tint(t == .vie ? Color.monivie : Color.monivieOrange)
+                }.buttonStyle(.borderedProminent).tint(t.color)
             }
         }
     }
@@ -187,11 +198,11 @@ struct HomeView: View {
                 ("figure.walk.motion", "Marche : vitesse, longueur de pas, asymétrie, stabilité, escaliers"),
                 ("fork.knife", "Alimentation, eau, caféine, sodium, alcool"),
                 ("sun.max.fill", "Lumière du jour, bruit, pleine conscience, humeur"),
-                ("figure.run", "Entraînements : sport, durée, distance, calories, pouls, puissance, foulée ; le tracé GPS seulement à Moni-sport"),
+                ("figure.run", "Entraînements : sport, durée, distance, calories, pouls, puissance, foulée ; le tracé GPS à DomoTech et à Moni-sport"),
             ], id: \.1) { icon, text in
                 Label(text, systemImage: icon).font(.subheadline)
             }
-            Text("Seulement ce que vous autorisez dans Santé. Tout est chiffré avec une clé créée au jumelage, que seul votre téléphone Android connaît.")
+            Text("Seulement ce que vous autorisez dans Santé. Tout est chiffré avec une clé créée au jumelage, que seul l'appareil relié connaît.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -200,7 +211,7 @@ struct HomeView: View {
         @Bindable var app = app
         return Card {
             Toggle("Envoyer à l'ouverture de l'appli", isOn: $app.autoSend)
-            Text("Au plus une fois par heure, si le téléphone Android est sur le même Wi-Fi. Après un entraînement, une nuit ou une pesée, l'iPhone envoie aussi tout seul, appli fermée, si « Toujours prêt » est activé sur Android.").font(.caption).foregroundStyle(.secondary)
+            Text("Au plus une fois par heure, si le Mac ou le téléphone Android est sur le même Wi-Fi. Après un entraînement, une nuit ou une pesée, l'iPhone envoie aussi tout seul, appli fermée (sur Android, activez « Toujours prêt »).").font(.caption).foregroundStyle(.secondary)
             Divider()
             Toggle("Envoyer aussi la nuit, en charge", isOn: $app.nightSend)
             Text("Pour que les pas et le pouls arrivent même sans entraînement. Seulement quand l'iPhone est branché et sur le Wi-Fi (iOS choisit le moment, souvent la nuit) : aucun effet sur la batterie.").font(.caption).foregroundStyle(.secondary)
@@ -243,7 +254,7 @@ struct PairSheet: View {
                 if let p = pairer {
                     Section {
                         VStack(spacing: 14) {
-                            Text("Vérifiez que « \(p.androidName) » affiche le même code, puis touchez « Oui, relier » sur le téléphone Android.")
+                            Text("Vérifiez que « \(p.androidName) » affiche le même code, puis confirmez sur \(target == .mac ? "le Mac" : "le téléphone Android").")
                                 .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
                             Text(spaced(p.code))
                                 .font(.system(size: 48, weight: .bold, design: .rounded).monospacedDigit()).tracking(4)
@@ -258,14 +269,14 @@ struct PairSheet: View {
                         }
                         ForEach(finder.found) { f in
                             Button { Task { await connect(endpoint: f.endpoint, service: f.name) } } label: {
-                                Label(f.name, systemImage: "iphone.gen3").foregroundStyle(.primary)
+                                Label(f.name, systemImage: target == .mac ? "desktopcomputer" : "iphone.gen3").foregroundStyle(.primary)
                             }.disabled(working)
                         }
-                    } header: { Text("Téléphones Android trouvés") } footer: {
-                        Text("Sur le téléphone Android : \(target.appName) › Réglages › iPhone et Apple Watch › « Relier un iPhone ». Les deux sur le même Wi-Fi.")
+                    } header: { Text(target == .mac ? "Mac trouvés" : "Téléphones Android trouvés") } footer: {
+                        Text(target.howTo + " Les deux sur le même Wi-Fi.")
                     }
                     Section("Ou par son adresse") {
-                        TextField("Adresse affichée sur Android (ex. 192.168.1.20)", text: $manual)
+                        TextField("Adresse affichée sur \(target == .mac ? "le Mac" : "Android") (ex. 192.168.1.20)", text: $manual)
                             .keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled()
                         Button("Relier") {
                             let h = manual.trimmingCharacters(in: .whitespaces)

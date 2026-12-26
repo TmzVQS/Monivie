@@ -10,7 +10,7 @@ import MoniKit
 @Observable
 @MainActor
 final class AppModel {
-    /// Jumelages, chacun facultatif : Moni-vie (la santé) et Moni-sport (les entraînements et leur tracé GPS).
+    /// Jumelages, chacun facultatif : DomoTech sur Mac (tout), Moni-vie (la santé) et Moni-sport (les entraînements et leur tracé GPS).
     var pairings: [Target: Pairing] = Dictionary(uniqueKeysWithValues: Target.allCases.compactMap { t in Keychain.load(t).map { (t, $0) } })
     var anyPaired: Bool { !pairings.isEmpty }
     var sending = false
@@ -41,7 +41,7 @@ final class AppModel {
     }
 
     /// Dernier envoi complet (tout l'historique), par appli : un par mois, sinon seulement les 7 derniers jours.
-    private static func fullKey(_ t: Target) -> String { t == .vie ? "dernierComplet" : "dernierCompletSport" }
+    private static func fullKey(_ t: Target) -> String { switch t { case .mac: "dernierCompletMac"; case .vie: "dernierComplet"; case .sport: "dernierCompletSport" } }
     private func lastFull(_ t: Target) -> Date? { UserDefaults.standard.object(forKey: Self.fullKey(t)) as? Date }
 
     /// Santé signale un changement. Elle le fait aussi à chaque ouverture de l'appli : appli ouverte,
@@ -74,6 +74,7 @@ final class AppModel {
         Keychain.save(p, target)
         pairings[target] = p
         error = nil
+        if target == .mac { UserDefaults.standard.set(true, forKey: "relieMac") }
         // Le prochain envoi part tout de suite, avec tout l'historique pour cette appli
         lastSent = nil
         UserDefaults.standard.removeObject(forKey: "dernierEnvoi"); UserDefaults.standard.removeObject(forKey: Self.fullKey(target))
@@ -90,6 +91,7 @@ final class AppModel {
         Keychain.delete(t)
         pairings[t] = nil
         UserDefaults.standard.removeObject(forKey: Self.fullKey(t))
+        if t == .mac { UserDefaults.standard.set(false, forKey: "relieMac") }
         if pairings.isEmpty {
             lastSent = nil; lastSummary = ""
             UserDefaults.standard.removeObject(forKey: "dernierEnvoi"); UserDefaults.standard.removeObject(forKey: "resume")
@@ -103,7 +105,7 @@ final class AppModel {
         await send(quietlyIfAbsent: true)
     }
 
-    /// Envoie à chaque appli reliée : la santé à Moni-vie, les entraînements et leurs tracés à Moni-sport.
+    /// Envoie à chaque appli reliée : tout à DomoTech sur Mac ; la santé à Moni-vie, les entraînements et leurs tracés à Moni-sport.
     func send(quietlyIfAbsent: Bool = false) async {
         let targets = Target.allCases.filter { pairings[$0] != nil }
         guard !targets.isEmpty, !sending else { return }
@@ -172,28 +174,30 @@ final class AppModel {
             if full { UserDefaults.standard.set(Date(), forKey: Self.fullKey(t)) }
             return "Moni-vie : " + summary
         }
-        // Moni-sport : entraînements, puis les tracés GPS qu'il n'a pas encore
+        // Moni-sport et DomoTech : l'envoi principal, puis les tracés GPS qu'ils n'ont pas encore
+        let n = t.appName
         let known = try await link.knownTracks()
-        let main = try await health.buildSport(since: since) { [weak self] s in self?.step = "Moni-sport : " + s }
-        step = "Moni-sport : envoi des entraînements…"
+        let say: (String) -> Void = { [weak self] s in self?.step = "\(n) : " + s }
+        let main = t == .mac ? try await health.buildMain(since: since, mac: true, progress: say) : try await health.buildSport(since: since, progress: say)
+        step = "\(n) : envoi (\(main.records) éléments)…"
         var summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", main.xml)]), tracks: false, device: device, since: partial)
         if full { UserDefaults.standard.set(Date(), forKey: Self.fullKey(t)) }
         progress(0.3)
-        step = "Moni-sport : recherche des tracés GPS…"
+        step = "\(n) : recherche des tracés GPS…"
         var missing: [HKWorkout] = []
         for w in main.workouts where !known.contains(workoutID(start: w.startDate)) {
             if await health.hasRoute(w) { missing.append(w) }
         }
         var sent = 0
         for chunk in stride(from: 0, to: missing.count, by: 20).map({ Array(missing[$0..<min($0 + 20, missing.count)]) }) {
-            step = "Moni-sport : tracés GPS \(sent)/\(missing.count)…"
+            step = "\(n) : tracés GPS \(sent)/\(missing.count)…"
             let r = try await health.buildRoutes(chunk)
             if r.count > 0 { _ = try await link.send(zip: r.zip, tracks: true, device: device) }
             sent += chunk.count
             progress(0.3 + 0.7 * Double(sent) / Double(max(missing.count, 1)))
         }
         if !missing.isEmpty { summary += ", \(missing.count) tracé\(missing.count > 1 ? "s" : "") GPS ajouté\(missing.count > 1 ? "s" : "")" }
-        return "Moni-sport : " + summary
+        return "\(n) : " + summary
     }
 }
 
@@ -204,12 +208,20 @@ extension AppModel {
     func sendDemo(_ link: Link, _ t: Target) async throws -> String {
         var b = ExportBuilder()
         let cal = Calendar.current
-        if t == .vie {
+        if t != .sport {
             for i in 0..<30 {
                 let d = cal.date(byAdding: .day, value: -i, to: cal.startOfDay(for: Date()))!
                 b.dayStat(type: "HKQuantityTypeIdentifierStepCount", day: d, unit: "count", sum: Double(6000 + (i * 397) % 6000))
                 b.dayStat(type: "HKQuantityTypeIdentifierHeartRate", day: d, unit: "count/min", avg: 68, min: 50, max: 150)
                 b.dayStat(type: "HKQuantityTypeIdentifierRestingHeartRate", day: d, unit: "count/min", avg: 54 + Double(i % 5))
+                let coucher = cal.date(byAdding: .minute, value: -30, to: d)!
+                for (k, v) in ["AsleepCore", "AsleepDeep", "AsleepCore", "AsleepREM", "Awake", "AsleepCore", "AsleepREM"].enumerated() {
+                    b.record(type: "HKCategoryTypeIdentifierSleepAnalysis", value: "HKCategoryValueSleepAnalysis" + v, start: coucher.addingTimeInterval(Double(k) * 3600), end: coucher.addingTimeInterval(Double(k + 1) * 3600), source: "Apple Watch (démo)")
+                }
+            }
+            if t == .mac {
+                b.goals(move: 520, exercise: 30, stand: 12)
+                for h in 8..<20 { b.hourStat(type: "HKQuantityTypeIdentifierStepCount", at: cal.date(byAdding: .hour, value: h - 24, to: cal.startOfDay(for: Date()))!, unit: "count", sum: Double(300 + h * 41)) }
             }
         }
         let start = cal.date(byAdding: .hour, value: -20, to: Date())!, end = start.addingTimeInterval(1800)
@@ -221,7 +233,7 @@ extension AppModel {
                   metadata: [("HKElevationAscended", "4523 cm")])
         step = "\(t.appName) : envoi…"
         var summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", b.finish())]), tracks: false, device: "iPhone (démo)")
-        if t == .sport, !(try await link.knownTracks()).contains(workoutID(start: start)) {
+        if t != .vie, !(try await link.knownTracks()).contains(workoutID(start: start)) {
             var pts: [RoutePoint] = []
             for i in 0..<300 {
                 let x = Double(i)
