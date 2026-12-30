@@ -2,15 +2,21 @@
 
 Votre santé expliquée simplement, sur l'iPhone et l'iPad. Moni-vie lit l'app Santé et l'Apple Watch, dit où vous en êtes, et suit vos prises de sang. Tout est calculé sur l'iPhone : aucun compte, rien ne passe par Internet.
 
-<p align="center">
-<img src="docs/1-resume.png" width="200" alt="Résumé du jour"> <img src="docs/2-sante.png" width="200" alt="Toutes les mesures"> <img src="docs/3-prises-de-sang.png" width="200" alt="Prises de sang">
-<br>
-<img src="docs/4-analyses.png" width="200" alt="Analyses"> <img src="docs/5-mesure.png" width="200" alt="Une mesure"> <img src="docs/6-envoi.png" width="200" alt="Envoi vers un autre appareil"> <img src="docs/7-conseils.png" width="200" alt="Conseils">
-<br>
-<img src="docs/8-ipad.png" width="640" alt="Le résumé sur un iPad tenu à l'horizontale">
-</p>
+<table align="center"><tr>
+<td align="center"><img src="docs/1-resume.png" width="190" alt="Le résumé du jour"><br><sub>Le résumé du jour</sub></td>
+<td align="center"><img src="docs/2-sante.png" width="190" alt="Toutes les mesures"><br><sub>Toutes les mesures</sub></td>
+<td align="center"><img src="docs/3-prises-de-sang.png" width="190" alt="Les prises de sang"><br><sub>Les prises de sang</sub></td>
+<td align="center"><img src="docs/7-conseils.png" width="190" alt="Des conseils clairs"><br><sub>Des conseils clairs</sub></td>
+</tr><tr>
+<td align="center"><img src="docs/4-analyses.png" width="190" alt="Les analyses"><br><sub>Les analyses</sub></td>
+<td align="center"><img src="docs/5-mesure.png" width="190" alt="Une mesure en détail"><br><sub>Une mesure en détail</sub></td>
+<td align="center"><img src="docs/6-envoi.png" width="190" alt="L'envoi, facultatif"><br><sub>L'envoi, facultatif</sub></td>
+<td></td></tr></table>
+<p align="center"><img src="docs/8-ipad.png" width="720" alt="Le résumé sur un iPad tenu à l'horizontale"><br><sub>Sur iPad</sub></p>
 
 *Captures faites avec des données inventées.*
+
+## Ce que fait Moni-vie
 
 - **Résumé** : récupération, sommeil et entraînement en un mot chacun, anneaux d'activité, dernière nuit, ce qui a changé cette semaine.
 - **Santé** : plus de 60 mesures rangées par catégorie, chacune expliquée en une phrase, avec ses courbes du jour à l'année ; séances de sport et repas.
