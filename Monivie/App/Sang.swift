@@ -79,10 +79,14 @@ struct Sang: View {
             entete
             CarteBilanSang(r: r, date: r.date.t, avec: avec)
             let l = r.lignes.l
-            let surveille = l.filter { ($0.etat.d ?? 0) != 0 || $0.sens.i < 0 }, mieux = l.filter { ($0.etat.d ?? 0) == 0 && $0.sens.i > 0 }
+            let surveille = l.filter { $0.groupe.t == "surveille" }, mieux = l.filter { $0.groupe.t == "mieux" }, reste = l.filter { $0.groupe.t == "reste" }
             if !surveille.isEmpty { TitreGroupe("À surveiller"); tableau(surveille.filter { $0.sens.i < 0 } + surveille.filter { $0.sens.i >= 0 }) }
-            if !mieux.isEmpty { TitreGroupe("De retour à la normale"); tableau(mieux) }
-            let reste = l.filter { ($0.etat.d ?? 0) == 0 && $0.sens.i == 0 }
+            if !r.conseils.l.isEmpty {
+                    TitreGroupe("Que faire pour aller mieux ?")
+                    ForEach(Array(r.conseils.l.enumerated()), id: \.element.titre.t) { i, c in CarteConseil(c: c, couleur: Teinte.sang, symbole: "drop.fill", ouvert: i == 0).id("\(r.date.t) \(c.titre.t)") }
+                    Text(mentionConseils).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if !mieux.isEmpty { TitreGroupe("De retour à la normale"); tableau(mieux) }
             if !reste.isEmpty {
                 TitreGroupe(surveille.isEmpty && mieux.isEmpty ? "Vos résultats" : "Le reste")
                 ForEach(reste.reduce(into: [String]()) { if $0.last != $1.famille.t { $0.append($1.famille.t) } }, id: \.self) { f in tableau(reste.filter { $0.famille.t == f }, titre: f) }
@@ -96,7 +100,7 @@ struct Sang: View {
                     }.font(.subheadline)
                 }
             }
-            Text("« Mieux » veut dire ici : plus près des valeurs de référence imprimées par le laboratoire. Un écart plus petit que les variations habituelles du corps est dit stable. Ces repères ne remplacent pas l'avis de votre médecin, qui connaît votre situation.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("« Mieux » veut dire ici : plus près des valeurs de référence imprimées par le laboratoire. « Stable » : resté dans ces valeurs, ou resté en dehors sans bouger plus que les variations habituelles du corps. Ces repères ne remplacent pas l'avis de votre médecin, qui connaît votre situation.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -137,6 +141,13 @@ private struct CarteSouci: View {
     private func ouvre() { guard !mdp.isEmpty else { return }; enCours = true; Task { erreur = await DossierSang.ici.ouvre(s, mdp); mdp = ""; enCours = false } }
 }
 
+/// À quelle prise de sang chaque résultat est comparé.
+private func compareA(_ r: J) -> String? {
+    guard r.compares.i > 0, let d = r.avec.dt else { return nil }
+    let j = Jour.ecrit(d, "d MMMM yyyy")
+    return r.choisi.b ? "Comparé au \(j)." : "Comparé au \(j), ou à la dernière fois où l'analyse a été faite."
+}
+
 /// La réponse d'abord : mieux, pareil ou moins bien ; puis, sur demande, l'explication de l'IA de l'iPhone.
 private struct CarteBilanSang: View {
     let r: J
@@ -154,6 +165,7 @@ private struct CarteBilanSang: View {
                 VStack(alignment: .leading, spacing: 3) { Text(r.bilan.titre.t).font(.title3.bold()); Text(r.bilan.texte.t).font(.subheadline).foregroundStyle(.secondary) }.fixedSize(horizontal: false, vertical: true)
             }
             if r.compares.i > 0 { HStack { compte(r.mieux.i, "mieux", "arrow.up.heart.fill", Teinte.bien); compte(r.stable.i, "stables", "equal", .secondary); compte(r.moins.i, "moins bien", "exclamationmark.triangle.fill", Teinte.attention) } }
+            if let c = compareA(r) { Text(c).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             if let ia { Divider(); TexteIA(t: ia); MentionIA() }
             else if enCours != nil { Divider(); HStack(spacing: 8) { ProgressView(); Text("L'IA de cet iPhone relit vos résultats…").foregroundStyle(.secondary) } }
             else if IA.dispo == .prete {
@@ -184,22 +196,64 @@ private struct CarteBilanSang: View {
     }
 }
 
+/// Nom d'une analyse. La précision entre parenthèses passe dessous, en petit : « Cholestérol LDL », puis « mauvais ».
+private struct NomSang: View {
+    let t: String
+    private var morceaux: (String, String?) {
+        guard t.hasSuffix(")"), let r = t.range(of: " (", options: .backwards) else { return (t, nil) }
+        let p = t[r.upperBound...].dropLast()
+        return p.count > 2 ? (String(t[..<r.lowerBound]), String(p)) : (t, nil)
+    }
+    var body: some View {
+        let (n, p) = morceaux
+        VStack(alignment: .leading, spacing: 1) {
+            Text(n).fontWeight(.medium)
+            if let p { Text(p).font(.caption).foregroundStyle(.secondary) }
+        }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Le résultat contre celui d'avant. Les mots viennent du moteur : les mêmes sur le Mac et l'iPhone.
+private struct EvolutionSang: View {
+    let x: J
+    var body: some View {
+        let s = x.sens.i
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                if let v = x.verdict.s, v != "inconnu" { Image(systemName: s > 0 ? "arrow.up.heart.fill" : s < 0 ? "exclamationmark.triangle.fill" : "equal").imageScale(.small) }
+                Text(x.court.t)
+            }.foregroundStyle(s > 0 ? Teinte.bien : s < 0 ? Teinte.attention : .secondary)
+            if let d = x.avant.dit.s { Text(d).foregroundStyle(.secondary).monospacedDigit() }
+        }.font(.caption).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// Un résultat : valeur, place dans les valeurs de référence, évolution. Un toucher ouvre l'historique et l'explication.
 struct LigneSang: View {
     let x: J
     @State private var ouvert = false
+    @Environment(\.dynamicTypeSize) private var taille
+
+    private var fleche: some View { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary).rotationEffect(.degrees(ouvert ? 90 : 0)) }
+    private func valeur(_ cote: HorizontalAlignment) -> some View {
+        VStack(alignment: cote, spacing: 3) {
+            Text(x.texte.t).font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            if let e = x.etat.d, e != 0 { Text(e > 0 ? "trop haut" : "trop bas").font(.caption.weight(.semibold)).foregroundStyle(Teinte.attention).padding(.horizontal, 7).padding(.vertical, 2).background(Teinte.attention.opacity(0.15), in: .capsule).fixedSize() }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.snappy) { ouvert.toggle() } } label: {
                 VStack(alignment: .leading, spacing: 7) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(x.nom.t).fontWeight(.medium).multilineTextAlignment(.leading)
-                        Spacer(minLength: 8)
-                        if let e = x.etat.d, e != 0 { Text(e > 0 ? "trop haut" : "trop bas").font(.caption.weight(.semibold)).foregroundStyle(Teinte.attention).padding(.horizontal, 7).padding(.vertical, 2).background(Teinte.attention.opacity(0.15), in: .capsule).fixedSize() }
-                        Text(x.texte.t).font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize()
+                    if taille.isAccessibilitySize {
+                        NomSang(t: x.nom.t); valeur(.leading); Reglette(x: x)
+                        HStack { EvolutionSang(x: x); Spacer(minLength: 8); fleche }
+                    } else {
+                        // Le nom a toute la place que la valeur lui laisse, et passe à la ligne sans rien pousser
+                        HStack(alignment: .firstTextBaseline, spacing: 12) { NomSang(t: x.nom.t); Spacer(minLength: 0); valeur(.trailing).layoutPriority(1) }
+                        HStack(spacing: 12) { Reglette(x: x).frame(width: 100); EvolutionSang(x: x); Spacer(minLength: 0); fleche }
                     }
-                    HStack(spacing: 12) { Reglette(x: x).frame(width: 110); evolution; Spacer(minLength: 0); Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary).rotationEffect(.degrees(ouvert ? 90 : 0)) }
                 }.padding(.vertical, 10).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityHint(ouvert ? "Fermer le détail" : "Voir l'historique et l'explication")
             if ouvert { detail.padding(.bottom, 14).padding(.top, 4) }
@@ -209,17 +263,13 @@ struct LigneSang: View {
         #endif
     }
 
-    @ViewBuilder private var evolution: some View {
-        if let v = x.verdict.s {
-            let s = x.sens.i
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Image(systemName: s > 0 ? "arrow.up.heart.fill" : s < 0 ? "exclamationmark.triangle.fill" : "equal").imageScale(.small)
-                    Text(["revenu": "De retour à la normale", "rapproche": "S'améliore", "dedans": "Normal, comme avant", "dehors": "Sans vrai changement", "eloigne": "S'éloigne", "sorti": "Sorti de la norme", "inconnu": "Pas de référence"][v] ?? "").lineLimit(1)
-                }.foregroundStyle(s > 0 ? Teinte.bien : s < 0 ? Teinte.attention : .secondary)
-                Text("avant : \(x.avant.texte.t)").foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
-            }.font(.caption)
-        } else { Text((x.etat.d ?? 1) == 0 ? "Normal, première mesure" : "Première mesure").font(.caption).foregroundStyle(.secondary) }
+    /// « Se rapproche des valeurs de référence depuis le 20 mai 2026 (− 12 %). »
+    private var evolue: String? {
+        guard let a = x.avant.date.dt else { return nil }
+        let depuis = "depuis le \(Jour.ecrit(a, "d MMMM yyyy"))", p = x.pourcent.d.map { abs($0) < 0.5 ? "moins de 1 % d'écart" : "\($0 > 0 ? "+" : "−") \(nombre(abs($0))) %" }
+        if x.verdict.t == "inconnu" { return p.map { "\($0.maj) \(depuis)." } }
+        let mot = x.court.t.hasPrefix("De trop") ? x.court.t : x.mot.t
+        return "\(mot) \(depuis)" + (p.map { " (\($0)\(x.petit.b ? ", dans les variations habituelles" : ""))" } ?? "") + "."
     }
 
     private var detail: some View {
@@ -227,15 +277,17 @@ struct LigneSang: View {
             if x.serie.l.count > 1 { CourbeSang(x: x).frame(height: 170) }
             VStack(alignment: .leading, spacing: 4) {
                 if !x.bornes.t.isEmpty { Text("Valeurs de référence du laboratoire : \(x.bornes.t)").foregroundStyle(.secondary) }
-                if let a = x.avant.date.dt { Text("\(x.mot.t) depuis le \(Jour.ecrit(a, "d MMMM yyyy"))" + (x.pourcent.d.map { " (\($0 >= 0 ? "+" : "−") \(nombre(abs($0))) %\(x.petit.b ? ", dans les variations habituelles" : ""))" } ?? "") + ".") }
+                if let p = evolue { Text(p) }
+                if let c = x.avant.converti.s { Text("Le laboratoire avait écrit \(x.avant.texte.t), soit environ \(c).").foregroundStyle(.secondary) }
                 if !x.role.t.isEmpty { Text(x.role.t) }
                 if !x.causes.t.isEmpty { Text("Causes fréquentes : \(x.causes.t)") }
             }.font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            if !x.gestes.l.isEmpty { Text("Que faire ?").font(.headline); Gestes(l: x.gestes.textes); AvisMedecin(t: x.medecin.t, presse: 0) }
         }
     }
 }
 
-/// Place du résultat par rapport aux valeurs de référence ; le point pâle est la fois d'avant.
+/// Place du résultat par rapport aux valeurs de référence ; le point pâle est le résultat auquel on compare.
 private struct Reglette: View {
     let x: J
     private func place(_ v: Double, _ b: Double?, _ h: Double?) -> Double {
@@ -252,13 +304,13 @@ private struct Reglette: View {
         let b = x.bas.d, h = x.haut.d
         if let v = x.v.d, b != nil || h != nil {
             let zone = b != nil && h != nil ? (0.25, 0.75) : h != nil ? (0.0, 0.7) : (0.3, 1.0)
-            let s = x.serie.l, avant = s.count > 1 ? s[s.count - 2] : J()
+            let avant = x.avant, pareil = (avant.bas.d == nil) == (b == nil) && (avant.haut.d == nil) == (h == nil)
             GeometryReader { g in
                 let w = g.size.width, y = g.size.height / 2
                 Capsule().fill(Teinte.piste).frame(height: 5).position(x: w / 2, y: y)
                 Capsule().fill(Teinte.bien.opacity(0.38)).frame(width: w * (zone.1 - zone.0), height: 5).position(x: w * (zone.0 + zone.1) / 2, y: y)
-                if let a = avant.v.d { Circle().fill(Color.secondary.opacity(0.5)).frame(width: 7, height: 7).position(x: w * place(a, avant.bas.d ?? b, avant.haut.d ?? h), y: y) }
-                Circle().fill((x.etat.d ?? 0) == 0 ? Teinte.bien : Teinte.attention).stroke(Teinte.carte, lineWidth: 2).frame(width: 12, height: 12).position(x: w * place(v, b, h), y: y)
+                if let a = avant.v.d { Circle().fill(Color.secondary.opacity(0.5)).frame(width: 7, height: 7).position(x: w * place(a, pareil ? avant.bas.d : b, pareil ? avant.haut.d : h), y: y) }
+                Circle().fill(x.etat.d.map { $0 == 0 ? Teinte.bien : Teinte.attention } ?? Color.secondary).stroke(Teinte.carte, lineWidth: 2).frame(width: 12, height: 12).position(x: w * place(v, b, h), y: y)
             }.frame(height: 14).accessibilityHidden(true)
         } else { Text("sans référence").font(.caption).foregroundStyle(.tertiary).frame(maxWidth: .infinity) }
     }
@@ -303,12 +355,13 @@ private struct FicheVerification: View {
     @State private var erreur: String?
     @State private var retire = false
     @State private var montre: URL?
+    @Environment(\.dynamicTypeSize) private var taille
 
     struct Resultat: Identifiable {
         let id = UUID(), brut: J
         var valeur, bas, haut: String
         init(_ j: J) { brut = j; valeur = Self.ecrit(j.valeur.d); bas = Self.ecrit(j.bas.d); haut = Self.ecrit(j.haut.d) }
-        static func ecrit(_ v: Double?) -> String { v.map { $0.formatted(.number.precision(.fractionLength(0...4)).grouping(.never).locale(Locale(identifier: "fr_FR"))) } ?? "" }
+        static func ecrit(_ v: Double?) -> String { v.map { $0.formatted(.number.precision(.fractionLength(0...5)).grouping(.never).locale(Locale(identifier: "fr_FR"))) } ?? "" }
         static func lit(_ s: String) -> Double? { Double(s.filter { !$0.isWhitespace }.replacingOccurrences(of: ",", with: ".")) }
         static func bon(_ s: String, vide: Bool) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty ? vide : (lit(s).map { $0 >= 0 && $0.isFinite } ?? false) }
         var bon: Bool { Self.bon(valeur, vide: false) && Self.bon(bas, vide: true) && Self.bon(haut, vide: true) }
@@ -333,13 +386,15 @@ private struct FicheVerification: View {
                     ForEach($l) { $x in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack { if x.brut.douteuse.b { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Teinte.attention).accessibilityLabel("À vérifier de près") }; Text(x.brut.nom.t).fontWeight(.medium) }
-                            HStack(spacing: 6) {
-                                if !x.brut.op.t.isEmpty { Text(x.brut.op.t) }
-                                champ("Résultat", $x.valeur, false).frame(width: 84)
-                                Text(x.brut.unite.t).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
-                                Spacer(minLength: 4)
-                                champ("mini", $x.bas, true).frame(width: 62); Text("à").foregroundStyle(.secondary); champ("maxi", $x.haut, true).frame(width: 62)
-                            }
+                            let sens = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+                            sens {
+                                HStack(spacing: 5) {
+                                    if !x.brut.op.t.isEmpty { Text(x.brut.op.t) }
+                                    champ("Résultat", $x.valeur, false)
+                                    Text(x.brut.unite.t).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                                }
+                                HStack(spacing: 5) { champ("mini", $x.bas, true); Text("à").foregroundStyle(.secondary); champ("maxi", $x.haut, true) }
+                            }.font(.subheadline)
                         }.padding(.vertical, 2)
                     }.onDelete { l.remove(atOffsets: $0) }
                 } header: { Text("Résultat, puis valeurs de référence") } footer: { Text("Glissez une ligne vers la gauche pour l'enlever.") }

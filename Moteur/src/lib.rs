@@ -2,6 +2,7 @@
 //! l'interface avec Swift : trois fonctions C (JSON → JSON). Rien ici ne touche au réseau.
 
 pub mod analyse;
+pub mod conseils;
 pub mod export;
 pub mod ia;
 pub mod mesures;

@@ -143,7 +143,7 @@ final class Modele {
 }
 
 /// Pages ouvertes depuis un onglet.
-enum Lieu: Hashable { case famille(String), mesure(String), nuit, analyses, sport, repas }
+enum Lieu: Hashable { case famille(String), mesure(String), nuit, analyses, sport, repas, conseils }
 
 extension View {
     func lieux() -> some View {
@@ -155,6 +155,7 @@ extension View {
             case .analyses: Analyses()
             case .sport: Sport()
             case .repas: Repas()
+            case .conseils: Conseils()
             }
         }
     }

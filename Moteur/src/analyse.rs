@@ -371,8 +371,10 @@ fn habitudes(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Vec<Value> {
 
 pub fn bilan(v: &Vue, nutri: Option<&nutrifood::Data>, auj: NaiveDate) -> Value {
     let j = series(v, nutri);
-    json!({ "recuperation": recuperation(&j, auj), "sommeil": sommeil(&j, auj), "charge": charge(v, &j, auj), "energie": energie(&j, auj),
-        "faits": faits(&j, auj), "liens": liens(&j, auj), "habitudes": habitudes(&j, auj) })
+    let mut b = json!({ "recuperation": recuperation(&j, auj), "sommeil": sommeil(&j, auj), "charge": charge(v, &j, auj), "energie": energie(&j, auj),
+        "faits": faits(&j, auj), "liens": liens(&j, auj), "habitudes": habitudes(&j, auj) });
+    b["conseils"] = crate::conseils::sante(v, &j, &b, auj);
+    b
 }
 
 #[cfg(test)]

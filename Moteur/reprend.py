@@ -26,7 +26,7 @@ def retire(t, debut):
     return t[:i] + t[fin:].lstrip("\n")
 
 
-for nom in ["analyse", "export", "ia", "mesures", "repas", "sante", "sport", "tableau", "sang/mod", "sang/lecture", "sang/catalogue", "sang/tests"]:
+for nom in ["analyse", "conseils", "export", "ia", "mesures", "repas", "sante", "sport", "tableau", "sang/mod", "sang/lecture", "sang/catalogue", "sang/tests"]:
     t = (de / f"{nom}.rs").read_text()
     if nom == "sante":
         for f in ["fn cle_du_trousseau(", "    pub fn ouvre(", "    pub fn reprend(", "    fn reprend_moni_vie("]: t = retire(t, f)

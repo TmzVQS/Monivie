@@ -29,7 +29,8 @@ pub fn faits_sang(p: &Value, causes: bool) -> String {
         if matches!(etat, Some(0)) && sens == 0 { calmes.push(s("nom")); continue; }
         let _ = write!(t, "- {} : {}", s("nom"), s("texte"));
         match etat { Some(1) => { let _ = write!(t, ", TROP HAUT (référence : {})", s("bornes")); } Some(-1) => { let _ = write!(t, ", TROP BAS (référence : {})", s("bornes")); } Some(_) => { let _ = write!(t, ", normal (référence : {})", s("bornes")); } None => { let _ = write!(t, ", sans valeur de référence"); } }
-        if !x["avant"].is_null() { let _ = write!(t, " ; avant, le {} : {}", date(&x["avant"]["date"]), x["avant"]["texte"].as_str().unwrap_or("")); 
+        if !x["avant"].is_null() { let _ = write!(t, " ; avant, le {} : {}", date(&x["avant"]["date"]), x["avant"]["texte"].as_str().unwrap_or(""));
+            if let Some(c) = x["avant"]["converti"].as_str() { let _ = write!(t, " (soit environ {c})"); } 
             let _ = match s("verdict") {
                 "revenu" => write!(t, " ; AMÉLIORATION : de retour à la normale"), "rapproche" => write!(t, " ; AMÉLIORATION, sans être encore normal"),
                 "eloigne" => write!(t, " ; MOINS BIEN : s'éloigne de la normale"), "sorti" => write!(t, " ; MOINS BIEN : était normal, ne l'est plus"),
@@ -40,7 +41,7 @@ pub fn faits_sang(p: &Value, causes: bool) -> String {
         if causes { let _ = write!(t, " Rôle : {}", s("role")); if !s("causes").is_empty() { let _ = write!(t, " Causes fréquentes : {}", s("causes")); } }
         t.push('\n');
     }
-    if !calmes.is_empty() { let _ = writeln!(t, "Résultats normaux et stables : {}.", calmes.join(", ")); }
+    if !calmes.is_empty() { let _ = writeln!(t, "Résultats normaux, rien à signaler : {}.", calmes.join(", ")); }
     t
 }
 
@@ -72,7 +73,7 @@ fn points(v: &Vue, bilan: &Value, sang: &Value, auj: NaiveDate) -> (Vec<String>,
     let (mut bien, mut mal) = (vec![], vec![]);
     let sept = |c: &str| -> Option<Vec<f64>> { let l: Vec<f64> = v.jours.get(c)?.range(auj - chrono::Days::new(7)..auj).map(|x| *x.1).collect(); (l.len() >= 5).then_some(l) };
     if let (Some(l), Some(m)) = (sept("sleep_total"), crate::mesures::de("sleep_total")) {
-        let moy = l.iter().sum::<f64>() / l.len() as f64;
+        let moy = (l.iter().sum::<f64>() / l.len() as f64).round();
         if moy >= 420.0 { bien.push(format!("vous dormez assez : {} par nuit (7 h conseillées)", valeur(m, moy))); } else { mal.push(format!("vous dormez trop peu : {} par nuit, pour 7 h conseillées", valeur(m, moy))); }
     }
     if let Some(l) = sept("active_min") {
@@ -186,7 +187,7 @@ pub fn faits(v: &Vue, bilan: &Value, prises: &[sang::Prise], auj: NaiveDate, que
         if l.len() >= 5 {
             let somme = l.iter().sum::<f64>();
             match *c {
-                "sleep_total" => t.push_str(if somme / l.len() as f64 >= 420.0 { " ; c'est assez (7 h conseillées aux adultes)" } else { " ; c'est trop court (7 h conseillées aux adultes)" }),
+                "sleep_total" => t.push_str(if (somme / l.len() as f64).round() >= 420.0 { " ; c'est assez (7 h conseillées aux adultes)" } else { " ; c'est trop court (7 h conseillées aux adultes)" }),
                 "active_min" => { let _ = write!(t, " ; {} minutes en 7 jours, {}", somme.round(), if somme >= 150.0 { "c'est assez (au moins 150 minutes par semaine conseillées)" } else { "ce n'est pas encore assez (au moins 150 minutes par semaine conseillées)" }); }
                 _ => {}
             }
@@ -232,7 +233,12 @@ pub fn faits(v: &Vue, bilan: &Value, prises: &[sang::Prise], auj: NaiveDate, que
         if let (Some(titre), Some(x)) = (l["titre"].as_str(), l["texte"].as_str()) { let _ = writeln!(t, "- Observé chez cette personne ({titre}) : {x}"); }
     } }
     if conseil { for s in &sujets { let _ = writeln!(t, "CONSEILS GÉNÉRAUX à proposer : {}.", s.conseils); } }
-    if du_sang { t.push_str(&faits_sang(&sang, true)); if conseil { t.push_str("CONSEILS GÉNÉRAUX à proposer : montrer ce bilan au médecin ; noter ses questions ; demander s'il faut refaire l'analyse et quand.\n"); } }
+    if du_sang { t.push_str(&faits_sang(&sang, true)); if conseil {
+        for c in sang["conseils"].as_array().into_iter().flatten().take(3) {
+            let g: Vec<&str> = c["gestes"].as_array().into_iter().flatten().filter_map(|g| g.as_str()).take(4).collect();
+            let _ = writeln!(t, "CONSEILS GÉNÉRAUX à proposer ({}) : {} {}", c["titre"].as_str().unwrap_or(""), g.join(" "), c["medecin"].as_str().unwrap_or(""));
+        }
+        t.push_str("CONSEILS GÉNÉRAUX à proposer : montrer ce bilan au médecin ; noter ses questions ; demander s'il faut refaire l'analyse et quand.\n"); } }
     // Ce qu'on attend, dit en une ligne : un petit modèle suit mieux une consigne courte et proche de la question
     t.push_str(match (cible.is_some(), record, conseil, cause) {
         (true, ..) => "BUT : donner la valeur du jour demandé, en une ou deux phrases complètes.\n",

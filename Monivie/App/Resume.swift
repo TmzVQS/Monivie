@@ -12,7 +12,7 @@ struct Racine: View {
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-ouvre"), i + 1 < a.count {
             let x = a[i + 1].split(separator: ":").map(String.init)
-            switch x[0] { case "mesure": return [.mesure(x[1])]; case "famille": return [.famille(x[1])]; case "nuit": return [.nuit]; case "analyses": return [.analyses]; case "sport": return [.sport]; case "repas": return [.repas]; default: break }
+            switch x[0] { case "mesure": return [.mesure(x[1])]; case "famille": return [.famille(x[1])]; case "nuit": return [.nuit]; case "analyses": return [.analyses]; case "sport": return [.sport]; case "repas": return [.repas]; case "conseils": return [.conseils]; default: break }
         }
         #endif
         return []
@@ -58,6 +58,7 @@ struct Resume: View {
             if !bilans.isEmpty {
                 NavigationLink(value: Lieu.analyses) { CarteBilans(l: bilans) }.buttonStyle(.carte)
             } else if !m.vide, !m.reprise { Patience() }
+            NavigationLink(value: Lieu.conseils) { CarteConseils() }.buttonStyle(.carte)
             if m.sante.anneaux.donnees.b { NavigationLink(value: Lieu.famille("activite")) { CarteAnneaux(a: m.sante.anneaux).contentShape(Rectangle()) }.buttonStyle(.carte) }
             if !m.sante.nuit.nul { NavigationLink(value: Lieu.nuit) { CarteNuit(nuit: m.sante.nuit) }.buttonStyle(.carte) }
             if !m.suite.signes.l.isEmpty { TitreGroupe("Votre dernière nuit"); CarteSignes(l: m.suite.signes.l) }

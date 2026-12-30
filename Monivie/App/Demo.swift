@@ -51,11 +51,14 @@ enum Demo {
 
     /// Trois comptes rendus inventés, en PDF, déposés dans le dossier comme le ferait la personne.
     @MainActor static func sang() async {
+        // Valeur seule, ou « valeur|unité|référence » quand ce laboratoire écrit autrement ; vide : pas mesuré cette fois
         let l: [(String, String, String, [String])] = [
-            ("Hémoglobine", "g/dL", "13,0 - 17,0", ["14,1", "14,4", "14,6"]), ("Leucocytes", "G/L", "4,0 - 10,0", ["6,8", "6,1", "6,4"]), ("Plaquettes", "G/L", "150 - 400", ["241", "252", "238"]),
-            ("Ferritine", "µg/L", "30 - 400", ["22", "41", "68"]), ("Vitamine D", "ng/mL", "30 - 60", ["17", "24", "26"]), ("Glycémie à jeun", "g/L", "0,70 - 1,10", ["0,94", "0,91", "0,92"]),
-            ("Cholestérol total", "g/L", "< 2,00", ["2,34", "2,18", "1,92"]), ("Cholestérol LDL", "g/L", "< 1,60", ["1,71", "1,62", "1,28"]), ("Triglycérides", "g/L", "< 1,50", ["1,12", "1,05", "0,98"]),
-            ("Créatinine", "mg/L", "7,0 - 12,0", ["9,1", "9,4", "9,2"]), ("ALAT", "UI/L", "< 45", ["31", "29", "62"]), ("TSH", "mUI/L", "0,40 - 4,00", ["2,10", "1,95", "2,05"]), ("CRP", "mg/L", "< 5,0", ["2,1", "1,4", "1,8"]),
+            ("Hémoglobine", "g/dL", "13,0 - 17,0", ["14,1", "144|g/L|130 - 170", "14,6"]), ("Leucocytes", "G/L", "4,0 - 10,0", ["6,8", "6,1", "6,4"]), ("Plaquettes", "G/L", "150 - 400", ["241", "252", "238"]),
+            ("Indice de distribution des globules rouges", "%", "11,5 - 14,5", ["13,1", "", "15,2"]), ("Polynucléaires neutrophiles", "G/L", "1,80 - 7,50", ["3,90", "3,42", "3,61"]),
+            ("Ferritine", "µg/L", "30 - 400", ["22", "41", "68"]), ("Vitamine D", "ng/mL", "30 - 60", ["17", "60|nmol/L|75 - 150", "26"]), ("Glycémie à jeun", "g/L", "0,70 - 1,10", ["0,94", "5,1|mmol/L|3,9 - 6,1", "0,92"]),
+            ("Cholestérol total", "g/L", "< 2,00", ["2,34", "5,64|mmol/L|< 5,20", "1,92"]), ("Cholestérol LDL", "g/L", "< 1,60", ["1,71", "4,19|mmol/L|< 4,14", "1,28"]), ("Triglycérides", "g/L", "< 1,50", ["1,12", "1,05", "0,98"]),
+            ("Créatinine", "mg/L", "7,0 - 12,0", ["9,1", "83|µmol/L|62 - 106", "9,2"]), ("Rapport albumine/créatinine urinaire", "mg/g", "< 30", ["", "12", "< 5"]), ("Acide urique", "µmol/L", "200 - 420", ["448", "455", "462"]),
+            ("ALAT", "UI/L", "< 45", ["31", "29", "62"]), ("TSH", "mUI/L", "0,40 - 4,00", ["2,10", "1,95", "2,05"]), ("CRP", "mg/L", "< 5,0", ["2,1", "1,4", "1,8"]), ("Cortisol", "nmol/L", "", ["", "412", "388"]),
         ]
         var urls: [URL] = []
         for (n, date) in ["12/11/2025", "20/05/2026", "14/12/2026"].enumerated() {
@@ -64,8 +67,11 @@ enum Demo {
                 c.beginPage()
                 func ecrit(_ t: String, _ x: CGFloat, _ y: CGFloat, _ p: CGFloat = 11) { (t as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: p)]) }
                 ecrit("Laboratoire des Essais", 40, 40, 16); ecrit("Compte rendu d'analyses", 40, 64); ecrit("Prélèvement du \(date)", 40, 84)
-                ecrit("Analyse", 40, 120); ecrit("Résultat", 260, 120); ecrit("Valeurs de référence", 420, 120)
-                for (i, (nom, u, r, v)) in l.enumerated() { let y = 146 + CGFloat(i) * 22; ecrit(nom, 40, y); ecrit(v[n], 260, y); ecrit(u, 310, y); ecrit(r, 420, y) }
+                ecrit("Analyse", 40, 120); ecrit("Résultat", 300, 120); ecrit("Valeurs de référence", 420, 120)
+                for (i, (nom, u, r, v)) in l.enumerated() where !v[n].isEmpty {
+                    let y = 146 + CGFloat(i) * 22, x = v[n].split(separator: "|").map(String.init)
+                    ecrit(nom, 40, y); ecrit(x[0], 300, y); ecrit(x.count > 1 ? x[1] : u, 350, y); ecrit(x.count > 2 ? x[2] : r, 420, y)
+                }
             }
             let u = URL.temporaryDirectory.appending(path: "Prise de sang \(date.replacingOccurrences(of: "/", with: "-")).pdf")
             try? pdf.write(to: u)

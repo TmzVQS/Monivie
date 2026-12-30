@@ -5,13 +5,14 @@ Votre santé expliquée simplement, sur l'iPhone. Moni-vie lit l'app Santé et l
 <p align="center">
 <img src="docs/1-resume.png" width="200" alt="Résumé du jour"> <img src="docs/2-sante.png" width="200" alt="Toutes les mesures"> <img src="docs/3-prises-de-sang.png" width="200" alt="Prises de sang">
 <br>
-<img src="docs/4-analyses.png" width="200" alt="Analyses"> <img src="docs/5-mesure.png" width="200" alt="Une mesure"> <img src="docs/6-envoi.png" width="200" alt="Envoi vers un autre appareil">
+<img src="docs/4-analyses.png" width="200" alt="Analyses"> <img src="docs/5-mesure.png" width="200" alt="Une mesure"> <img src="docs/6-envoi.png" width="200" alt="Envoi vers un autre appareil"> <img src="docs/7-conseils.png" width="200" alt="Conseils">
 </p>
 
 *Captures faites avec des données inventées.*
 
 - **Résumé** : récupération, sommeil et entraînement en un mot chacun, anneaux d'activité, dernière nuit, ce qui a changé cette semaine.
 - **Santé** : plus de 60 mesures rangées par catégorie, chacune expliquée en une phrase, avec ses courbes du jour à l'année ; séances de sport et repas.
+- **Conseils** : quoi faire pour aller mieux, d'après vos mesures et chaque résultat de prise de sang en dehors des valeurs de référence, et quand en parler à votre médecin. Repères de l'Assurance maladie, de Santé publique France, de la HAS, de l'Anses et de l'OMS.
 - **Analyses** : charge d'entraînement, énergie et poids, liens entre vos habitudes et vos mesures, semaine type. Vous êtes comparé à vous-même.
 - **Prises de sang** : ajoutez le compte rendu du laboratoire (PDF, photo, ou « Partager » depuis Mail). Chaque résultat est lu, situé dans les valeurs de référence du laboratoire et comparé à la fois d'avant. Une photo est toujours à vérifier avant d'être ajoutée.
 - **Assistant** : posez une question sur vos données. Il utilise l'IA d'Apple intégrée à l'iPhone (iOS 26 et un iPhone compatible Apple Intelligence) ; l'onglet n'apparaît pas ailleurs.
@@ -35,7 +36,7 @@ Le fichier `.ipa` n'est **pas signé** : il ne contient aucun compte Apple. Pour
 
 L'appareil doit avoir le **mode développeur** activé (Réglages › Confidentialité et sécurité).
 
-Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.0.0, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
+Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.1.0, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
 
 ## Où sont vos données
 

@@ -385,3 +385,111 @@ fn colonnes_remises_en_lignes() {
     let p = [m("11,5 à 16,0", 300.0, 101.0), m("Hémoglobine", 20.0, 100.0), m("14,2", 180.0, 100.5), m("g/dL", 203.0, 100.0), m("VGM", 20.0, 115.0), m("VGM", 20.4, 115.0)];
     assert_eq!(en_lignes(&p), "Hémoglobine\t14,2 g/dL\t11,5 à 16,0\nVGM\n");
 }
+
+/// Chaque facteur de conversion, recalculé à partir de la masse molaire (g/mol) : aucune comparaison ne repose sur un chiffre recopié.
+#[test]
+fn conversions_exactes() {
+    let masses = [("iron", 55.845), ("b12", 1355.4), ("folate", 441.4), ("vitd", 400.64), ("glucose", 180.156), ("chol", 386.65), ("hdl", 386.65), ("ldl", 386.65), ("nonhdl", 386.65), ("tg", 885.7), ("creat", 113.12), ("urea", 60.06),
+        ("uric", 168.11), ("bili", 584.66), ("bilic", 584.66), ("bilil", 584.66), ("ca", 40.078), ("cac", 40.078), ("p", 30.974), ("mg", 24.305), ("ft4", 776.87), ("ft3", 650.97), ("cortisol", 362.46), ("testo", 288.42), ("pth", 9425.0)];
+    // Grammes ou moles par litre
+    let pese = |u: &str| Some(match u { "g/L" => (1.0, false), "mg/L" | "µg/mL" => (1e-3, false), "µg/L" => (1e-6, false), "ng/L" => (1e-9, false), "g/dL" => (10.0, false), "mg/dL" => (1e-2, false), "µg/dL" => (1e-5, false), "ng/dL" => (1e-8, false),
+        "mmol/L" => (1e-3, true), "µmol/L" => (1e-6, true), "nmol/L" => (1e-9, true), "pmol/L" => (1e-12, true), _ => return None });
+    let mut vus = 0;
+    for a in catalogue::TOUTES {
+        assert!(a.unites.iter().any(|u| u.0 == a.unite && u.1 == 1.0) || a.sans_unite, "{}", a.code);
+        let m = masses.iter().find(|m| m.0 == a.code).map(|m| m.1);
+        for (u, f) in a.unites {
+            let (Some(de), Some(vers)) = (pese(u), pese(a.unite)) else { continue };
+            let juste = match (de.1, vers.1) { (x, y) if x == y => de.0 / vers.0, (true, false) => de.0 * m.unwrap_or_else(|| if a.code == "hb" { 16114.0 } else { panic!("masse de {}", a.code) }) / vers.0, _ => de.0 / m.unwrap() / vers.0 };
+            assert!((f / juste - 1.0).abs() < 0.003, "{} {u} : {f} au lieu de {juste}", a.code);
+            vus += 1;
+        }
+        // Aller et retour
+        for (u, _) in a.unites { let c = a.commune(7.0, u).unwrap(); assert!((a.dans(c, u).unwrap() - 7.0).abs() < 1e-9, "{} {u}", a.code); }
+    }
+    assert!(vus > 80, "{vus}");
+}
+
+/// Des milliers de paires au hasard, jugées une seconde fois par un calcul écrit autrement ; puis la page entière doit dire la même chose.
+#[test]
+fn comparaisons_recalculees() {
+    let mut g = 7u64;
+    let mut h = |n: u64| { g = g.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (g >> 33) % n };
+    let codes = ["chol", "ferritin", "alt", "tsh", "creat", "glucose", "vitd", "wbc", "hb", "x:inconnue"];
+    let mut vus = std::collections::BTreeMap::new();
+    for _ in 0..20_000 {
+        let c = codes[h(codes.len() as u64) as usize];
+        let an = analyse(c);
+        let habituel = an.map(|a| a.habituel).unwrap_or(20.0);
+        // Bornes 100 à 200 dans l'unité commune ; chacune peut manquer
+        let fait = |h: &mut dyn FnMut(u64) -> u64| {
+            let (u, f) = an.map(|a| a.unites[h(a.unites.len() as u64) as usize]).unwrap_or(("µg/L", 1.0));
+            let forme = h(8);
+            let (b, t) = ((forme != 0 && forme != 1).then_some(100.0), (forme != 0 && forme != 2).then_some(200.0));
+            let v = 20.0 + h(400) as f64 + 0.5;
+            (va(c, v / f, u, b.map(|x: f64| x / f), t.map(|x: f64| x / f)), v, b, t)
+        };
+        let ((a, va_, ba, ta), (b, vb, bb, tb)) = (fait(&mut h), fait(&mut h));
+        let e = ecart(&a, &b).unwrap();
+        // Second avis : bornes de l'autre seulement si on n'en a aucune
+        let zone = |v: f64, b: Option<f64>, t: Option<f64>, b2: Option<f64>, t2: Option<f64>| { let (b, t) = if b.is_none() && t.is_none() { (b2, t2) } else { (b, t) };
+            if b.is_none() && t.is_none() { None } else { let d = (v - t.unwrap_or(f64::MAX)).max(0.0) / 200.0 + (b.unwrap_or(0.0) - v).max(0.0) / 100.0; Some((if v > t.unwrap_or(f64::MAX) { 1 } else if v < b.unwrap_or(0.0) { -1 } else { 0 }, d)) } };
+        let voulu = match (zone(va_, ba, ta, bb, tb), zone(vb, bb, tb, ba, ta)) {
+            (None, _) | (_, None) => Inconnu,
+            (Some((0, _)), Some((0, _))) => Dedans, (Some(_), Some((0, _))) => Revenu, (Some((0, _)), Some(_)) => Sorti,
+            (Some((x, dx)), Some((y, dy))) => if x != y { Eloigne } else if (vb / va_ - 1.0).abs() * 100.0 <= habituel { Dehors } else if dy < dx { Rapproche } else { Eloigne },
+        };
+        assert_eq!(e.verdict, voulu, "{a:?}\n{b:?}");
+        assert!((e.pourcent.unwrap() - (vb / va_ - 1.0) * 100.0).abs() < 1e-6);
+        *vus.entry(e.verdict.id()).or_insert(0) += 1;
+        // Ce que la page affiche : mêmes chiffres, même jugement, mêmes totaux
+        let p = |id: &str, d, v: &Valeur| Prise { id: id.into(), date: Some(d), valeurs: vec![v.clone()], valide: true, ..Default::default() };
+        let r = page(&[p("1", j(2025, 1, 5), &a), p("2", j(2026, 2, 6), &b)], None, None);
+        let x = &r["lignes"][0];
+        assert_eq!((x["texte"].as_str().unwrap(), x["avant"]["texte"].as_str().unwrap(), x["avant"]["date"].as_str().unwrap()), (b.texte().as_str(), a.texte().as_str(), "2025-01-05"));
+        assert!((x["avant"]["v"].as_f64().unwrap() - va_).abs() < 1e-6 && (x["v"].as_f64().unwrap() - vb).abs() < 1e-6);
+        assert_eq!(x["etat"].as_i64(), zone(vb, bb, tb, None, None).map(|z| z.0));
+        let n = |k: &str| r[k].as_u64().unwrap();
+        assert_eq!((n("mieux"), n("stable"), n("moins"), n("compares")), match voulu { Revenu | Rapproche => (1, 0, 0, 1), Eloigne | Sorti => (0, 0, 1, 1), Inconnu => (0, 0, 0, 0), _ => (0, 1, 0, 1) });
+        let dehors = matches!(x["etat"].as_i64(), Some(1 | -1));
+        assert_eq!(x["groupe"], if dehors || matches!(voulu, Rapproche | Dehors | Eloigne | Sorti) { "surveille" } else if voulu == Revenu { "mieux" } else { "reste" });
+        // Tout ce qui est à surveiller a son conseil, du bon côté ; le reste n'en a pas
+        let k = r["conseils"].as_array().unwrap();
+        let surveille = x["groupe"] == "surveille";
+        assert_eq!((surveille, surveille, surveille as usize), (x["gestes"].is_array(), x["medecin"].is_string(), k.len()), "{x}");
+        if surveille { assert_eq!(k[0]["constat"].as_str().unwrap().ends_with("trop haut"), zone(vb, bb, tb, ba, ta).unwrap().0 > 0, "{x}"); }
+        // Réécrite dans l'unité d'aujourd'hui, la valeur d'avant reste la même (trois chiffres)
+        if let Some(c) = a.converti(&b.unite) { let t: f64 = c.split(' ').next().unwrap().replace('\u{202f}', "").replace(',', ".").parse().unwrap(); let k = an.unwrap().commune(t, &b.unite).unwrap(); assert!((k / va_ - 1.0).abs() < 0.0051, "{c} pour {}", a.texte()); }
+    }
+    assert_eq!(vus.len(), 7, "{vus:?}");
+}
+
+#[test]
+fn page_dit_vrai() {
+    assert_eq!([1234.5, 0.0205, 4.0, 0.1, 250000.0, 9999.96, 0.92].map(num), ["1234,5", "0,0205", "4", "0,1", "250\u{202f}000", "10\u{202f}000", "0,92"].map(String::from));
+    let p = |id: &str, d, v: Vec<Valeur>| Prise { id: id.into(), date: Some(d), valeurs: v, valide: true, ..Default::default() };
+    let l = [p("a", j(2024, 3, 1), vec![va("tsh", 2.1, "mUI/L", Some(0.4), Some(4.0)), va("hb", 142.0, "g/L", Some(130.0), Some(170.0)), va("x:abc", 3.0, "g/L", None, None)]),
+        p("b", j(2025, 3, 10), vec![va("hb", 14.0, "g/dL", Some(13.0), Some(17.0)), va("x:abc", 9.0, "mg/L", None, None)]),
+        p("c", j(2026, 3, 10), vec![va("tsh", 2.0, "mUI/L", Some(0.4), Some(4.0)), va("hb", 14.6, "g/dL", Some(13.0), Some(17.0)), va("x:abc", 8.0, "mg/L", None, None), va("crp", 1.0, "mg/L", None, Some(5.0))])];
+    let x = |r: &Value, c: &str, k: &str| { let l = r["lignes"].as_array().unwrap().iter().find(|x| x["code"] == c).unwrap().clone(); if k == "dit" { l["avant"]["dit"].clone() } else { l[k].clone() } };
+    let r = page(&l, None, None);
+    // Pas faite la dernière fois : la date est écrite, pas « avant »
+    assert_eq!((x(&r, "tsh", "dit"), x(&r, "hb", "dit")), (json!("le 1er mars 2024 : 2,1 mUI/L"), json!("avant : 14 g/dL")));
+    // Sans référence : ni stable, ni mieux
+    assert_eq!((x(&r, "x:abc", "court"), r["compares"].as_u64(), r["stable"].as_u64(), r["sansBornes"].as_u64()), (json!("Pas de référence"), Some(2), Some(2), Some(1)));
+    assert_eq!(r["bilan"]["texte"], "Aucun résultat en dehors des valeurs de référence, 1 sans valeurs de référence.");
+    assert_eq!(x(&r, "crp", "court"), "Normal, première mesure");
+    // Une autre date : unités converties, et l'analyse qui n'y était pas le dit
+    let r = page(&l, None, Some(j(2024, 3, 1)));
+    assert_eq!((x(&r, "hb", "dit"), x(&r, "x:abc", "court"), r["choisi"].as_bool()), (json!("avant : ≈ 14,2 g/dL"), json!("Pas mesuré ce jour-là"), Some(true)));
+    assert_eq!(x(&page(&l, None, Some(j(2025, 3, 10))), "tsh", "court"), "Pas mesuré ce jour-là");
+    // Date de comparaison retirée depuis : on revient à la fois d'avant
+    assert_eq!(page(&l, None, Some(j(2020, 1, 1)))["choisi"], false);
+    let m = [p("a", j(2024, 3, 1), vec![va("ldl", 1.9, "g/L", None, Some(1.6))]), p("b", j(2025, 3, 1), vec![va("ldl", 1.7, "g/L", None, Some(1.6))]), p("c", j(2026, 3, 1), vec![va("ldl", 1.2, "g/L", None, Some(1.6))])];
+    assert_eq!((page(&m, None, None)["bilan"]["titre"].clone(), page(&m, None, Some(j(2024, 3, 1)))["bilan"]["titre"].clone()), (json!("Mieux que la fois d'avant"), json!("Mieux que le 1er mars 2024")));
+    // « > 4000 » après 600 est un vrai changement ; « > 4000 » après 5000 ne dit rien
+    let d = |v: f64, op: &str| Valeur { op: op.into(), ..va("ddimer", v, "µg/L", None, Some(500.0)) };
+    assert_eq!([ecart(&d(600.0, ""), &d(4000.0, ">")), ecart(&d(5000.0, ""), &d(4000.0, ">")), ecart(&d(4000.0, ">"), &d(600.0, ""))].map(|e| e.unwrap().verdict), [Eloigne, Dehors, Rapproche]);
+    let de = [p("a", j(2025, 1, 1), vec![va("k", 2.9, "mmol/L", Some(3.5), Some(5.1))]), p("b", j(2026, 1, 1), vec![va("k", 5.9, "mmol/L", Some(3.5), Some(5.1))])];
+    assert_eq!(page(&de, None, None)["lignes"][0]["court"], "De trop bas à trop haut");
+}
