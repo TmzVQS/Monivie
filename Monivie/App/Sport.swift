@@ -54,15 +54,16 @@ struct Sport: View {
                 ForEach(records.l.prefix(6), id: \.sport.t) { x in
                     Carte(titre: x.nom.t, symbole: SportUI.symbole(x.sport.t), couleur: Teinte.sport, note: x.seances.i > 1 ? "\(x.seances.i) séances" : "1 séance") {
                         ForEach(x.records.l, id: \.nom.t) { y in LignePaire(nom: y.nom.t, valeur: y.unite.t == "min" ? duree(minutes: y.valeur.n) : "\(nombre(y.valeur.n, y.unite.t == "km" ? 1 : 0)) \(y.unite.t)") }
-                    }
+                    }.demie()
                 }
             }
         }
         .navigationTitle("Séances").navigationBarTitleDisplayMode(.inline)
         .task(id: "\(periode) \(Jour.texte(jour)) \(Modele.ici.version)") {
             if let x = try? await Moteur.appel("sport.bilan", ["periode": periode, "date": Jour.texte(jour)]), !Task.isCancelled { r = x }
-            records = (try? await Moteur.appel("sport.records")) ?? J()
         }
+        .task(id: Modele.ici.version) { if let x = await Moteur.page("sport.records") { records = x } }
+        .suitLeJour($jour)
     }
 
     private func kpi(_ nom: String, _ v: Double, _ avant: Double, _ t: String) -> some View {
@@ -118,7 +119,7 @@ struct Repas: View {
                     Carte(titre: p.nom.t, note: "\(nombre(p.total.kcal.n)) kcal") {
                         if periode == "day" { ForEach(Array(p.aliments.l.enumerated()), id: \.offset) { _, y in LignePaire(nom: y.nom.t.isEmpty ? "Sans nom" : y.nom.t, valeur: "\(nombre(y.total.kcal.n)) kcal").font(.subheadline) } }
                         else { Barre(part: p.part.n, couleur: Teinte.repas); Text("\(nombre(p.part.n * 100)) % de la journée").font(.caption).foregroundStyle(.secondary) }
-                    }
+                    }.demie()
                 }
             }
             if periode != "day", !r.aliments.l.isEmpty {
@@ -132,6 +133,7 @@ struct Repas: View {
         .task(id: "\(periode) \(Jour.texte(jour)) \(Modele.ici.version)") {
             if let x = try? await Moteur.appel("repas.sante", ["periode": periode, "date": Jour.texte(jour)]), !Task.isCancelled { r = x }
         }
+        .suitLeJour($jour)
     }
 
     private func kpi(_ nom: String, _ v: Double, _ avant: Double?, _ u: String, _ sens: Int, _ note: String? = nil) -> some View {

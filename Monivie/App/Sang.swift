@@ -60,10 +60,10 @@ struct Sang: View {
 
     private var vide: some View {
         Carte(titre: "Suivez vos prises de sang", symbole: "drop.fill", couleur: Teinte.sang) {
-            Text("Ajoutez les comptes rendus de votre laboratoire, en PDF ou en photo. Moni-vie lit chaque résultat sur cet iPhone, dit simplement s'il est normal, et le compare à la fois d'avant.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("Ajoutez les comptes rendus de votre laboratoire, en PDF ou en photo. Moni-vie lit chaque résultat sur cet \(appareil), dit simplement s'il est normal, et le compare à la fois d'avant.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button { fichiers = true } label: { Label("Choisir un PDF", systemImage: "doc.text").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
             Button { photos = true } label: { Label("Choisir une photo", systemImage: "photo").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4) }.buttonStyle(.bordered).buttonBorderShape(.capsule)
-            Text("Depuis Mail : ouvrez le PDF, touchez Partager, puis Moni-vie. Vous pouvez aussi ranger vos documents dans Fichiers › Sur mon iPhone › Moni-vie › Prises de sang.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("Depuis Mail : ouvrez le PDF, touchez Partager, puis Moni-vie. Vous pouvez aussi ranger vos documents dans Fichiers › Sur mon \(appareil) › Moni-vie › Prises de sang.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -82,14 +82,14 @@ struct Sang: View {
             let surveille = l.filter { $0.groupe.t == "surveille" }, mieux = l.filter { $0.groupe.t == "mieux" }, reste = l.filter { $0.groupe.t == "reste" }
             if !surveille.isEmpty { TitreGroupe("À surveiller"); tableau(surveille.filter { $0.sens.i < 0 } + surveille.filter { $0.sens.i >= 0 }) }
             if !r.conseils.l.isEmpty {
-                    TitreGroupe("Que faire pour aller mieux ?")
-                    ForEach(Array(r.conseils.l.enumerated()), id: \.element.titre.t) { i, c in CarteConseil(c: c, couleur: Teinte.sang, symbole: "drop.fill", ouvert: i == 0).id("\(r.date.t) \(c.titre.t)") }
-                    Text(mentionConseils).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                if !mieux.isEmpty { TitreGroupe("De retour à la normale"); tableau(mieux) }
+                TitreGroupe("Que faire pour aller mieux ?")
+                ForEach(Array(r.conseils.l.enumerated()), id: \.element.titre.t) { i, c in CarteConseil(c: c, couleur: Teinte.sang, symbole: "drop.fill", ouvert: i == 0).id("\(r.date.t) \(c.titre.t)").demie() }
+                Text(mentionConseils).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if !mieux.isEmpty { TitreGroupe("De retour à la normale"); tableau(mieux) }
             if !reste.isEmpty {
                 TitreGroupe(surveille.isEmpty && mieux.isEmpty ? "Vos résultats" : "Le reste")
-                ForEach(reste.reduce(into: [String]()) { if $0.last != $1.famille.t { $0.append($1.famille.t) } }, id: \.self) { f in tableau(reste.filter { $0.famille.t == f }, titre: f) }
+                ForEach(reste.reduce(into: [String]()) { if $0.last != $1.famille.t { $0.append($1.famille.t) } }, id: \.self) { f in tableau(reste.filter { $0.famille.t == f }, titre: f).demie() }
             }
             if !r.manquent.l.isEmpty { Text("Pas mesurés cette fois : \(r.manquent.textes.joined(separator: ", ")).").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             Carte(titre: r.prises.l.count > 1 ? "Documents" : "Document") {
@@ -167,11 +167,11 @@ private struct CarteBilanSang: View {
             if r.compares.i > 0 { HStack { compte(r.mieux.i, "mieux", "arrow.up.heart.fill", Teinte.bien); compte(r.stable.i, "stables", "equal", .secondary); compte(r.moins.i, "moins bien", "exclamationmark.triangle.fill", Teinte.attention) } }
             if let c = compareA(r) { Text(c).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             if let ia { Divider(); TexteIA(t: ia); MentionIA() }
-            else if enCours != nil { Divider(); HStack(spacing: 8) { ProgressView(); Text("L'IA de cet iPhone relit vos résultats…").foregroundStyle(.secondary) } }
+            else if enCours != nil { Divider(); HStack(spacing: 8) { ProgressView(); Text("L'IA de cet \(appareil) relit vos résultats…").foregroundStyle(.secondary) } }
             else if IA.dispo == .prete {
                 Divider()
                 Button { explique() } label: { Label("Expliquer simplement", systemImage: "sparkles") }.buttonStyle(.bordered).buttonBorderShape(.capsule)
-                Text(erreur ?? "Écrit par l'IA de cet iPhone. Rien n'est envoyé sur Internet.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(erreur ?? "Écrit par l'IA de cet \(appareil). Rien n'est envoyé sur Internet.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else if IA.possible { Divider(); IAAbsente().font(.caption) }
         }
         .onChange(of: "\(date) \(avec ?? "") \(r.lignes.l.count)") { enCours?.cancel(); enCours = nil; ia = nil; erreur = nil }

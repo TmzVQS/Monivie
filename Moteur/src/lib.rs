@@ -84,7 +84,7 @@ fn appel(texte: &str) -> Result<Value> {
         // Décalage horaire vu par les calculs : l'appli le compare à celui de l'iPhone
         "fuseau" => json!(chrono::Local::now().offset().local_minus_utc()),
         // ---------- Santé ----------
-        "sante.mesures" => { let v = vue()?; json!({ "mesures": tableau::mesures(&v, auj), "anneaux": tableau::anneaux(&v, jour("date").unwrap_or(auj)), "nuit": tableau::nuit(&v, None) }) }
+        "sante.mesures" => { let v = vue()?; json!({ "mesures": tableau::mesures(&v, auj), "anneaux": tableau::anneaux(&v, jour("date").unwrap_or(auj)), "nuit": tableau::nuit_recente(&v, auj) }) }
         "sante.courbe" => {
             let c: Vec<String> = a["cles"].as_array().map(|l| l.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
             tableau::courbe(&*vue()?, &c, a["periode"].as_str().unwrap_or("semaine"), jour("date").unwrap_or(auj).min(auj), auj)

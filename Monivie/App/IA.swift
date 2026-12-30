@@ -16,10 +16,10 @@ enum IA {
         #if canImport(FoundationModels)
         if #available(iOS 26, *) {
             switch SystemLanguageModel.default.availability {
-            case .available: return SystemLanguageModel.default.supportsLocale(Locale(identifier: "fr_FR")) ? .prete : .impossible("L'IA de cet iPhone ne parle pas encore français.")
+            case .available: return SystemLanguageModel.default.supportsLocale(Locale(identifier: "fr_FR")) ? .prete : .impossible("L'IA de cet \(appareil) ne parle pas encore français.")
             case .unavailable(.appleIntelligenceNotEnabled): return .aActiver
             case .unavailable(.modelNotReady): return .seTelecharge
-            default: return .impossible("L'IA d'Apple n'est pas disponible sur cet iPhone.")
+            default: return .impossible("L'IA d'Apple n'est pas disponible sur cet \(appareil).")
             }
         }
         #endif
@@ -50,7 +50,7 @@ enum IA {
                 let r: String
                 do { r = try await s.respond(to: consigne, options: GenerationOptions(temperature: essai == 0 ? 0.1 : 0.5, maximumResponseTokens: 700)).content }
                 catch is CancellationError { throw CancellationError() }
-                catch { throw Erreur("L'IA de cet iPhone n'a pas pu répondre à cette demande. Essayez de la formuler autrement.") }
+                catch { throw Erreur("L'IA de cet \(appareil) n'a pas pu répondre à cette demande. Essayez de la formuler autrement.") }
                 let faux = try await Moteur.appel("ia.verifie", ["texte": r, "faits": faits + "\n" + demande]).textes
                 let repete = deja.contains(propre(r))
                 if faux.isEmpty, !repete || essai == 1 { return propre(r) }
@@ -60,7 +60,7 @@ enum IA {
             throw Erreur("L'IA a écrit un chiffre ou un jugement qui n'est pas dans vos données : sa réponse n'est pas affichée. Posez la question autrement.")
         }
         #endif
-        throw Erreur("L'IA de cet iPhone n'est pas disponible.")
+        throw Erreur("L'IA de cet \(appareil) n'est pas disponible.")
     }
 }
 
@@ -70,7 +70,7 @@ struct IAAbsente: View {
         switch IA.dispo {
         case .prete: EmptyView()
         case .aActiver:
-            Text("Pour des explications écrites sur cet iPhone, activez Apple Intelligence : Réglages › Apple Intelligence et Siri.").foregroundStyle(.secondary)
+            Text("Pour des explications écrites sur cet \(appareil), activez Apple Intelligence : Réglages › Apple Intelligence et Siri.").foregroundStyle(.secondary)
         case .seTelecharge: Text("Apple Intelligence se télécharge encore : réessayez dans quelques minutes.").foregroundStyle(.secondary)
         case .impossible(let t): Text(t).foregroundStyle(.secondary)
         }
@@ -78,7 +78,7 @@ struct IAAbsente: View {
 }
 
 struct MentionIA: View {
-    var body: some View { Label("Écrit par l'IA de cet iPhone, sans Internet. Elle peut se tromper : vos chiffres font foi, votre médecin aussi.", systemImage: "sparkles").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+    var body: some View { Label("Écrit par l'IA de cet \(appareil), sans Internet. Elle peut se tromper : vos chiffres font foi, votre médecin aussi.", systemImage: "sparkles").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
 }
 
 /// Les faits donnés à l'IA, pour vérifier sa réponse.
@@ -158,14 +158,14 @@ struct Assistant: View {
             Defile(couleur: Teinte.assistant) {
                 if IA.dispo != .prete { Carte(titre: "Posez vos questions", symbole: "sparkles", couleur: Teinte.assistant) { IAAbsente() } }
                 else if c.l.isEmpty {
-                    Text("Il répond à partir de vos mesures, de vos séances, de vos repas et de vos prises de sang. Tout se passe sur cet iPhone, sans Internet, et la conversation n'est pas gardée.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    ForEach(idees, id: \.self) { i in Button { c.pose(i) } label: { Label(i, systemImage: "text.bubble").multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(14).fondCarte(16) }.buttonStyle(.carte) }
+                    Text("Il répond à partir de vos mesures, de vos séances, de vos repas et de vos prises de sang. Tout se passe sur cet \(appareil), sans Internet, et la conversation n'est pas gardée.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    ForEach(idees, id: \.self) { i in Button { c.pose(i) } label: { Label(i, systemImage: "text.bubble").multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(14).fondCarte(16) }.buttonStyle(.carte).demie() }
                 }
                 ForEach(c.l) { e in
                     Text(e.question).padding(.horizontal, 14).padding(.vertical, 9).background(Teinte.assistant.opacity(0.18), in: .rect(cornerRadius: 18)).frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 50)
                     if let r = e.reponse { Carte { TexteIA(t: r); if !e.fixe { MentionIA(); FaitsUtilises(t: e.faits) } } }
                     else if let x = e.erreur { Label(x, systemImage: "exclamationmark.bubble").foregroundStyle(.secondary) }
-                    else { HStack(spacing: 8) { ProgressView(); Text("Réflexion sur cet iPhone…").foregroundStyle(.secondary) } }
+                    else { HStack(spacing: 8) { ProgressView(); Text("Réflexion sur cet \(appareil)…").foregroundStyle(.secondary) } }
                 }
                 Color.clear.frame(height: 1).id("fin")
             }
@@ -183,6 +183,6 @@ struct Assistant: View {
             TextField("Une question sur vos données…", text: $texte, axis: .vertical).lineLimit(1...4).focused($saisie).submitLabel(.send)
             if c.enCours != nil { Button { c.enCours?.cancel() } label: { Image(systemName: "stop.circle.fill").font(.title) }.accessibilityLabel("Arrêter") }
             else { Button { c.pose(texte); texte = ""; saisie = false } label: { Image(systemName: "arrow.up.circle.fill").font(.title).foregroundStyle(texte.isEmpty ? Color.secondary : Teinte.assistant) }.disabled(texte.isEmpty).accessibilityLabel("Envoyer") }
-        }.padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 7).verre(24).padding(.horizontal, 16).padding(.bottom, 8)
+        }.padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 7).verre(24).frame(maxWidth: 760).padding(.horizontal, 16).padding(.bottom, 8)
     }
 }

@@ -67,10 +67,10 @@ struct Conseils: View {
             if s.isEmpty && l.isEmpty {
                 Carte { Label(m.vide && m.sang.date.nul ? "Pas encore de mesures : voici déjà les bases." : "Rien à corriger dans ce que Moni-vie mesure. Continuez comme ça.", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary) }
             }
-            if !l.isEmpty { TitreGroupe("D'après vos mesures"); ForEach(Array(l.enumerated()), id: \.element.titre.t) { i, x in let f = Famille.de(x.cle.t); CarteConseil(c: x, couleur: f.couleur, symbole: f.symbole, ouvert: i == 0) } }
+            if !l.isEmpty { TitreGroupe("D'après vos mesures"); ForEach(Array(l.enumerated()), id: \.element.titre.t) { i, x in let f = Famille.de(x.cle.t); CarteConseil(c: x, couleur: f.couleur, symbole: f.symbole, ouvert: i == 0).demie() } }
             if !s.isEmpty {
                 TitreGroupe("D'après votre prise de sang" + (m.sang.date.dt.map { " du \(Jour.ecrit($0, "d MMMM yyyy"))" } ?? ""))
-                ForEach(Array(s.enumerated()), id: \.element.titre.t) { i, x in CarteConseil(c: x, couleur: Teinte.sang, symbole: "drop.fill", ouvert: i == 0) }
+                ForEach(Array(s.enumerated()), id: \.element.titre.t) { i, x in CarteConseil(c: x, couleur: Teinte.sang, symbole: "drop.fill", ouvert: i == 0).demie() }
             }
             if !c.bien.l.isEmpty { TitreGroupe("Ce qui va bien"); Carte { Gestes(l: c.bien.textes) } }
             TitreGroupe("Pour rester en forme")

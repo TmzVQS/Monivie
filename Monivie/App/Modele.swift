@@ -18,6 +18,8 @@ final class Modele {
 
     // Dernières réponses du moteur ; [version] change quand elles changent
     private(set) var version = 0
+    /// Le jour en cours : à minuit, ou en changeant de pays, tout ce qui dit « aujourd'hui » se relit.
+    private(set) var jour = Jour.aujourdhui
     private(set) var resume = J()
     private(set) var sante = J()
     private(set) var suite = J()
@@ -48,8 +50,22 @@ final class Modele {
     /// À chaque passage au premier plan.
     func reveille() async {
         guard await ouvre() else { return }
+        await Moteur.fuseau()
+        await verifieLeJour()
         await DossierSang.ici.scrute()
         await actualise()
+    }
+
+    private func verifieLeJour() async {
+        guard ouverte, jour != Jour.aujourdhui else { return }
+        jour = Jour.aujourdhui
+        derniere = nil
+        await relit()
+    }
+
+    /// Appli restée ouverte à l'écran quand le jour change.
+    func suitLeJour() async {
+        for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged).map({ _ in () }) where UIApplication.shared.applicationState == .active { await reveille() }
     }
 
     /// Une seule ouverture à la fois : deux au premier lancement fabriqueraient deux clés.
@@ -120,7 +136,7 @@ final class Modele {
     private func range(depuis: Date?) async throws {
         // Une nuit commence la veille : lue avec un jour de marge
         let since = depuis.map { Calendar.current.date(byAdding: .day, value: -1, to: $0)! } ?? health.store.earliestPermittedSampleDate()
-        let p = try await health.buildMain(since: since, mac: true) { [weak self] s in self?.etape = s }
+        let p = try await health.paquet(since: since) { [weak self] s in self?.etape = s }
         etape = "Calculs…"
         _ = try await Moteur.sante(p.xml, depuis: depuis.map(Jour.texte))
         await relit()
@@ -146,6 +162,9 @@ final class Modele {
 enum Lieu: Hashable { case famille(String), mesure(String), nuit, analyses, sport, repas, conseils }
 
 extension View {
+    /// Une page restée ouverte sur « aujourd'hui » passe au jour suivant à minuit ; celle ouverte sur un autre jour n'y bouge pas.
+    func suitLeJour(_ jour: Binding<Date>) -> some View { onChange(of: Modele.ici.jour) { avant, neuf in if jour.wrappedValue == avant { jour.wrappedValue = neuf } } }
+
     func lieux() -> some View {
         navigationDestination(for: Lieu.self) { l in
             switch l {

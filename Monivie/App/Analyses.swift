@@ -9,9 +9,9 @@ struct Analyses: View {
             if bilans.isEmpty && r.energie.nul { Patience() }
             else {
                 TitreGroupe("Où vous en êtes")
-                ForEach(bilans) { CarteBilan(b: $0) }
-                if !r.charge.serie.l.isEmpty { CarteCharge(c: r.charge) }
-                if !r.energie.nul { CarteEnergie(e: r.energie) }
+                ForEach(bilans) { CarteBilan(b: $0).demie() }
+                if !r.charge.serie.l.isEmpty { CarteCharge(c: r.charge).demie() }
+                if !r.energie.nul { CarteEnergie(e: r.energie).demie() }
             }
             TitreGroupe("Cette semaine")
             CarteFaits(l: r.faits.l)
@@ -19,12 +19,12 @@ struct Analyses: View {
             Text("Des liens observés dans vos données des neuf derniers mois. Ils montrent ce qui va ensemble, pas forcément ce qui cause quoi.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if r.liens.l.isEmpty {
                 Carte { Label("Aucun lien assez net pour l'instant. Il faut au moins 40 jours avec les deux mesures, et un lien qui ne puisse pas être dû au hasard.", systemImage: "point.3.connected.trianglepath.dotted").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            } else { ForEach(r.liens.l, id: \.titre.t) { CarteLien(l: $0) } }
+            } else { ForEach(r.liens.l, id: \.titre.t) { CarteLien(l: $0).demie() } }
             if !r.habitudes.l.isEmpty {
                 TitreGroupe("Votre semaine type")
-                ForEach(r.habitudes.l, id: \.cle.t) { CarteSemaine(h: $0) }
+                ForEach(r.habitudes.l, id: \.cle.t) { CarteSemaine(h: $0).demie() }
             }
-            Text("Calculé sur cet iPhone, à partir de vos seules données. Ces repères aident à suivre des habitudes ; ils ne remplacent pas un avis médical.").font(.caption).foregroundStyle(.secondary).padding(.top, 6)
+            Text("Calculé sur cet \(appareil), à partir de vos seules données. Ces repères aident à suivre des habitudes ; ils ne remplacent pas un avis médical.").font(.caption).foregroundStyle(.secondary).padding(.top, 6)
         }
         .navigationTitle("Analyses")
     }

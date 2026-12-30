@@ -23,7 +23,7 @@ struct Sante: View {
                     if !m.sport.connus.l.isEmpty { NavigationLink(value: Lieu.sport) { Tuile(nom: "Séances", symbole: "figure.run", couleur: Teinte.sport, detail: m.sport.total.seances.i == 0 ? "Aucune ce mois-ci" : "\(m.sport.total.seances.i) ce mois-ci") }.buttonStyle(.carte) }
                     if m.resume.repas.b { NavigationLink(value: Lieu.repas) { Tuile(nom: "Repas", symbole: "fork.knife", couleur: Teinte.repas, detail: m.repas.jours.i > 0 ? "\(nombre(m.repas.moyenne.kcal.n)) kcal par jour" : "Semaine en cours") }.buttonStyle(.carte) }
                 }
-                Text("Ces données restent chiffrées sur cet iPhone. Elles aident à suivre des habitudes, elles ne remplacent pas un avis médical.").font(.caption).foregroundStyle(.secondary).padding(.top, 6)
+                Text("Ces données restent chiffrées sur cet \(appareil). Elles aident à suivre des habitudes, elles ne remplacent pas un avis médical.").font(.caption).foregroundStyle(.secondary).padding(.top, 6)
             }
         }
         .refreshable { await m.actualise(force: true) }
@@ -45,7 +45,7 @@ struct SanteAbsente: View {
             Carte(titre: "Données fermées", symbole: "lock.fill", couleur: Teinte.attention) { Text(e).foregroundStyle(.secondary); Button("Réessayer") { Task { await m.reveille() } }.buttonStyle(.borderedProminent) }
         } else if m.etat == .aAutoriser {
             Carte(titre: "Votre santé, en clair", symbole: "heart.text.square.fill", couleur: .monivie) {
-                Text("Moni-vie lit Santé et vous dit simplement où vous en êtes : sommeil, cœur, activité, repas. Tout est calculé sur cet iPhone, rien ne part sur Internet.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("Moni-vie lit Santé et vous dit simplement où vous en êtes : sommeil, cœur, activité, repas. Tout est calculé sur cet \(appareil), rien ne part sur Internet.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button { Task { await m.autorise() } } label: { Text("Autoriser Santé").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
             }
         } else {
@@ -264,7 +264,7 @@ struct PageNuit: View {
 
     var body: some View {
         Defile(couleur: Famille.de("sommeil").couleur) {
-            Navigation(titre: titre, dernier: (jour ?? Jour.aujourdhui) >= Jour.aujourdhui) { d in jour = Jour.plus(jour ?? Jour.aujourdhui, d) }
+            Navigation(titre: titre, dernier: montre >= Jour.aujourdhui) { d in jour = Jour.plus(montre, d) }
             let b = BoutNuit.lit(n)
             if b.isEmpty { Carte { Text("Pas de phases de sommeil pour cette nuit.").foregroundStyle(.secondary) } }
             else {
@@ -289,12 +289,14 @@ struct PageNuit: View {
         .task(id: "\(jour.map(Jour.texte) ?? "") \(Modele.ici.version)") {
             var a: [String: Any] = [:]
             if let jour { a["date"] = Jour.texte(jour) }
-            n = (try? await Moteur.appel("sante.nuit", a)) ?? J()
-            if jour == nil { jour = n.jour.dt }
-            mois = (try? await Moteur.appel("sante.courbe", ["cles": ["sleep_deep", "sleep_rem", "sleep_light", "sleep_awake"], "periode": "mois", "date": Jour.texte(jour ?? Jour.aujourdhui)])) ?? J()
+            guard let x = await Moteur.page("sante.nuit", a) else { return }
+            n = x
+            if let x = await Moteur.page("sante.courbe", ["cles": ["sleep_deep", "sleep_rem", "sleep_light", "sleep_awake"], "periode": "mois", "date": Jour.texte(montre)]) { mois = x }
         }
     }
-    private var titre: String { jour.map { "Nuit du \(Jour.ecrit(Jour.plus($0, -1), "d")) au \(Jour.ecrit($0, "d MMMM"))" } ?? "Dernière nuit" }
+    /// La nuit montrée : celle choisie, sinon la dernière connue.
+    private var montre: Date { jour ?? n.jour.dt ?? Jour.aujourdhui }
+    private var titre: String { (jour ?? n.jour.dt).map { "Nuit du \(Jour.ecrit(Jour.plus($0, -1), "d")) au \(Jour.ecrit($0, "d MMMM"))" } ?? "Dernière nuit" }
 }
 
 struct BarresSommeil: View {
@@ -427,7 +429,7 @@ struct PageFamille: View {
     }
     @ViewBuilder private func groupe(_ t: String?, _ l: [J]) -> some View {
         if let t { TitreGroupe(t) }
-        ForEach(l, id: \.cle.t) { x in NavigationLink(value: Lieu.mesure(x.cle.t)) { CarteExpliquee(x: x) }.buttonStyle(.carte) }
+        ForEach(l, id: \.cle.t) { x in NavigationLink(value: Lieu.mesure(x.cle.t)) { CarteExpliquee(x: x) }.buttonStyle(.carte).demie() }
     }
 }
 
@@ -475,9 +477,9 @@ struct PageMesure: View {
                     LignePaire(nom: "Plus bas", valeur: x.min.t)
                     LignePaire(nom: "Jours mesurés", valeur: "\(x.jours.i)")
                     if x.sansAujourdhui.b { Text("Aujourd'hui n'est pas fini : il compte dans le total, pas dans la moyenne.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                }
+                }.demie()
             }
-            Carte { Toggle("Épinglée dans Santé", isOn: .epingle($epingles, cle)) }
+            Carte { Toggle("Épinglée dans Santé", isOn: .epingle($epingles, cle)) }.demie()
             if !(s.first?.points.l.isEmpty ?? true) {
                 Carte { DisclosureGroup("Voir les valeurs") {
                     ForEach(Array(s.enumerated()), id: \.offset) { _, x in
@@ -490,10 +492,11 @@ struct PageMesure: View {
         .task(id: "\(vue) \(Jour.texte(jour)) \(Modele.ici.version)") {
             if let x = try? await Moteur.appel("sante.courbe", ["cles": cles, "periode": vue, "date": Jour.texte(jour)]), !Task.isCancelled {
                 // Une seule valeur par jour : la journée n'aurait qu'un point, la semaine dit quelque chose
-                if vue == "jour", let l = x.series.l.first?.points.l, l.count == 1, l[0].heure.nul { parJour = true; return }
+                if vue == "jour", jour > Jour.plus(Jour.aujourdhui, -7), let l = x.series.l.first?.points.l, l.count == 1, l[0].heure.nul { parJour = true; return }
                 r = x
             }
         }
+        .suitLeJour($jour)
     }
 }
 

@@ -27,6 +27,18 @@ pub fn texte(m: &M, v: f64) -> String {
     if m.unite.is_empty() { n } else if m.unite.starts_with('/') { format!("{n}{}", m.unite) } else { format!("{n} {}", m.unite) }
 }
 
+/// Changement de `b` à `a`, en part de `b` : jamais du mauvais signe quand `b` est négatif. L'humeur va de −100 à +100 et passe
+/// par zéro : son changement se compte sur cette échelle, sinon « 2 puis 40 » serait « 20 fois mieux ».
+pub fn variation(m: &M, a: f64, b: f64) -> Option<f64> {
+    if m.cle == "mood" { return Some((a - b) / 100.0); }
+    (b.abs() > 1e-9).then(|| (a - b) / b.abs())
+}
+
+/// La dernière nuit, si elle est assez récente pour dire quelque chose d'aujourd'hui (montre rangée depuis des mois : rien).
+pub fn nuit_recente(v: &Vue, auj: NaiveDate) -> Value {
+    if v.nuits.keys().next_back().is_some_and(|j| *j >= auj - Days::new(14)) { nuit(v, None) } else { Value::Null }
+}
+
 /// Toutes les mesures qui ont des données, avec leur dernière valeur et les 7 derniers jours.
 pub fn mesures(v: &Vue, auj: NaiveDate) -> Value {
     let l: Vec<Value> = MESURES.iter().filter_map(|m| {
@@ -41,7 +53,7 @@ pub fn mesures(v: &Vue, auj: NaiveDate) -> Value {
         Some(json!({
             "cle": m.cle, "nom": m.nom, "court": m.court, "unite": m.unite, "famille": m.famille, "cumul": m.cumul, "decimales": m.decimales, "sens": m.sens, "info": m.info,
             "jour": jour, "valeur": m.affiche(*val), "texte": texte(m, *val), "sparkline": spark, "moyenne": recent.map(|x| texte(m, x)),
-            "evolution": recent.zip(avant).filter(|x| x.1.abs() > 1e-9).map(|(a, b)| a / b - 1.0), "jours": s.len(),
+            "evolution": recent.zip(avant).and_then(|(a, b)| variation(m, a, b)), "jours": s.len(),
         }))
     }).collect();
     json!(l)
@@ -122,7 +134,7 @@ pub fn courbe(v: &Vue, cles: &[String], periode: &str, jour: NaiveDate, auj: Nai
             "cle": m.cle, "nom": m.nom, "court": m.court, "unite": m.unite, "cumul": m.cumul, "decimales": m.decimales, "sens": m.sens, "points": points,
             "moyenne": now.map(|x| texte(m, x)), "moyenneValeur": now.map(|x| m.affiche(x)), "total": m.cumul.then(|| texte(m, tout.iter().sum())),
             "min": l.iter().copied().reduce(f64::min).map(|x| texte(m, x)), "max": l.iter().copied().reduce(f64::max).map(|x| texte(m, x)),
-            "evolution": now.zip(avant).filter(|x| x.1.abs() > 1e-9).map(|(a, b)| a / b - 1.0), "jours": l.len(), "sansAujourdhui": en_cours && !seule && tout.len() > l.len(),
+            "evolution": now.zip(avant).and_then(|(a, b)| variation(m, a, b)), "jours": l.len(), "sansAujourdhui": en_cours && !seule && tout.len() > l.len(),
         }))
     }).collect();
     let titre = match periode {
@@ -158,8 +170,7 @@ pub fn tendances(v: &Vue, auj: NaiveDate) -> Value {
         let assez = if m.cumul || *cle == "sleep_total" { (14, 30) } else { (3, 5) };
         if r.len() < assez.0 || a.len() < assez.1 { continue; }
         let (r, a) = (moyenne(&r).unwrap(), moyenne(&a).unwrap());
-        if a.abs() < 1e-9 { continue; }
-        let c = r / a - 1.0;
+        let Some(c) = variation(m, r, a) else { continue };
         if c.abs() < *seuil { continue; }
         out.push(json!({
             "cle": m.cle, "nom": m.nom, "famille": m.famille, "hausse": c > 0.0, "bien": if m.sens == 0 { Value::Null } else { json!((c > 0.0) == (m.sens > 0)) },
@@ -214,6 +225,29 @@ mod tests {
         let mut v = Vue::default();
         v.jours.insert(cle.into(), (0..200).filter_map(|i| Some((auj - Days::new(i), f(i)?))).collect());
         (v, auj)
+    }
+
+    /// Une humeur qui remonte est une hausse, même quand la moyenne d'avant était négative ou nulle.
+    #[test]
+    fn evolution_du_bon_signe() {
+        for (avant, apres) in [(-40.0, -10.0), (-20.0, 30.0), (0.0, 25.0), (10.0, 40.0)] {
+            let (v, auj) = vue("mood", |i| Some(if i < 7 { apres } else { avant }));
+            let e = mesures(&v, auj)[0]["evolution"].as_f64().unwrap();
+            assert!((e - (apres - avant) / 100.0).abs() < 1e-9, "{avant} → {apres} : {e}");
+            assert!(courbe(&v, &["mood".into()], "semaine", auj - Days::new(1), auj)["series"][0]["evolution"].as_f64().unwrap() > 0.0);
+        }
+        let m = mesures::de("steps").unwrap();
+        assert_eq!((variation(m, 150.0, 100.0), variation(m, 5.0, 0.0)), (Some(0.5), None));
+    }
+
+    #[test]
+    fn vieille_nuit_pas_montree_comme_la_derniere() {
+        let auj: NaiveDate = "2026-12-23".parse().unwrap();
+        let mut v = Vue::default();
+        v.nuits.insert(auj - Days::new(60), Default::default());
+        assert!(nuit_recente(&v, auj).is_null() && !nuit(&v, None).is_null());
+        v.nuits.insert(auj - Days::new(1), Default::default());
+        assert!(!nuit_recente(&v, auj).is_null());
     }
 
     #[test]

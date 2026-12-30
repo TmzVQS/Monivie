@@ -18,6 +18,12 @@ enum Moteur {
         try await withCheckedThrowingContinuation { c in file.async { c.resume(with: Result { try f() }) } }
     }
 
+    /// Pour une page : vide en cas d'erreur, et `nil` si elle a déjà demandé autre chose (une réponse en retard ne s'affiche pas).
+    static func page(_ m: String, _ a: [String: Any] = [:]) async -> J? {
+        let r = (try? await appel(m, a)) ?? J()
+        return Task.isCancelled ? nil : r
+    }
+
     static func appel(_ m: String, _ a: [String: Any] = [:]) async throws -> J {
         var a = a
         a["m"] = m
@@ -48,7 +54,7 @@ enum Moteur {
     }
 
     /// Les calculs lisent l'heure locale eux-mêmes : s'ils ne trouvent pas le fuseau de l'iPhone, on le leur donne.
-    private static func fuseau() async {
+    static func fuseau() async {
         let z = TimeZone.current, ecart = z.secondsFromGMT()
         guard let vu = try? await appel("fuseau").i, vu != ecart else { return }
         for t in [":/var/db/timezone/zoneinfo/\(z.identifier)", ":/usr/share/zoneinfo/\(z.identifier)", "MVT\(ecart > 0 ? "-" : "")\(abs(ecart) / 3600):\(abs(ecart) / 60 % 60)"] {
@@ -66,7 +72,7 @@ enum Moteur {
         case errSecSuccess: if let d = out as? Data, d.count == 32 { return d }
         case errSecItemNotFound: break
         // Trousseau fermé (iPhone verrouillé) : surtout ne pas fabriquer une autre clé
-        default: throw Erreur("Déverrouillez l'iPhone, puis rouvrez Moni-vie.")
+        default: throw Erreur("Déverrouillez l'\(appareil), puis rouvrez Moni-vie.")
         }
         var d = Data(count: 32)
         guard d.withUnsafeMutableBytes({ SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }) == errSecSuccess else { throw Erreur("impossible de créer la clé") }
@@ -163,3 +169,14 @@ extension String {
 /// Jamais « -0 » : une somme vide ou un écart minuscule donne 0.
 func nombre(_ v: Double, _ dec: Int = 0) -> String { (abs(v) * pow(10, Double(dec)) < 0.5 ? 0 : v).formatted(.number.precision(.fractionLength(dec)).locale(Locale(identifier: "fr_FR"))) }
 func duree(minutes m: Double) -> String { let t = Int(m.rounded()); return t < 60 ? "\(t) min" : "\(t / 60) h \(String(format: "%02d", t % 60))" }
+
+/// « iPhone » ou « iPad », pour les textes : l'appli est la même sur les deux.
+let appareil: String = {
+    #if targetEnvironment(simulator)
+    let m = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? ""
+    #else
+    var i = utsname(); uname(&i)
+    let m = withUnsafeBytes(of: &i.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    #endif
+    return m.hasPrefix("iPad") ? "iPad" : "iPhone"
+}()

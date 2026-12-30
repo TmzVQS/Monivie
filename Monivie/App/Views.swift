@@ -21,6 +21,7 @@ struct MonivieApp: App {
                     if p == .active { Task { await Modele.ici.reveille() }; Task { await app.sendIfDue() } }
                     if p == .background { TachesDeFond.prevoit() }
                 }
+                .task { await Modele.ici.suitLeJour() }
                 #if DEBUG
                 // Versions de test : jumelage par argument, pour les essais au simulateur
                 .task {
@@ -145,7 +146,7 @@ struct HomeView: View {
                     }
                 }
             }
-            .listSectionSpacing(.compact)
+            .listSectionSpacing(.compact).listeLisible()
             .navigationTitle("Envoi")
             .navigationDestination(for: Page.self) { p in
                 switch p {
@@ -290,7 +291,7 @@ struct AppareilView: View {
                         Label("Accès refusé : Réglages › Apps › Moni-vie › Calendriers › « Accès complet ».", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
                     }
                 } footer: {
-                    Text("Les rendez-vous de ce Mac vont dans un calendrier « DomoTech » de l'iPhone, avec leurs rappels. Changez-les sur le Mac : ici, ils seraient remplacés." + (app.macs.count > 1 ? " Un seul Mac à la fois remplit ce calendrier." : ""))
+                    Text("Les rendez-vous de ce Mac vont dans un calendrier « DomoTech » de l'\(appareil), avec leurs rappels. Changez-les sur le Mac : ici, ils seraient remplacés." + (app.macs.count > 1 ? " Un seul Mac à la fois remplit ce calendrier." : ""))
                 }
             }
             if lien.target == .mac {
@@ -319,10 +320,10 @@ struct AppareilView: View {
                 Button("Délier cet appareil", role: .destructive) { confirme = true }
             }
         }
-        .navigationTitle(lien.nom).navigationBarTitleDisplayMode(.inline)
+        .listeLisible().navigationTitle(lien.nom).navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Délier « \(lien.nom) » ?", isPresented: $confirme, titleVisibility: .visible) {
             Button("Délier", role: .destructive) { app.unpair(lien); fini() }
-        } message: { Text("L'iPhone ne lui enverra plus rien. Les données déjà reçues y restent.") }
+        } message: { Text("L'\(appareil) ne lui enverra plus rien. Les données déjà reçues y restent.") }
     }
 }
 
@@ -339,7 +340,7 @@ struct JournalView: View {
             }
         }
         .overlay { if app.envois.isEmpty { ContentUnavailableView("Aucun envoi", systemImage: "paperplane", description: Text("Les envois s'affichent ici, même ceux partis appli fermée.")) } }
-        .navigationTitle("Historique").navigationBarTitleDisplayMode(.inline)
+        .listeLisible().navigationTitle("Historique").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -353,7 +354,7 @@ struct AutoView: View {
             }
             Section {
                 Toggle("À l'ouverture de l'appli", isOn: $app.autoSend)
-                Toggle("Quand l'iPhone est en charge", isOn: $app.nightSend)
+                Toggle("Quand l'\(appareil) est en charge", isOn: $app.nightSend)
             }
             Section("Appli fermée") {
                 Label("Après une séance, une nuit, une pesée ou un repas", systemImage: "figure.run")
@@ -361,12 +362,12 @@ struct AutoView: View {
                 Label("Quand un Mac le demande, par Bluetooth", systemImage: "desktopcomputer")
             }
             Section {
-                Label("L'iPhone doit être déverrouillé : iOS ferme Santé à clé sinon.", systemImage: "lock.fill")
+                Label("L'\(appareil) doit être déverrouillé : iOS ferme Santé à clé sinon.", systemImage: "lock.fill")
                 Label("Ne fermez pas Moni-vie en la glissant vers le haut : plus rien ne partirait avant sa prochaine ouverture.", systemImage: "hand.raised.fill")
                 Label("À heure fixe : dans l'app Raccourcis, une automatisation peut lancer « Envoyer ma santé ». Siri aussi.", systemImage: "clock.fill")
             } header: { Text("Bon à savoir") }.font(.subheadline)
         }
-        .navigationTitle("Envois automatiques").navigationBarTitleDisplayMode(.inline)
+        .listeLisible().navigationTitle("Envois automatiques").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -389,12 +390,12 @@ struct DonneesView: View {
                     Label { VStack(alignment: .leading, spacing: 1) { Text(titre); Text(texte).font(.caption).foregroundStyle(.secondary) } } icon: { Image(systemName: icon) }
                 }
             } footer: { Text("Seulement ce que vous autorisez dans Santé. Tout est chiffré avec une clé que seul l'appareil relié connaît.") }
-            Section { Text("Les prises de sang restent sur cet iPhone : elles ne sont envoyées à aucun appareil.").font(.subheadline).foregroundStyle(.secondary) }
+            Section { Text("Les prises de sang restent sur cet \(appareil) : elles ne sont envoyées à aucun appareil.").font(.subheadline).foregroundStyle(.secondary) }
             Section {
                 Toggle("Suivi du cycle menstruel", isOn: $app.cycle)
             } footer: { Text("Règles, ovulation, température basale. Santé demandera l'accès au prochain envoi.") }
         }
-        .navigationTitle("Données envoyées").navigationBarTitleDisplayMode(.inline)
+        .listeLisible().navigationTitle("Données envoyées").navigationBarTitleDisplayMode(.inline)
     }
 }
 

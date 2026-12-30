@@ -221,6 +221,22 @@ final class Health: @unchecked Sendable {
 
     typealias Paquet = (xml: Data, records: Int, workouts: [HKWorkout])
 
+    /// Ce que veulent l'affichage et les Mac, presque toujours en même temps à l'ouverture : Santé n'est lue qu'une fois pour tous.
+    @MainActor func paquet(since: Date, progress: @escaping @MainActor (String) -> Void) async throws -> Paquet {
+        if let l = lecture, l.depuis == since { lecture?.suivis.append(progress); return try await l.tache.value }
+        let id = UUID()
+        let t = Task { try await self.buildMain(since: since, mac: true) { s in if self.lecture?.id == id { self.lecture?.suivis.forEach { $0(s) } } else { progress(s) } } }
+        lecture = Lecture(id: id, depuis: since, tache: t, suivis: [progress])
+        do {
+            let p = try await t.value
+            // Gardé une minute, le temps des autres envois ; au-delà, Santé a pu changer
+            Task { try? await Task.sleep(for: .seconds(60)); if self.lecture?.id == id { self.lecture = nil } }
+            return p
+        } catch { if lecture?.id == id { lecture = nil }; throw error }
+    }
+    private struct Lecture { let id: UUID, depuis: Date, tache: Task<Paquet, Error>; var suivis: [@MainActor (String) -> Void] }
+    @MainActor private var lecture: Lecture?
+
     /// Tout sauf les tracés : totaux du jour, mesures, sommeil, entraînements (avec pouls et calories).
     /// Renvoie aussi les entraînements qui ont un tracé GPS, pour les envois de tracés qui suivent.
     func buildMain(since: Date, mac: Bool = false, progress: @escaping @MainActor (String) -> Void) async throws -> Paquet {

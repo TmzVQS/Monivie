@@ -38,7 +38,6 @@ final class AppModel {
     }
     private var agendaEncore = false
     private var nouveauxEncore = false
-    private var pourMac: (depuis: Date, paquet: Health.Paquet)?
     var sending = false
     var step = ""
     var progress: Double = 0
@@ -239,7 +238,7 @@ final class AppModel {
         guard !targets.isEmpty, !sending else { return ("", false) }
         sending = true; error = nil; progress = 0
         UIApplication.shared.isIdleTimerDisabled = true
-        defer { sending = false; pourMac = nil; step = ""; UIApplication.shared.isIdleTimerDisabled = false }
+        defer { sending = false; step = ""; UIApplication.shared.isIdleTimerDisabled = false }
         do {
             step = "Accès à Santé…"
             #if DEBUG
@@ -316,9 +315,7 @@ final class AppModel {
         let known = try await link.knownTracks()
         let say: @MainActor (String) -> Void = { [weak self] s in self?.step = "\(n) : " + s }
         let main: Health.Paquet
-        // Plusieurs Mac : Santé n'est lue qu'une fois
-        if t == .mac, let p = pourMac, p.depuis == since { main = p.paquet }
-        else if t == .mac { main = try await health.buildMain(since: since, mac: true, progress: say); pourMac = (since, main) }
+        if t == .mac { main = try await health.paquet(since: since, progress: say) }
         else { main = try await health.buildSport(since: since, progress: say) }
         step = "\(n) : envoi (\(main.records) éléments)…"
         var summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", main.xml)]), tracks: false, device: device, since: partial)

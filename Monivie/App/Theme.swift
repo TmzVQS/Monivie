@@ -143,6 +143,7 @@ struct Carte<C: View>: View {
 struct Defile<C: View>: View {
     var couleur: Color = .monivie
     @ViewBuilder var contenu: C
+    @Environment(\.dynamicTypeSize) private var taille
     /// « -decale 900 » : montre le bas d'une page dans les captures.
     private static var decale: CGFloat {
         #if DEBUG
@@ -152,16 +153,93 @@ struct Defile<C: View>: View {
         #endif
     }
     var body: some View {
-        ScrollView { VStack(alignment: .leading, spacing: 14) { contenu }.padding(.horizontal, 16).padding(.top, 8 - Self.decale).padding(.bottom, 24).frame(maxWidth: 700).frame(maxWidth: .infinity) }
+        ScrollView { Colonnes(simple: taille.isAccessibilitySize) { contenu }.padding(.horizontal, 16).padding(.top, 8 - Self.decale).padding(.bottom, 24).frame(maxWidth: 1400).frame(maxWidth: .infinity) }
             .background { FondPage(couleur: couleur) }
     }
 }
 
-/// Deux colonnes ; une seule quand le texte est agrandi.
+/// Petites cartes en grille : deux par ligne sur un iPhone, jusqu'à six si la place le permet ; une seule quand le texte est agrandi.
 struct Paire<C: View>: View {
     @Environment(\.dynamicTypeSize) private var taille
     @ViewBuilder var contenu: C
-    var body: some View { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: taille.isAccessibilitySize ? 1 : 2), spacing: 12) { contenu } }
+    var body: some View { GrilleLibre(simple: taille.isAccessibilitySize) { contenu } }
+}
+
+private struct GrilleLibre: Layout {
+    let simple: Bool
+    private let espace: CGFloat = 12
+    /// Le nombre de colonnes qui laisse le moins de trous sur la dernière ligne.
+    private func colonnes(_ largeur: CGFloat, _ cartes: Int) -> Int {
+        if simple { return 1 }
+        let plus = min(6, max(2, Int((largeur + espace) / 200)))
+        if cartes <= plus { return max(2, cartes) }
+        return (max(2, plus / 2 + 1)...plus).reversed().min { ($0 - cartes % $0) % $0 < ($1 - cartes % $1) % $1 } ?? 2
+    }
+    private func range(_ largeur: CGFloat, _ s: Subviews) -> (cadres: [CGRect], haut: CGFloat) {
+        let n = colonnes(largeur, s.count), l = max(0, (largeur - espace * CGFloat(n - 1)) / CGFloat(n))
+        var cadres: [CGRect] = [], y: CGFloat = 0
+        for debut in stride(from: 0, to: s.count, by: n) {
+            var h: CGFloat = 0
+            for i in debut..<min(debut + n, s.count) {
+                let t = s[i].sizeThatFits(.init(width: l, height: nil)).height
+                cadres.append(CGRect(x: CGFloat(i - debut) * (l + espace), y: y, width: l, height: t)); h = max(h, t)
+            }
+            y += h + espace
+        }
+        return (cadres, max(0, y - espace))
+    }
+    func sizeThatFits(proposal p: ProposedViewSize, subviews s: Subviews, cache: inout ()) -> CGSize { let l = p.width ?? 350; return CGSize(width: l, height: range(l, s).haut) }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews s: Subviews, cache: inout ()) {
+        for (v, c) in zip(s, range(b.width, s).cadres) { v.place(at: CGPoint(x: b.minX + c.minX, y: b.minY + c.minY), proposal: .init(width: c.width, height: c.height)) }
+    }
+}
+
+/// Le contenu d'une page, l'un sous l'autre. Sur un iPad ou un iPhone tourné, les cartes marquées `.demie()` se rangent sur deux colonnes,
+/// chacune dans la plus courte ; le reste (titres, graphiques) garde toute la largeur et sépare les groupes.
+struct Colonnes: Layout {
+    var simple = false
+    private let espace: CGFloat = 14
+    fileprivate struct Demie: LayoutValueKey { static let defaultValue = false }
+
+    private func range(_ largeur: CGFloat, _ s: Subviews) -> (cadres: [CGRect], haut: CGFloat) {
+        let deux = !simple && largeur >= 640, l = (largeur - espace) / 2
+        var cadres: [CGRect] = [], bas: [CGFloat] = [0, 0], i = 0
+        while i < s.count {
+            // Une demie seule entre deux titres laisserait un trou à côté d'elle : elle prend toute la largeur
+            var fin = i
+            while deux, fin < s.count, s[fin][Demie.self] { fin += 1 }
+            if fin - i > 1 {
+                for v in s[i..<fin] {
+                    let c = bas[0] <= bas[1] ? 0 : 1, h = v.sizeThatFits(.init(width: l, height: nil)).height
+                    cadres.append(CGRect(x: CGFloat(c) * (l + espace), y: bas[c], width: l, height: h)); bas[c] += h + espace
+                }
+                i = fin
+            } else {
+                let y = max(bas[0], bas[1]), t = s[i].sizeThatFits(.init(width: largeur, height: nil))
+                cadres.append(CGRect(x: 0, y: y, width: largeur, height: t.height)); bas = [y + t.height + espace, y + t.height + espace]
+                i += 1
+            }
+        }
+        return (cadres, max(0, max(bas[0], bas[1]) - espace))
+    }
+    func sizeThatFits(proposal p: ProposedViewSize, subviews s: Subviews, cache: inout ()) -> CGSize { let l = p.width ?? 350; return CGSize(width: l, height: range(l, s).haut) }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews s: Subviews, cache: inout ()) {
+        for (v, c) in zip(s, range(b.width, s).cadres) { v.place(at: CGPoint(x: b.minX + c.minX, y: b.minY + c.minY), proposal: .init(width: c.width, height: c.height)) }
+    }
+}
+
+extension View {
+    /// Peut tenir sur une demi-largeur quand l'écran est large.
+    func demie() -> some View { layoutValue(key: Colonnes.Demie.self, value: true) }
+    /// Liste d'iOS à une largeur qui se lit bien, centrée sur un grand écran.
+    func listeLisible() -> some View { modifier(ListeLisible()) }
+}
+
+private struct ListeLisible: ViewModifier {
+    @State private var largeur: CGFloat = 0
+    func body(content: Content) -> some View {
+        content.contentMargins(.horizontal, largeur > 760 ? (largeur - 720) / 2 : nil, for: .scrollContent).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeur = $0 }
+    }
 }
 
 struct TitreGroupe: View {

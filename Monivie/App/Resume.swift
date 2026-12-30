@@ -28,7 +28,7 @@ struct Racine: View {
         }
         .overlay(alignment: .top) {
             if let t = m.message {
-                Text(t).font(.subheadline.weight(.medium)).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 12).verre(22).padding(.horizontal, 24).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity)).onTapGesture { m.message = nil }
+                Text(t).font(.subheadline.weight(.medium)).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 12).verre(22).frame(maxWidth: 560).padding(.horizontal, 24).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity)).onTapGesture { m.message = nil }
                     .task(id: t) { AccessibilityNotification.Announcement(t).post(); try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled { m.message = nil } }
             }
         }
@@ -56,11 +56,11 @@ struct Resume: View {
             SanteAbsente()
             let bilans = Bilan.lit(m.analyse)
             if !bilans.isEmpty {
-                NavigationLink(value: Lieu.analyses) { CarteBilans(l: bilans) }.buttonStyle(.carte)
-            } else if !m.vide, !m.reprise { Patience() }
-            NavigationLink(value: Lieu.conseils) { CarteConseils() }.buttonStyle(.carte)
-            if m.sante.anneaux.donnees.b { NavigationLink(value: Lieu.famille("activite")) { CarteAnneaux(a: m.sante.anneaux).contentShape(Rectangle()) }.buttonStyle(.carte) }
-            if !m.sante.nuit.nul { NavigationLink(value: Lieu.nuit) { CarteNuit(nuit: m.sante.nuit) }.buttonStyle(.carte) }
+                NavigationLink(value: Lieu.analyses) { CarteBilans(l: bilans) }.buttonStyle(.carte).demie()
+            } else if !m.vide, !m.reprise { Patience().demie() }
+            NavigationLink(value: Lieu.conseils) { CarteConseils() }.buttonStyle(.carte).demie()
+            if m.sante.anneaux.donnees.b { NavigationLink(value: Lieu.famille("activite")) { CarteAnneaux(a: m.sante.anneaux).contentShape(Rectangle()) }.buttonStyle(.carte).demie() }
+            if !m.sante.nuit.nul { NavigationLink(value: Lieu.nuit) { CarteNuit(nuit: m.sante.nuit) }.buttonStyle(.carte).demie() }
             if !m.suite.signes.l.isEmpty { TitreGroupe("Votre dernière nuit"); CarteSignes(l: m.suite.signes.l) }
             if !m.analyse.faits.l.isEmpty { TitreGroupe("À retenir cette semaine"); CarteFaits(l: m.analyse.faits.l, max: 4) }
             if let d = m.sang.date.dt {
@@ -71,13 +71,13 @@ struct Resume: View {
             }
             if !m.suite.tendances.l.isEmpty {
                 TitreGroupe("Tendances")
-                ForEach(m.suite.tendances.l, id: \.cle.t) { x in NavigationLink(value: Lieu.mesure(x.cle.t)) { CarteTendance(x: x) }.buttonStyle(.carte) }
+                ForEach(m.suite.tendances.l, id: \.cle.t) { x in NavigationLink(value: Lieu.mesure(x.cle.t)) { CarteTendance(x: x) }.buttonStyle(.carte).demie() }
             }
             if !m.vide {
                 NavigationLink(value: Lieu.analyses) {
                     HStack { Label("Toutes les analyses", systemImage: "chart.xyaxis.line").fontWeight(.medium); Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary) }.padding(16).fondCarte()
                 }.buttonStyle(.carte)
-                Text("Calculé sur cet iPhone. Ces repères ne remplacent pas un avis médical.").font(.caption).foregroundStyle(.secondary)
+                Text("Calculé sur cet \(appareil). Ces repères ne remplacent pas un avis médical.").font(.caption).foregroundStyle(.secondary)
             }
         }
         .refreshable { await m.actualise(force: true) }

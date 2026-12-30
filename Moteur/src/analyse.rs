@@ -207,8 +207,7 @@ fn faits(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Vec<Value> {
         let semaines: Vec<f64> = (1..=8u64).filter_map(|i| { let f = fin - Days::new(7 * i); let l = plage(s, f - Days::new(6), f); if l.len() >= if *cle == "weight" { 1 } else { 3 } { moyenne(&l) } else { None } }).collect();
         if semaines.len() < 4 || r.len() < if *cle == "weight" || *cle == "vo2max" { 1 } else { 4 } { return None; }
         let (x, moy, e) = (moyenne(&r)?, moyenne(&semaines)?, ecart_type(&semaines));
-        if moy.abs() < 1e-9 { return None; }
-        let (z, rel) = ((x - moy) / e.max(moy.abs() * 0.01), x / moy - 1.0);
+        let (z, rel) = ((x - moy) / e.max(moy.abs() * 0.01).max(1e-9), crate::tableau::variation(m, x, moy)?);
         if z.abs() < 1.8 || rel.abs() < if *cle == "weight" { 0.007 } else { 0.03 } || texte(m, x) == texte(m, moy) { return None; }
         Some((z.abs().min(6.0), json!({ "cle": cle, "famille": m.famille, "nom": m.nom, "hausse": rel > 0.0, "evolution": rel, "bien": if m.sens == 0 { Value::Null } else { json!((rel > 0.0) == (m.sens > 0)) },
             "texte": format!("{} par jour en moyenne cette semaine, contre {} les huit semaines d'avant.", texte(m, x), texte(m, moy)).replace(" par jour en moyenne", if m.cumul { " par jour" } else { " en moyenne" }) })))

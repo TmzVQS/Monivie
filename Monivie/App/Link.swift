@@ -11,9 +11,9 @@ enum LinkError: LocalizedError {
     case unreachable
     var errorDescription: String? {
         switch self {
-        case .notFound(.mac): "DomoTech introuvable sur le Wi-Fi : le Mac est-il allumé, DomoTech ouvert, sur le même Wi-Fi que l'iPhone ?"
-        case .refused(.mac): "DomoTech a refusé l'envoi : reliez à nouveau l'iPhone (sur le Mac : DomoTech › Relier)."
-        case .notFound(let t): "\(t.appName) introuvable sur le Wi-Fi. Ouvrez \(t.appName) (à jour) sur le téléphone Android, ou activez « Toujours prêt », sur le même Wi-Fi que l'iPhone."
+        case .notFound(.mac): "DomoTech introuvable sur le Wi-Fi : le Mac est-il allumé, DomoTech ouvert, sur le même Wi-Fi que l'\(appareil) ?"
+        case .refused(.mac): "DomoTech a refusé l'envoi : reliez à nouveau l'\(appareil) (sur le Mac : DomoTech › Relier)."
+        case .notFound(let t): "\(t.appName) introuvable sur le Wi-Fi. Ouvrez \(t.appName) (à jour) sur le téléphone Android, ou activez « Toujours prêt », sur le même Wi-Fi que l'\(appareil)."
         case .refused(let t): "\(t.appName) a refusé l'envoi : reliez-les à nouveau (\(t.appName) › Réglages › iPhone et Apple Watch › Relier un iPhone)."
         case .server(let m): m
         case .unreachable: "Appareil injoignable sur le Wi-Fi : vérifiez que les deux sont sur le même réseau."

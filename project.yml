@@ -1,4 +1,4 @@
-# Moni-vie pour iPhone : montre et analyse la santé sur l'iPhone, et l'envoie aux Mac et aux Android par le Wi-Fi.
+# Moni-vie pour iPhone et iPad : montre et analyse la santé sur l'appareil, et l'envoie aux Mac et aux Android par le Wi-Fi.
 # Il faut Rust pour le moteur de calcul (Moteur/) : `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`.
 # Projet généré par XcodeGen : `xcodegen` dans ce dossier.
 name: Monivie
@@ -10,8 +10,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "2.1.0"
-    CURRENT_PROJECT_VERSION: "15"
+    MARKETING_VERSION: "2.2.0"
+    CURRENT_PROJECT_VERSION: "16"
     SWIFT_VERSION: "5.0"
     # Équipe : ton compte Apple connecté dans Xcode (local.xcconfig, jamais versionné)
     CODE_SIGN_STYLE: Automatic
@@ -45,7 +45,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.tmzvqs.monivie
         PRODUCT_NAME: Monivie
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Moteur/include
@@ -56,9 +56,10 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Moni-vie
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_NSHealthShareUsageDescription: "Moni-vie lit vos données de Santé (pas, sommeil, cœur, poids, entraînements…) pour vous les expliquer simplement sur cet iPhone et, si vous reliez un appareil, les lui envoyer chiffrées par le Wi-Fi de la maison. Rien ne part sur Internet."
-        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Pour ranger les rendez-vous de DomoTech (sur votre Mac) dans un calendrier « DomoTech » de l'iPhone. Vos autres calendriers ne sont ni modifiés ni envoyés."
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_NSHealthShareUsageDescription: "Moni-vie lit vos données de Santé (pas, sommeil, cœur, poids, entraînements…) pour vous les expliquer simplement sur cet appareil et, si vous reliez un appareil, les lui envoyer chiffrées par le Wi-Fi de la maison. Rien ne part sur Internet."
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Pour ranger les rendez-vous de DomoTech (sur votre Mac) dans un calendrier « DomoTech » de cet appareil. Vos autres calendriers ne sont ni modifiés ni envoyés."
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Pour que votre Mac puisse demander des données à jour quand Moni-vie est fermée. Aucune donnée ne passe par le Bluetooth."
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Pour trouver votre Mac ou votre téléphone Android sur le Wi-Fi de la maison et lui envoyer vos données de Santé."
     info:
