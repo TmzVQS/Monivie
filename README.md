@@ -1,20 +1,53 @@
 # Moni-vie
 
-**Un centre de santé pour Android, sans Google et sans compte.** Moni-vie rassemble toutes vos mesures de santé — sommeil, cœur, tension, poids, activité, nutrition — les compare dans le temps et en fait un rapport PDF à montrer à votre médecin. Il ne demande ni le GPS ni le Bluetooth : le sport au GPS (enregistrement, cartes, parcours, classement) est dans une appli à part, **[Moni-sport](#moni-sport)**, pour que ce qui surveille votre santé ne partage jamais rien. Pensé pour GrapheneOS, il fonctionne sur tout Android avec Health Connect.
+**Votre santé expliquée simplement, sur Android, iPhone et iPad, sans compte.** Moni-vie rassemble toutes vos mesures de santé — sommeil, cœur, tension, poids, activité, nutrition — les compare dans le temps et en fait un rapport PDF à montrer à votre médecin. Il ne demande ni le GPS ni le Bluetooth : le sport au GPS (enregistrement, cartes, parcours, classement) est dans une appli à part, **[Moni-sport](#moni-sport)**, pour que ce qui surveille votre santé ne partage jamais rien. Pensé pour GrapheneOS, il fonctionne sur tout Android avec Health Connect. Sur iPhone et iPad, il lit l'app Santé et l'Apple Watch.
 
 [![Dernière version](https://img.shields.io/github/v/release/TmzVQS/Monivie?label=version&color=e5484d)](../../releases/latest)
 ![Android 9+](https://img.shields.io/badge/Android-9%2B-3ddc84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff?logo=kotlin&logoColor=white)
 [![Licence GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
 
-<img src="docs/screenshots/1-aujourdhui.png" width="200" alt="Aujourd'hui : récupération, sommeil, effort" />
-<img src="docs/screenshots/2-coeur-corps.png" width="200" alt="Corps, activité, respiration" />
-<img src="docs/screenshots/3-tendances.png" width="200" alt="Tendances de la semaine" />
-<img src="docs/screenshots/4-detail.png" width="200" alt="Détail d'une mesure sur un mois" />
+**Sur Android**
 
-> 📱 **iPhone** : l'appli **Moni-vie pour iPhone** envoie Santé et l'Apple Watch à Moni-vie et Moni-sport par le Wi-Fi. Le fichier [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa) (non signé, à signer avec votre propre compte Apple, par exemple avec [Mac Wi-Fi Signer](https://github.com/TmzVQS/MacWiFiSigner)) est dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) ; le code et une capture sont sur la branche [`iOS`](https://github.com/TmzVQS/Monivie/tree/iOS).
+<table><tr>
+<td align="center"><img src="docs/screenshots/1-aujourdhui.png" width="190" alt="Aujourd'hui sur Android"><br><sub>La journée en trois scores</sub></td>
+<td align="center"><img src="docs/screenshots/2-coeur-corps.png" width="190" alt="Corps, activité, respiration"><br><sub>Cœur et corps</sub></td>
+<td align="center"><img src="docs/screenshots/3-tendances.png" width="190" alt="Tendances de la semaine"><br><sub>Les tendances</sub></td>
+<td align="center"><img src="docs/screenshots/4-detail.png" width="190" alt="Détail d'une mesure sur un mois"><br><sub>Une mesure en détail</sub></td>
+</tr></table>
 
-## Ce que fait Moni-vie
+**Sur iPhone et iPad**
+
+<table><tr>
+<td align="center"><img src="docs/iphone/1-resume.png" width="190" alt="Résumé du jour sur iPhone"><br><sub>Le résumé du jour</sub></td>
+<td align="center"><img src="docs/iphone/2-sante.png" width="190" alt="Toutes les mesures"><br><sub>Toutes les mesures</sub></td>
+<td align="center"><img src="docs/iphone/3-prises-de-sang.png" width="190" alt="Prises de sang"><br><sub>Les prises de sang</sub></td>
+<td align="center"><img src="docs/iphone/7-conseils.png" width="190" alt="Conseils"><br><sub>Des conseils clairs</sub></td>
+</tr></table>
+
+<sub>Captures faites avec des données inventées.</sub>
+
+## Télécharger
+
+| Appareil | Fichier | Il faut |
+|---|---|---|
+| **Android** | [Dernière version](https://github.com/TmzVQS/Monivie/releases/latest) : `Moni-vie-….apk` | Android 9 ou plus récent |
+| **iPhone et iPad** | [Monivie-iOS.ipa](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa) | iOS 17 ou plus récent, et un outil de signature comme [Mac Wi-Fi Signer](https://github.com/TmzVQS/MacWiFiSigner) |
+| **Sport au GPS (Android)** | [Moni-sport](https://github.com/TmzVQS/Moni-sport/releases/latest) | Android 9 ou plus récent |
+
+## Moni-vie sur iPhone et iPad
+
+- **Résumé** : récupération, sommeil et entraînement en un mot chacun, et ce qui a changé cette semaine.
+- **Plus de 60 mesures** de l'app Santé et de l'Apple Watch, chacune expliquée en une phrase.
+- **Prises de sang** : ajoutez le compte rendu du laboratoire (PDF ou photo). Chaque résultat est situé dans les valeurs de référence et comparé à la fois d'avant.
+- **Conseils** : quoi faire pour aller mieux, et quand en parler à votre médecin.
+- **Envoi facultatif** vers Moni-vie sur Android ou DomoTech sur Mac, chiffré, par le Wi-Fi de la maison.
+
+Tout est calculé sur l'appareil, rien ne passe par Internet. Présentation complète et code : branche [`iOS`](https://github.com/TmzVQS/Monivie/tree/iOS).
+
+<p align="center"><img src="docs/iphone/8-ipad.png" width="640" alt="Le résumé sur un iPad tenu à l'horizontale"></p>
+
+## Ce que fait Moni-vie sur Android
 
 - **L'essentiel** : en haut de l'écran, les mesures que vous choisissez (poids, pas, sommeil…) avec leur dernière valeur et la courbe des 30 derniers jours ; un appui ouvre le détail.
 - **Aujourd'hui** : trois scores sur 100 (récupération, sommeil, effort) expliqués, la nuit en détail (profond, paradoxal, léger, éveils), puis chaque mesure comparée à votre moyenne des 30 derniers jours.
