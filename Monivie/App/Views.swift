@@ -14,17 +14,21 @@ struct MonivieApp: App {
 
     var body: some Scene {
         WindowGroup {
-            HomeView()
+            Racine()
                 .environment(app)
                 .tint(.monivie)
                 .onChange(of: phase) { _, p in
-                    if p == .active { Task { await app.sendIfDue() } }
+                    if p == .active { Task { await Modele.ici.reveille() }; Task { await app.sendIfDue() } }
                     if p == .background { TachesDeFond.prevoit() }
                 }
                 #if DEBUG
                 // Versions de test : jumelage par argument, pour les essais au simulateur
                 .task {
                     let args = ProcessInfo.processInfo.arguments
+                    // « -onglet sang », « -ouvre mesure:steps » : page montrée ; « -sang-demo » : prises de sang inventées
+                    if let i = args.firstIndex(of: "-onglet"), i + 1 < args.count { Modele.ici.onglet = ["sante": .sante, "sang": .sang, "assistant": .assistant, "envoi": .envoi][args[i + 1]] ?? .resume }
+                    if args.contains("-sang-demo") { await Modele.ici.reveille(); await Demo.sang() }
+                    if let i = args.firstIndex(of: "-question"), i + 1 < args.count { await Modele.ici.reveille(); Conversation.ici.pose(args[i + 1]); await Conversation.ici.enCours?.value; print("IA \(Conversation.ici.l.last?.reponse ?? Conversation.ici.l.last?.erreur ?? "rien")") }
                     // « -agenda » : rendez-vous seulement
                     // « -fond » : attend que l'appli passe en arrière-plan, puis fait comme si le Mac l'avait réveillée
                     if args.contains("-fond") {
@@ -101,7 +105,7 @@ extension Color {
     static let monivieOrange = Color(red: 1.0, green: 0.54, blue: 0.30)
 }
 
-/// Un seul écran, sans défiler : l'état, les appareils, et le reste derrière des lignes.
+/// Onglet Envoi : l'état, les appareils, et le reste derrière des lignes.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     /// Écran de jumelage ouvert pour cette appli.
@@ -142,8 +146,7 @@ struct HomeView: View {
                 }
             }
             .listSectionSpacing(.compact)
-            .navigationTitle("Moni-vie")
-            .navigationBarTitleDisplayMode(app.anyPaired ? .inline : .large)
+            .navigationTitle("Envoi")
             .navigationDestination(for: Page.self) { p in
                 switch p {
                 case .appareil(let id): if let l = app.lien(id) { AppareilView(lien: l, relie: { pairing = l.target }, fini: { chemin = NavigationPath() }) } else { Color.clear.onAppear { chemin = NavigationPath() } }
@@ -192,9 +195,9 @@ struct HomeView: View {
 
     private var accueil: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: "heart.text.square.fill").font(.largeTitle)
-            Text("Votre santé, chez vous").font(.title2.bold())
-            Text("Santé et Apple Watch, vers vos Mac ou votre Android, par le Wi-Fi de la maison. Rien ne passe par Internet.").font(.subheadline).opacity(0.92)
+            Image(systemName: "paperplane.fill").font(.largeTitle)
+            Text("Envoyer vers un autre appareil").font(.title2.bold())
+            Text("Facultatif : votre santé peut aussi aller vers votre Mac ou votre Android, chiffrée, par le Wi-Fi de la maison. Rien ne passe par Internet.").font(.subheadline).opacity(0.92)
         }.foregroundStyle(.white).padding(.vertical, 8)
     }
 }
@@ -376,7 +379,7 @@ struct DonneesView: View {
                 ForEach([
                     ("figure.walk", "Activité", "Pas, distance, étages, dénivelé, exercice, heures debout, calories"),
                     ("bed.double.fill", "Sommeil", "Phases, troubles respiratoires"),
-                    ("heart.fill", "Cœur", "Pouls, VFC, récupération, oxygène, respiration, ECG, alertes"),
+                    ("heart.fill", "Cœur", "Pouls, variabilité, récupération, oxygène, respiration, ECG, alertes"),
                     ("scalemass.fill", "Corps", "Poids, masse grasse, tour de taille, tension, glycémie, température"),
                     ("figure.walk.motion", "Marche", "Vitesse, longueur de pas, asymétrie, stabilité"),
                     ("fork.knife", "Repas", "Calories, protéines, glucides, lipides, fibres, eau, caféine, alcool (de vos applis de repas, si elles écrivent dans Santé)"),
@@ -386,6 +389,7 @@ struct DonneesView: View {
                     Label { VStack(alignment: .leading, spacing: 1) { Text(titre); Text(texte).font(.caption).foregroundStyle(.secondary) } } icon: { Image(systemName: icon) }
                 }
             } footer: { Text("Seulement ce que vous autorisez dans Santé. Tout est chiffré avec une clé que seul l'appareil relié connaît.") }
+            Section { Text("Les prises de sang restent sur cet iPhone : elles ne sont envoyées à aucun appareil.").font(.subheadline).foregroundStyle(.secondary) }
             Section {
                 Toggle("Suivi du cycle menstruel", isOn: $app.cycle)
             } footer: { Text("Règles, ovulation, température basale. Santé demandera l'accès au prochain envoi.") }

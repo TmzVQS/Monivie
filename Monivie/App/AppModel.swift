@@ -179,7 +179,6 @@ final class AppModel {
         // Le prochain envoi part tout de suite, avec tout l'historique pour cet appareil
         nouveau.oublie()
         if target == .mac {
-            UserDefaults.standard.set(true, forKey: "relieMac")
             if agendaDessus || macs.count == 1 { choisitAgenda(nouveau.id) } else if agendaChoisi == nil { choisitAgenda(macs.first?.id) }
             Reveil.ici.suit(liens)
         }
@@ -197,7 +196,6 @@ final class AppModel {
         absents.remove(l.id)
         garde(l.target)
         if l.target == .mac {
-            UserDefaults.standard.set(!macs.isEmpty, forKey: "relieMac")
             // Le calendrier continue avec un autre Mac, s'il y en a un
             if source { choisitAgenda(macs.first?.id); if !macs.isEmpty { Task { await syncAgenda() } } }
             Reveil.ici.suit(liens)
@@ -316,7 +314,7 @@ final class AppModel {
         }
         // Moni-sport et DomoTech : l'envoi principal, puis les tracés GPS qu'ils n'ont pas encore
         let known = try await link.knownTracks()
-        let say: (String) -> Void = { [weak self] s in self?.step = "\(n) : " + s }
+        let say: @MainActor (String) -> Void = { [weak self] s in self?.step = "\(n) : " + s }
         let main: Health.Paquet
         // Plusieurs Mac : Santé n'est lue qu'une fois
         if t == .mac, let p = pourMac, p.depuis == since { main = p.paquet }

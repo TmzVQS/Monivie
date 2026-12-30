@@ -1,8 +1,25 @@
 # Moni-vie pour iPhone
 
-Envoie votre santé de l'iPhone et de l'Apple Watch vers **DomoTech** sur Mac, ou vers **Moni-vie** et **Moni-sport** sur Android, par le Wi-Fi de la maison. Rien ne passe par Internet.
+Votre santé expliquée simplement, sur l'iPhone. Moni-vie lit l'app Santé et l'Apple Watch, dit où vous en êtes, et suit vos prises de sang. Tout est calculé sur l'iPhone : aucun compte, rien ne passe par Internet.
 
-<p align="center"><img src="docs/1-accueil.png" width="260" alt="Moni-vie pour iPhone"></p>
+<p align="center">
+<img src="docs/1-resume.png" width="200" alt="Résumé du jour"> <img src="docs/2-sante.png" width="200" alt="Toutes les mesures"> <img src="docs/3-prises-de-sang.png" width="200" alt="Prises de sang">
+<br>
+<img src="docs/4-analyses.png" width="200" alt="Analyses"> <img src="docs/5-mesure.png" width="200" alt="Une mesure"> <img src="docs/6-envoi.png" width="200" alt="Envoi vers un autre appareil">
+</p>
+
+*Captures faites avec des données inventées.*
+
+- **Résumé** : récupération, sommeil et entraînement en un mot chacun, anneaux d'activité, dernière nuit, ce qui a changé cette semaine.
+- **Santé** : plus de 60 mesures rangées par catégorie, chacune expliquée en une phrase, avec ses courbes du jour à l'année ; séances de sport et repas.
+- **Analyses** : charge d'entraînement, énergie et poids, liens entre vos habitudes et vos mesures, semaine type. Vous êtes comparé à vous-même.
+- **Prises de sang** : ajoutez le compte rendu du laboratoire (PDF, photo, ou « Partager » depuis Mail). Chaque résultat est lu, situé dans les valeurs de référence du laboratoire et comparé à la fois d'avant. Une photo est toujours à vérifier avant d'être ajoutée.
+- **Assistant** : posez une question sur vos données. Il utilise l'IA d'Apple intégrée à l'iPhone (iOS 26 et un iPhone compatible Apple Intelligence) ; l'onglet n'apparaît pas ailleurs.
+- **Envoi** (facultatif) : vers DomoTech sur Mac, Moni-vie et Moni-sport sur Android, par le Wi-Fi de la maison.
+
+Ces repères aident à suivre des habitudes ; ils ne remplacent pas un avis médical.
+
+## Envoyer vers un autre appareil
 
 - **Moni-vie** reçoit la santé : pas, sommeil, cœur, poids, mesures, nutrition, séances (sans tracé GPS).
 - **DomoTech pour Mac** (un ou plusieurs Mac) ([branche macOS](https://github.com/TmzVQS/DomoTech/tree/macOS), depuis la 1.5.0) reçoit tout : santé, repas un par un (ceux que MyFitnessPal, Bevel et d'autres écrivent dans Santé), sommeil, anneaux d'activité, séances et leur tracé GPS. **Relier › Relier l'iPhone** sur le Mac, puis **DomoTech sur Mac › Relier** sur l'iPhone, et comparer les deux codes. Les rendez-vous de DomoTech arrivent en retour dans un calendrier « DomoTech » de l'app Calendrier (option, activée au départ ; du Mac vers l'iPhone seulement).
@@ -18,9 +35,15 @@ Le fichier `.ipa` n'est **pas signé** : il ne contient aucun compte Apple. Pour
 
 L'appareil doit avoir le **mode développeur** activé (Réglages › Confidentialité et sécurité).
 
-Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 1.7.0. L'appli Android est sur la branche [`main`](../../tree/main).
+Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.0.0, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
 
-## En détail
+## Où sont vos données
+
+- Les mesures gardées par l'appli et les résultats de prises de sang sont **chiffrés** (AES-256-GCM) sur l'iPhone ; la clé reste dans son trousseau. Ils ne vont dans aucune sauvegarde iCloud : l'historique se relit dans Santé.
+- Vos comptes rendus sont dans **Fichiers › Sur mon iPhone › Moni-vie › Prises de sang**. Moni-vie ne les modifie pas. Ils font partie de la sauvegarde habituelle de l'iPhone ; **supprimer l'appli les efface**, gardez donc une copie.
+- Les prises de sang ne sont envoyées à aucun appareil.
+
+## En détail (envois)
 
 | | |
 |---|---|
@@ -31,7 +54,7 @@ Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/
 | 🔒 **Limites d'iOS** | iPhone verrouillé, Santé est illisible : l'envoi attend le déverrouillage (le calendrier, lui, se met à jour). iOS choisit le moment des envois automatiques. Appli fermée en la glissant vers le haut : plus rien ne part avant sa prochaine ouverture. Pour une heure fixe : l'action **Envoyer ma santé** dans l'app Raccourcis, ou Siri. |
 | ⚡ **Léger** | Santé calcule les totaux du jour (dédoublonnés entre iPhone et montre) : quelques Mo pour des années. Les tracés GPS déjà reçus ne sont jamais renvoyés ; les nouveaux partent par paquets de 20. |
 
-## Utiliser
+## Utiliser l'envoi
 
 1. Sur Android : Moni-vie (ou Moni-sport) › Réglages › **iPhone et Apple Watch** › **Relier un iPhone**.
 2. Sur l'iPhone : **Relier Moni-vie** (ou **Relier Moni-sport**), choisir le téléphone, vérifier que les deux codes sont identiques et toucher « Oui, relier » sur Android. Autoriser Santé (« Tout activer ») et le réseau local.
@@ -43,10 +66,13 @@ L'appli Android doit être ouverte pendant l'envoi, ou l'option « Toujours prê
 
 Projet généré par [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`xcodegen` après un ajout de fichier). Votre équipe Apple va dans `local.xcconfig`, jamais versionné : `DEVELOPMENT_TEAM = …`.
 
+Les calculs sont en Rust : il faut [rustup](https://rustup.rs) et `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`. Xcode compile `Moteur/` tout seul.
+
 ## Développement
 
+- `Moteur/` : mesures, analyses et lecture des prises de sang (`cd Moteur && cargo test`). Ce sont les fichiers de [DomoTech-Swift](https://github.com/TmzVQS/DomoTech-Swift), repris par `Moteur/reprend.py` : les corriger là-bas.
 - `MoniKit/` : format d'export, zip, chiffrement, lien de jumelage (`cd MoniKit && swift test`). Le test `testReferenceEnvoi` écrit l'envoi de référence lu par les tests de Moni-vie Android (`MONIKIT_FIXTURE=…/iphone-envoi.bin`).
-- Versions de test seulement : `-relier <adresse>` (jumelage par code sans toucher l'écran) et `-demo` (données inventées), `-agenda-essai` (calendrier) pour les essais au simulateur, avec `adb forward tcp:47821 tcp:47821` (Moni-vie) ou `tcp:47822` (Moni-sport, avec `-cible sport`) vers l'émulateur Android.
+- Versions de test seulement : `-demo` (données inventées), `-sang-demo` (comptes rendus inventés), `-onglet sang`, `-ouvre mesure:steps` ; `-relier <adresse>` (jumelage par code sans toucher l'écran) et `-demo` (données inventées), `-agenda-essai` (calendrier) pour les essais au simulateur, avec `adb forward tcp:47821 tcp:47821` (Moni-vie) ou `tcp:47822` (Moni-sport, avec `-cible sport`) vers l'émulateur Android.
 
 ## Licence
 

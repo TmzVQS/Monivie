@@ -1,0 +1,37 @@
+[package]
+name = "monivie-moteur"
+version = "2.0.0"
+edition = "2024"
+description = "Calculs de Moni-vie pour iPhone : les mêmes que DomoTech-Swift (mesures, analyses, prises de sang)"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "monivie_moteur"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+entrepot = { path = "entrepot" }
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
+anyhow = "1.0.105"
+base64 = "0.23.1"
+chrono = { version = "0.4.45", features = ["serde"] }
+fancy-regex = "0.22.0"
+flate2 = "1.1.11"
+hex = "0.4.3"
+quick-xml = "0.41"
+rand = "0.10.4"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.3"
+unicode-normalization = "0.1.25"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"
+opt-level = 3
+panic = "unwind"

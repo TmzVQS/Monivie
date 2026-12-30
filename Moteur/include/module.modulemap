@@ -1,0 +1,4 @@
+module CMoteur {
+    header "moteur.h"
+    export *
+}

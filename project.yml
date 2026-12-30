@@ -1,4 +1,5 @@
-# Moni-vie pour iPhone : envoie les données de Santé à Moni-vie Android par le Wi-Fi.
+# Moni-vie pour iPhone : montre et analyse la santé sur l'iPhone, et l'envoie aux Mac et aux Android par le Wi-Fi.
+# Il faut Rust pour le moteur de calcul (Moteur/) : `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`.
 # Projet généré par XcodeGen : `xcodegen` dans ce dossier.
 name: Monivie
 options:
@@ -9,8 +10,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "1.7.1"
-    CURRENT_PROJECT_VERSION: "13"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "14"
     SWIFT_VERSION: "5.0"
     # Équipe : ton compte Apple connecté dans Xcode (local.xcconfig, jamais versionné)
     CODE_SIGN_STYLE: Automatic
@@ -29,6 +30,11 @@ targets:
     dependencies:
       - package: MoniKit
       - sdk: HealthKit.framework
+    preBuildScripts:
+      - name: Moteur (Rust)
+        script: '"$SRCROOT/Moteur/compile.sh"'
+        basedOnDependencyAnalysis: false
+        outputFiles: [$(BUILT_PRODUCTS_DIR)/libmonivie_moteur.a]
     entitlements:
       path: Monivie/Monivie.entitlements
       properties:
@@ -40,19 +46,32 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.tmzvqs.monivie
         PRODUCT_NAME: Monivie
         TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Moteur/include
+        LIBRARY_SEARCH_PATHS: [$(inherited), $(BUILT_PRODUCTS_DIR)]
+        OTHER_LDFLAGS: [$(inherited), -lmonivie_moteur]
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Moni-vie
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_NSHealthShareUsageDescription: "Moni-vie lit vos données de Santé (pas, sommeil, cœur, poids, entraînements et leurs tracés…) pour les envoyer à votre Mac ou à votre téléphone Android, chiffrées, par le Wi-Fi de la maison. Rien ne part sur Internet."
+        INFOPLIST_KEY_NSHealthShareUsageDescription: "Moni-vie lit vos données de Santé (pas, sommeil, cœur, poids, entraînements…) pour vous les expliquer simplement sur cet iPhone et, si vous reliez un appareil, les lui envoyer chiffrées par le Wi-Fi de la maison. Rien ne part sur Internet."
         INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Pour ranger les rendez-vous de DomoTech (sur votre Mac) dans un calendrier « DomoTech » de l'iPhone. Vos autres calendriers ne sont ni modifiés ni envoyés."
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Pour que votre Mac puisse demander des données à jour quand Moni-vie est fermée. Aucune donnée ne passe par le Bluetooth."
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Pour trouver votre Mac ou votre téléphone Android sur le Wi-Fi de la maison et lui envoyer vos données de Santé."
     info:
       path: Monivie/Info.plist
       properties:
+        # Dossier « Moni-vie › Prises de sang » dans l'app Fichiers, et « Ouvrir dans Moni-vie » pour un compte rendu en PDF
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Compte rendu de laboratoire
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
         NSBonjourServices: [_domotech._tcp, _monivie._tcp, _monisport._tcp]
         UIBackgroundModes: [fetch, processing, bluetooth-central]
         BGTaskSchedulerPermittedIdentifiers: [io.github.tmzvqs.monivie.nuit, io.github.tmzvqs.monivie.actualise]

@@ -3,9 +3,9 @@ import HealthKit
 import CoreLocation
 import MoniKit
 
-/// Lecture de Santé et fabrication des envois (Android, ou DomoTech sur Mac).
-@MainActor
-final class Health {
+/// Lecture de Santé : pour l'affichage sur l'iPhone (`Modele`) et pour les envois (Android, ou DomoTech sur Mac).
+/// Hors du fil de l'écran : des années de mesures ne figent pas l'appli.
+final class Health: @unchecked Sendable {
     let store = HKHealthStore()
 
     var available: Bool { HKHealthStore.isHealthDataAvailable() }
@@ -86,9 +86,6 @@ final class Health {
     /// Suivi du cycle menstruel : seulement si la personne l'a activé (rien n'est demandé à Santé sinon).
     static var cycle: Bool { UserDefaults.standard.bool(forKey: "cycle") }
 
-    /// Relié à DomoTech sur Mac : les objectifs des anneaux d'activité sont aussi demandés à Santé (rien de plus sinon).
-    static var mac: Bool { UserDefaults.standard.bool(forKey: "relieMac") }
-
     /// Mesures de séance (montre, capteurs) : moyenne et maximum.
     static let workoutStats: [(HKQuantityTypeIdentifier, HKUnit, String)] = [
         (.runningPower, .watt(), "W"),
@@ -110,7 +107,7 @@ final class Health {
         s.insert(HKCategoryType(.sleepAnalysis))
         s.insert(HKObjectType.workoutType())
         s.insert(HKSeriesType.workoutRoute())
-        if Self.mac { s.insert(HKObjectType.activitySummaryType()) }
+        s.insert(HKObjectType.activitySummaryType())
         return s
     }
 
@@ -132,13 +129,30 @@ final class Health {
     /// si rien ne se passe en 3 minutes (fenêtre jamais affichée), on abandonne avec un message au lieu d'attendre sans fin.
     @MainActor
     func authorize(background: Bool = false, asking: @escaping @MainActor () -> Void = {}) async throws {
-        let status: HKAuthorizationRequestStatus = await withCheckedContinuation { cont in
-            store.getRequestStatusForAuthorization(toShare: [], read: readTypes) { s, _ in cont.resume(returning: s) }
+        // Une seule fenêtre à la fois : l'affichage et l'envoi la demandent en même temps à l'ouverture
+        while true {
+            if let d = demande { _ = try? await d.value; continue }
+            if await dejaDemande() { return }
+            if demande == nil { break }
         }
-        if status == .unnecessary { return }
         // Appli fermée : iOS n'afficherait rien
         if background { throw HealthError.openApp }
         asking()
+        let t = Task { try await ouvreFenetre() }
+        demande = t
+        defer { demande = nil }
+        try await t.value
+    }
+    @MainActor private var demande: Task<Void, Error>?
+
+    /// Santé a déjà posé la question pour tout ce que lit l'appli (il ne dit jamais si la réponse était oui).
+    func dejaDemande() async -> Bool {
+        await withCheckedContinuation { cont in
+            store.getRequestStatusForAuthorization(toShare: [], read: readTypes) { s, _ in cont.resume(returning: s == .unnecessary) }
+        }
+    }
+
+    @MainActor private func ouvreFenetre() async throws {
         let once = Once()
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             store.requestAuthorization(toShare: [], read: readTypes) { _, e in
@@ -152,7 +166,7 @@ final class Health {
 
     // MARK: Envoi principal
 
-    /// Pour DomoTech sur Mac : objectifs des anneaux, et les 8 derniers jours heure par heure (pas, distance, calories, pouls).
+    /// Pour l'iPhone et DomoTech sur Mac : les repas, les objectifs des anneaux, et les 8 derniers jours heure par heure (pas, distance, calories, pouls).
     private func addMac(_ b: inout ExportBuilder, since: Date, now: Date) async throws {
         try await addFood(&b, since: since)
         if let g = await goals() { b.goals(move: g.0, exercise: g.1, stand: g.2) }
@@ -209,12 +223,12 @@ final class Health {
 
     /// Tout sauf les tracés : totaux du jour, mesures, sommeil, entraînements (avec pouls et calories).
     /// Renvoie aussi les entraînements qui ont un tracé GPS, pour les envois de tracés qui suivent.
-    func buildMain(since: Date, mac: Bool = false, progress: @escaping (String) -> Void) async throws -> Paquet {
+    func buildMain(since: Date, mac: Bool = false, progress: @escaping @MainActor (String) -> Void) async throws -> Paquet {
         var b = ExportBuilder()
         let now = Date()
         let averaged = Self.averaged
         for (i, (id, unit, u)) in Self.cumulative.enumerated() {
-            progress("Mesures du jour… \(i + 1)/\(Self.cumulative.count + averaged.count)")
+            await progress("Mesures du jour… \(i + 1)/\(Self.cumulative.count + averaged.count)")
             // Garde-fous : une statistique ou une unité qui ne va pas avec le type fait planter Santé
             guard HKQuantityType(id).aggregationStyle == .cumulative, HKQuantityType(id).is(compatibleWith: unit) else { continue }
             for (day, s) in try await daily(id, options: .cumulativeSum, since: since, until: now) {
@@ -224,7 +238,7 @@ final class Health {
             }
         }
         for (i, (id, unit, u)) in averaged.enumerated() {
-            progress("Mesures du jour… \(Self.cumulative.count + i + 1)/\(Self.cumulative.count + averaged.count)")
+            await progress("Mesures du jour… \(Self.cumulative.count + i + 1)/\(Self.cumulative.count + averaged.count)")
             guard HKQuantityType(id).aggregationStyle != .cumulative, HKQuantityType(id).is(compatibleWith: unit) else { continue }
             let opts: HKStatisticsOptions = id == .heartRate ? [.discreteAverage, .discreteMin, .discreteMax] : .discreteAverage
             for (day, s) in try await daily(id, options: opts, since: since, until: now) {
@@ -233,7 +247,7 @@ final class Health {
                           min: s.minimumQuantity()?.doubleValue(for: unit), max: s.maximumQuantity()?.doubleValue(for: unit))
             }
         }
-        progress("Pesées et mesures…")
+        await progress("Pesées et mesures…")
         for (id, unit, u) in Self.points where HKQuantityType(id).is(compatibleWith: unit) {
             for s in try await samples(HKQuantityType(id), since: since) {
                 guard let q = s as? HKQuantitySample else { continue }
@@ -241,19 +255,19 @@ final class Health {
                          start: q.startDate, end: q.endDate, source: q.sourceRevision.source.name)
             }
         }
-        progress("Sommeil…")
+        await progress("Sommeil…")
         for s in try await samples(HKCategoryType(.sleepAnalysis), since: since) {
             guard let c = s as? HKCategorySample, let v = Self.sleepValue(c.value) else { continue }
             b.record(type: "HKCategoryTypeIdentifierSleepAnalysis", value: v, start: c.startDate, end: c.endDate, source: c.sourceRevision.source.name)
         }
-        progress("Alertes, cycle, pleine conscience…")
+        await progress("Alertes, cycle, pleine conscience…")
         for id in Self.events {
             for s in try await samples(HKCategoryType(id), since: since) {
                 guard let c = s as? HKCategorySample, let v = Self.eventValue(id, c.value) else { continue }
                 b.record(type: id.rawValue, value: v, start: c.startDate, end: c.endDate, source: c.sourceRevision.source.name)
             }
         }
-        progress("Électrocardiogrammes…")
+        await progress("Électrocardiogrammes…")
         for s in try await samples(HKObjectType.electrocardiogramType(), since: since) {
             guard let e = s as? HKElectrocardiogram else { continue }
             let v = switch e.classification {
@@ -264,14 +278,14 @@ final class Health {
             b.record(type: "HKDataTypeIdentifierElectrocardiogram", value: v, start: e.startDate, end: e.endDate, source: e.sourceRevision.source.name)
         }
         if #available(iOS 18.0, *) {
-            progress("Humeur…")
+            await progress("Humeur…")
             for s in try await samples(HKObjectType.stateOfMindType(), since: since) {
                 guard let m = s as? HKStateOfMind else { continue }
                 b.record(type: "HKDataTypeIdentifierStateOfMind", value: String(m.valence), start: m.startDate, end: m.endDate, source: m.sourceRevision.source.name)
             }
         }
-        if mac { progress("Heure par heure…"); try await addMac(&b, since: since, now: now) }
-        progress("Entraînements…")
+        if mac { await progress("Heure par heure…"); try await addMac(&b, since: since, now: now) }
+        await progress("Entraînements…")
         let workouts = try await samples(HKObjectType.workoutType(), since: since).compactMap { $0 as? HKWorkout }
         for w in workouts {
             b.workout(activityType: "HKWorkoutActivityType" + Self.activityName(w.workoutActivityType), start: w.startDate, end: w.endDate,
@@ -281,9 +295,9 @@ final class Health {
     }
 
     /// Pour Moni-sport : seulement les entraînements, et le poids (pour estimer les calories). Rien d'autre de Santé.
-    func buildSport(since: Date, progress: @escaping (String) -> Void) async throws -> Paquet {
+    func buildSport(since: Date, progress: @escaping @MainActor (String) -> Void) async throws -> Paquet {
         var b = ExportBuilder()
-        progress("Poids…")
+        await progress("Poids…")
         if let (id, unit, u) = Self.points.first(where: { $0.0 == .bodyMass }) {
             for s in try await samples(HKQuantityType(id), since: since) {
                 guard let q = s as? HKQuantitySample else { continue }
@@ -291,7 +305,7 @@ final class Health {
                          start: q.startDate, end: q.endDate, source: q.sourceRevision.source.name)
             }
         }
-        progress("Entraînements…")
+        await progress("Entraînements…")
         let workouts = try await samples(HKObjectType.workoutType(), since: since).compactMap { $0 as? HKWorkout }
         for w in workouts {
             b.workout(activityType: "HKWorkoutActivityType" + Self.activityName(w.workoutActivityType), start: w.startDate, end: w.endDate,

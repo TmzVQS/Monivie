@@ -1,0 +1,161 @@
+import Foundation
+import Observation
+import SwiftUI
+import MoniKit
+
+/// Ce que montre l'appli : Santé lue sur cet iPhone, rangée chiffrée, puis calculée par le moteur. Aucun appareil relié n'est nécessaire.
+@MainActor @Observable
+final class Modele {
+    static let ici = Modele()
+
+    enum Etat: Equatable { case ouvre, aAutoriser, pret, bloque(String) }
+    private(set) var etat = Etat.ouvre
+    /// Lecture en cours, en clair ; [reprise] : tout l'historique, la première fois.
+    private(set) var etape: String?
+    private(set) var reprise = false
+    var message: String?
+    var erreur: String?
+
+    // Dernières réponses du moteur ; [version] change quand elles changent
+    private(set) var version = 0
+    private(set) var resume = J()
+    private(set) var sante = J()
+    private(set) var suite = J()
+    private(set) var analyse = J()
+    private(set) var sang = J()
+    private(set) var sport = J()
+    private(set) var repas = J()
+    var mesures: [J] { sante.mesures.l }
+    func mesure(_ cle: String) -> J? { mesures.first { $0.cle.t == cle } }
+    var vide: Bool { resume.vide.b || resume.nul }
+    var recu: Date? { resume.recu.dt }
+
+    enum Onglet: Hashable { case resume, sante, sang, assistant, envoi }
+    var onglet = Onglet.resume
+
+    private var ouverte = false
+    private var derniere: Date?
+    private var tache: Task<Void, Never>?
+    private let d = UserDefaults.standard
+    private var health: Health { AppModel.shared.health }
+
+    #if DEBUG
+    private var demo: Bool { ProcessInfo.processInfo.arguments.contains("-demo") }
+    #else
+    private let demo = false
+    #endif
+
+    /// À chaque passage au premier plan.
+    func reveille() async {
+        guard await ouvre() else { return }
+        await DossierSang.ici.scrute()
+        await actualise()
+    }
+
+    /// Une seule ouverture à la fois : deux au premier lancement fabriqueraient deux clés.
+    func ouvre() async -> Bool {
+        if ouverte { return true }
+        if let t = ouverture { return await t.value }
+        let t = Task { await ouvreCoffre() }
+        ouverture = t
+        defer { ouverture = nil }
+        return await t.value
+    }
+    private var ouverture: Task<Bool, Never>?
+
+    private func ouvreCoffre() async -> Bool {
+        do {
+            let r = try await Moteur.ouvre()
+            if r.perdu.b { d.removeObject(forKey: "dernierToutLu") }
+            ouverte = true
+            await relit()
+            // Déjà lu une fois, ou un appareil est relié : Santé a déjà été demandée
+            etat = !vide || AppModel.shared.anyPaired || demo ? .pret : await health.dejaDemande() ? .pret : .aAutoriser
+            return true
+        } catch { etat = .bloque(error.localizedDescription); return false }
+    }
+
+    /// Bouton « Autoriser Santé ».
+    func autorise() async {
+        etat = .pret
+        await actualise(force: true)
+    }
+
+    /// Relit Santé : les derniers jours, ou tout l'historique la première fois puis une fois par mois.
+    func actualise(force: Bool = false) async {
+        if let t = tache { await t.value; return }
+        guard ouverte, etat == .pret, force || derniere.map({ Date().timeIntervalSince($0) > 300 }) ?? true else { return }
+        let t = Task { await lit() }
+        tache = t
+        await t.value
+        tache = nil
+    }
+
+    private func lit() async {
+        defer { etape = nil; reprise = false }
+        erreur = nil
+        do {
+            #if DEBUG
+            if demo { resume = try await Moteur.sante(Demo.sante(), depuis: nil); derniere = Date(); await relit(); return }
+            #endif
+            guard health.available else { throw Erreur("Santé n'existe pas sur cet appareil.") }
+            etape = "Accès à Santé…"
+            try await health.authorize()
+            let cal = Calendar.current, auj = cal.startOfDay(for: Date())
+            let dernierTout = d.object(forKey: "dernierToutLu") as? Date
+            let tout = vide || dernierTout.map { Date().timeIntervalSince($0) > 30 * 86_400 } ?? true
+            // La première fois, les quatre derniers mois d'abord : l'essentiel s'affiche vite, l'historique suit
+            let semaine = cal.date(byAdding: .day, value: -7, to: auj)!
+            let debut = vide ? cal.date(byAdding: .month, value: -4, to: auj)! : min(semaine, recu.map { cal.startOfDay(for: cal.date(byAdding: .day, value: -1, to: $0)!) } ?? semaine)
+            try await range(depuis: debut)
+            derniere = Date()
+            if tout {
+                reprise = true
+                try await range(depuis: nil)
+                if !vide { d.set(Date(), forKey: "dernierToutLu") }
+            }
+        } catch is CancellationError {} catch { erreur = error.localizedDescription }
+    }
+
+    private func range(depuis: Date?) async throws {
+        // Une nuit commence la veille : lue avec un jour de marge
+        let since = depuis.map { Calendar.current.date(byAdding: .day, value: -1, to: $0)! } ?? health.store.earliestPermittedSampleDate()
+        let p = try await health.buildMain(since: since, mac: true) { [weak self] s in self?.etape = s }
+        etape = "Calculs…"
+        _ = try await Moteur.sante(p.xml, depuis: depuis.map(Jour.texte))
+        await relit()
+    }
+
+    /// Redemande tout au moteur (rapide : rien n'est relu dans Santé).
+    func relit() async {
+        @Sendable func a(_ m: String, _ p: [String: Any] = [:]) async -> J { (try? await Moteur.appel(m, p)) ?? J() }
+        resume = await a("etat")
+        async let x = a("sante.mesures"), y = a("sante.tendances"), z = a("analyse"), s = a("sang"), k = a("sport.bilan", ["periode": "month"]), r = a("repas.sante", ["periode": "week"])
+        (sante, suite, analyse, sang, sport, repas) = await (x, y, z, s, k, r)
+        version += 1
+    }
+
+    /// Efface ce que l'appli a gardé, et relit Santé.
+    func recommence() async {
+        guard tache == nil else { return }
+        do { _ = try await Moteur.appel("sante.efface"); d.removeObject(forKey: "dernierToutLu"); await relit(); await actualise(force: true) } catch { erreur = error.localizedDescription }
+    }
+}
+
+/// Pages ouvertes depuis un onglet.
+enum Lieu: Hashable { case famille(String), mesure(String), nuit, analyses, sport, repas }
+
+extension View {
+    func lieux() -> some View {
+        navigationDestination(for: Lieu.self) { l in
+            switch l {
+            case .famille(let f): PageFamille(famille: .de(f))
+            case .mesure(let c): PageMesure(cle: c)
+            case .nuit: PageNuit()
+            case .analyses: Analyses()
+            case .sport: Sport()
+            case .repas: Repas()
+            }
+        }
+    }
+}
