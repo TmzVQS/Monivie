@@ -41,7 +41,7 @@
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Pour montrer vos pas du jour et envoyer vos données de Santé aux appareils que vous avez reliés, par le Wi-Fi de la maison.</string>
+	<string>Pour montrer vos mesures du jour et envoyer vos données de Santé aux appareils que vous avez reliés, par le Wi-Fi de la maison.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Pour envoyer vos données de Santé au Mac ou au téléphone Android que vous avez relié.</string>
 </dict>

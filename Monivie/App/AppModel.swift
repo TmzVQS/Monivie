@@ -118,6 +118,7 @@ final class AppModel {
     func healthChanged() async {
         if UIApplication.shared.applicationState != .background { await sendIfDue(); return }
         await backgroundSend(.sante)
+        await enArrierePlan { await Modele.ici.auFond() }
     }
 
     /// Demande à iOS le temps de finir. Sans gestionnaire d'expiration, il tuerait l'appli si le travail dépassait le temps

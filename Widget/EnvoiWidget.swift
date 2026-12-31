@@ -57,16 +57,6 @@ enum EnvoiWidget {
         return try await link.send(zip: Zip.make([("apple_health_export/export.xml", p.xml)]), tracks: false, device: UIDevice.current.name, since: ExportBuilder().day(debut))
     }
 
-    /// Pas du jour ; nil si Santé est fermé à clé ou n'a rien.
-    static func pas() async -> Int? {
-        let now = Date()
-        return await withCheckedContinuation { c in
-            HKHealthStore().execute(HKStatisticsQuery(quantityType: HKQuantityType(.stepCount), quantitySamplePredicate: HKQuery.predicateForSamples(withStart: Calendar.current.startOfDay(for: now), end: now), options: .cumulativeSum) { _, s, _ in
-                c.resume(returning: s?.sumQuantity().map { Int($0.doubleValue(for: .count())) })
-            })
-        }
-    }
-
     /// Au bout de [s] secondes, on arrête proprement : iOS couperait net.
     static func auPlus(_ s: Double, _ travail: @escaping @Sendable () async -> Resultat) async -> Resultat {
         let t = Task { await travail() }

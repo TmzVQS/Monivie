@@ -205,7 +205,7 @@ final class Health: @unchecked Sendable {
     }
 
     /// Objectifs les plus récents (bouger en kcal, exercice en min, debout en h) ; nil sans Apple Watch.
-    private func goals() async -> (Double, Double, Double)? {
+    func goals() async -> (Double, Double, Double)? {
         let cal = Calendar(identifier: .gregorian)
         let units: Set<Calendar.Component> = [.era, .year, .month, .day]
         var a = cal.dateComponents(units, from: cal.date(byAdding: .day, value: -14, to: Date())!), z = cal.dateComponents(units, from: Date())

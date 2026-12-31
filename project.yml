@@ -10,8 +10,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "2.3.0"
-    CURRENT_PROJECT_VERSION: "17"
+    MARKETING_VERSION: "2.3.1"
+    CURRENT_PROJECT_VERSION: "18"
     SWIFT_VERSION: "5.0"
     # Équipe : ton compte Apple connecté dans Xcode (local.xcconfig, jamais versionné)
     CODE_SIGN_STYLE: Automatic
@@ -112,7 +112,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [fr]
-        NSHealthShareUsageDescription: "Pour montrer vos pas du jour et envoyer vos données de Santé aux appareils que vous avez reliés, par le Wi-Fi de la maison."
+        NSHealthShareUsageDescription: "Pour montrer vos mesures du jour et envoyer vos données de Santé aux appareils que vous avez reliés, par le Wi-Fi de la maison."
         NSLocalNetworkUsageDescription: "Pour envoyer vos données de Santé au Mac ou au téléphone Android que vous avez relié."
         NSBonjourServices: [_domotech._tcp, _monivie._tcp, _monisport._tcp]
         NSAppTransportSecurity: { NSAllowsLocalNetworking: true }

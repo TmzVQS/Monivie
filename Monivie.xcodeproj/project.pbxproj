@@ -44,6 +44,8 @@
 		D51B936269552D21432085DB /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2EEE268ED30CE58F459F5C57 /* SwiftUI.framework */; };
 		DD953C3F57838A57FB022222 /* Modele.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC785D062D91C559709013E3 /* Modele.swift */; };
 		E5A75B05404808801BA59468 /* Sang.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2D7CF9C8286AEAD91E9606 /* Sang.swift */; };
+		E5E1F474149BB8AE338B3B75 /* Mesures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C86AEB0DDECF1002E46C58D /* Mesures.swift */; };
+		E84C84FC0FDD6C632D839263 /* Defilement.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9418ED68EFD5C3EEC5450D /* Defilement.swift */; };
 		ED0D9FBCB6A8AB0C647BFBEF /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 446DFFDEE994674F467F1444 /* HealthKit.framework */; };
 		F307DADEB56DBF58220E6D80 /* EnvoiWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EB8C98C36F8E0A1BECEA631 /* EnvoiWidget.swift */; };
 		F760C220A21667EC4E61CF82 /* Agenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBC3B95FA9D8A2BAE0E9C727 /* Agenda.swift */; };
@@ -78,6 +80,7 @@
 		0AD877AA7EA8869CAA153E65 /* Journal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Journal.swift; sourceTree = "<group>"; };
 		0B83DB018D3566BED8682269 /* Sante.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sante.swift; sourceTree = "<group>"; };
 		1A2C9CF18625453487012E08 /* Demo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Demo.swift; sourceTree = "<group>"; };
+		1C86AEB0DDECF1002E46C58D /* Mesures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mesures.swift; sourceTree = "<group>"; };
 		273110DB8EA644EB1170CDBB /* IA.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IA.swift; sourceTree = "<group>"; };
 		29AD082B287BAC854302B9D4 /* Lecteur.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Lecteur.swift; sourceTree = "<group>"; };
 		2EEE268ED30CE58F459F5C57 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
@@ -101,6 +104,7 @@
 		B431AF684F7C017383D9D239 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C3139396FE5507AB4DA6376A /* Analyses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Analyses.swift; sourceTree = "<group>"; };
 		CB31550B3B81588B698BB962 /* Sport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sport.swift; sourceTree = "<group>"; };
+		CB9418ED68EFD5C3EEC5450D /* Defilement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Defilement.swift; sourceTree = "<group>"; };
 		CBC3B95FA9D8A2BAE0E9C727 /* Agenda.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Agenda.swift; sourceTree = "<group>"; };
 		CC785D062D91C559709013E3 /* Modele.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modele.swift; sourceTree = "<group>"; };
 		D16E037EE720C877BF9B4CD0 /* Liens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Liens.swift; sourceTree = "<group>"; };
@@ -112,7 +116,7 @@
 		FC833316AD961DF771159656 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		FEA10CD50196EB4DE8A8F75D /* Envois.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Envois.swift; sourceTree = "<group>"; };
 		FFFB0B522673A6E2DAE25583 /* MoniKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MoniKit; path = MoniKit; sourceTree = SOURCE_ROOT; };
-		"TEMP_95820B1A-F1E6-4E35-97F6-71B01D69240E" /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		"TEMP_20C91C2B-5A14-4FB8-8E66-5A58B42058AF" /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -190,8 +194,10 @@
 		4035F0B4E2573EF03161666D /* Widget */ = {
 			isa = PBXGroup;
 			children = (
+				CB9418ED68EFD5C3EEC5450D /* Defilement.swift */,
 				7EB8C98C36F8E0A1BECEA631 /* EnvoiWidget.swift */,
 				FC833316AD961DF771159656 /* Info.plist */,
+				1C86AEB0DDECF1002E46C58D /* Mesures.swift */,
 				A738FD04C101B2EE9B138E5A /* MonivieWidget.swift */,
 				92DFA522EAE21838BE285099 /* Widget.entitlements */,
 			);
@@ -246,10 +252,10 @@
 			path = Monivie;
 			sourceTree = "<group>";
 		};
-		"TEMP_C42F8176-9E6B-44D5-B64C-0F402315D9AB" /* Monivie-iPhone */ = {
+		"TEMP_F3395E82-EE90-4810-93B1-BCC4150C2E9E" /* Monivie-iPhone */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_95820B1A-F1E6-4E35-97F6-71B01D69240E" /* Base.xcconfig */,
+				"TEMP_20C91C2B-5A14-4FB8-8E66-5A58B42058AF" /* Base.xcconfig */,
 			);
 			path = "Monivie-iPhone";
 			sourceTree = "<group>";
@@ -379,12 +385,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				2B3B04145D8A56C82DEFD778 /* Appareil.swift in Sources */,
+				E84C84FC0FDD6C632D839263 /* Defilement.swift in Sources */,
 				F307DADEB56DBF58220E6D80 /* EnvoiWidget.swift in Sources */,
 				7D83BC696186A1DCED9E3A84 /* Health.swift in Sources */,
 				8AD2F474EDB8D2F7EF3E382C /* Journal.swift in Sources */,
 				625797382366983002A2F736 /* Keychain.swift in Sources */,
 				18DCED25F94364D1630BD64C /* Liens.swift in Sources */,
 				4FF0D04C4E7BFEA70AFC6DD4 /* Link.swift in Sources */,
+				E5E1F474149BB8AE338B3B75 /* Mesures.swift in Sources */,
 				48A0A12ABE21F8777731B86E /* MonivieWidget.swift in Sources */,
 				A729882E408B9345C530EDDC /* Partage.swift in Sources */,
 			);
@@ -492,7 +500,7 @@
 		};
 		89EB2008A3BA0B996CB6D135 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_95820B1A-F1E6-4E35-97F6-71B01D69240E" /* Base.xcconfig */;
+			baseConfigurationReference = "TEMP_20C91C2B-5A14-4FB8-8E66-5A58B42058AF" /* Base.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -526,7 +534,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 18;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -545,7 +553,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2.3.0;
+				MARKETING_VERSION = 2.3.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -559,7 +567,7 @@
 		};
 		A24E626DFADA02EE79BAAC8B /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_95820B1A-F1E6-4E35-97F6-71B01D69240E" /* Base.xcconfig */;
+			baseConfigurationReference = "TEMP_20C91C2B-5A14-4FB8-8E66-5A58B42058AF" /* Base.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -593,7 +601,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 18;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -606,7 +614,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2.3.0;
+				MARKETING_VERSION = 2.3.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

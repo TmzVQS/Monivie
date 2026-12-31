@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import SwiftUI
 import MoniKit
+import WidgetKit
 
 /// Ce que montre l'appli : Santé lue sur cet iPhone, rangée chiffrée, puis calculée par le moteur. Aucun appareil relié n'est nécessaire.
 @MainActor @Observable
@@ -149,6 +150,33 @@ final class Modele {
         async let x = a("sante.mesures"), y = a("sante.tendances"), z = a("analyse"), s = a("sang"), k = a("sport.bilan", ["periode": "month"]), r = a("repas.sante", ["periode": "week"])
         (sante, suite, analyse, sang, sport, repas) = await (x, y, z, s, k, r)
         version += 1
+        confieLeBilan()
+    }
+
+    /// Récupération, entraînement et nuit pour le widget, qui n'a pas le moteur.
+    private func confieLeBilan() {
+        guard let recu, Jour.cal.isDateInToday(recu) else { return }
+        func note(_ x: J, _ sur: Double) -> Partage.Note? {
+            guard !x.nul else { return nil }
+            let v = x.score.d
+            return .init(valeur: v.map { sur == 100 ? nombre($0) : "× " + nombre($0 / 100, 1) } ?? x.mot.t, mot: v == nil ? "" : x.mot.t, part: v.map { min(1, $0 / sur) })
+        }
+        let bouts = BoutNuit.lit(sante.nuit).filter { ![.eveil, .auLit].contains($0.phase) }
+        let nuit = sante.nuit.jour.dt.map(Jour.cal.isDateInToday) ?? false ? bouts.reduce(0) { $0 + $1.minutes } : 0
+        let b = Partage.Bilan(date: recu, recuperation: note(analyse.recuperation, 100), charge: note(analyse.charge, 200), nuit: nuit > 0 ? nuit : nil)
+        let avant = Partage.bilan
+        guard b != avant else { return }
+        Partage.bilan = b
+        // iOS compte les mises à jour : seulement si ce qui se voit a changé
+        var pareil = b; pareil.date = avant?.date ?? .distantPast
+        if pareil != avant || !(avant.map { Jour.cal.isDateInToday($0.date) } ?? false) { WidgetCenter.shared.reloadAllTimelines() }
+    }
+
+    /// Appli réveillée par Santé (une nuit, une séance, des pas) : le bilan du widget suit, au plus deux fois par heure.
+    func auFond() async {
+        guard UIApplication.shared.isProtectedDataAvailable, await ouvre(), !vide, etat == .pret, recu.map({ Date().timeIntervalSince($0) > 25 * 60 }) ?? true else { return }
+        await verifieLeJour()
+        await actualise(force: true)
     }
 
     /// Efface ce que l'appli a gardé, et relit Santé.
