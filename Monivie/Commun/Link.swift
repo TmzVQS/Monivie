@@ -166,24 +166,19 @@ struct Link {
     }
 
     /// Chaque message a son numéro et son sceau (voir `MacMessage`).
-    private func post(_ path: String, body: Data, headers: [String: String] = [:], timeout: TimeInterval = 900) async throws -> Data {
+    func post(_ path: String, body: Data, headers: [String: String] = [:], timeout: TimeInterval = 900, encore: Bool = true) async throws -> Data {
         guard let e = endpoint else { throw LinkError.notFound(target) }
         let cle = target == .mac ? "compteurMac" : "compteur-" + target.rawValue
         let counter = MacMessage.next(after: Int64(UserDefaults.standard.integer(forKey: cle)))
         UserDefaults.standard.set(Int(counter), forKey: cle)
         let m = try MacMessage(path: path, plain: body, key: pairing.key, counter: counter, kind: headers["X-Envoi"] ?? "", since: headers["X-Depuis"] ?? "", device: headers["X-Appareil"] ?? "")
         let r = try await LocalHTTP.send(e, method: "POST", path: path, headers: m.headers.merging(["Content-Type": "application/octet-stream"]) { a, _ in a }, body: m.body, timeout: timeout)
+        // L'appli et le widget comptent chacun de leur côté : deux envois croisés, et le numéro le plus ancien est refusé
+        if r.status == 401, encore { return try await post(path, body: body, headers: headers, timeout: timeout, encore: false) }
         if r.status == 401 { throw LinkError.refused(target) }
         guard r.status == 200 else { throw LinkError.server("Erreur de \(target.appName) (\(r.status)).") }
         guard let plain = try? m.open(r.body) else { throw LinkError.refused(target) }
         return plain
-    }
-
-    /// Rendez-vous du Mac (seulement s'ils ont changé), et dit s'il faut attendre que l'iPhone soit déverrouillé.
-    func agenda(empreinte: String?, verrouille: Bool) async throws -> Agenda.Reponse {
-        var o: [String: Any] = ["calendrier": empreinte != nil, "verrouille": verrouille]
-        o["empreinte"] = empreinte
-        return try JSONDecoder().decode(Agenda.Reponse.self, from: try await post("/v2/agenda", body: try JSONSerialization.data(withJSONObject: o), timeout: 20))
     }
 
     /// Séances qui ont déjà leur tracé sur Android (inutile de les renvoyer).

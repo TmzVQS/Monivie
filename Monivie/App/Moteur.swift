@@ -170,13 +170,3 @@ extension String {
 func nombre(_ v: Double, _ dec: Int = 0) -> String { (abs(v) * pow(10, Double(dec)) < 0.5 ? 0 : v).formatted(.number.precision(.fractionLength(dec)).locale(Locale(identifier: "fr_FR"))) }
 func duree(minutes m: Double) -> String { let t = Int(m.rounded()); return t < 60 ? "\(t) min" : "\(t / 60) h \(String(format: "%02d", t % 60))" }
 
-/// « iPhone » ou « iPad », pour les textes : l'appli est la même sur les deux.
-let appareil: String = {
-    #if targetEnvironment(simulator)
-    let m = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? ""
-    #else
-    var i = utsname(); uname(&i)
-    let m = withUnsafeBytes(of: &i.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-    #endif
-    return m.hasPrefix("iPad") ? "iPad" : "iPhone"
-}()

@@ -26,6 +26,7 @@ Votre santé expliquée simplement, sur l'iPhone et l'iPad. Moni-vie lit l'app S
 - **iPad et écran tourné** : les cartes se rangent sur deux colonnes ou plus quand la place le permet. Sur iPad, Santé montre ce que l'iPhone et la montre y synchronisent par iCloud (iPadOS 17 ou plus récent).
 - **Assistant** : posez une question sur vos données. Il utilise l'IA d'Apple intégrée à l'appareil (iOS 26 et un iPhone ou un iPad compatible Apple Intelligence) ; l'onglet n'apparaît pas ailleurs.
 - **Envoi** (facultatif) : vers DomoTech sur Mac, Moni-vie et Moni-sport sur Android, par le Wi-Fi de la maison.
+- **Widget** : vos pas du jour, vos derniers envois et un bouton « Envoyer ». Il envoie aussi de lui-même, sans ouvrir l'appli, au rythme choisi dans **Envoi › Envois automatiques** (de toutes les 30 min à toutes les 12 h, ou jamais).
 
 Ces repères aident à suivre des habitudes ; ils ne remplacent pas un avis médical.
 
@@ -45,7 +46,7 @@ Le fichier `.ipa` n'est **pas signé** : il ne contient aucun compte Apple. Pour
 
 L'appareil doit avoir le **mode développeur** activé (Réglages › Confidentialité et sécurité).
 
-Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.2.0, iPhone et iPad, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
+Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.3.0, iPhone et iPad, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
 
 ## Où sont vos données
 

@@ -10,8 +10,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "2.2.0"
-    CURRENT_PROJECT_VERSION: "16"
+    MARKETING_VERSION: "2.3.0"
+    CURRENT_PROJECT_VERSION: "17"
     SWIFT_VERSION: "5.0"
     # Équipe : ton compte Apple connecté dans Xcode (local.xcconfig, jamais versionné)
     CODE_SIGN_STYLE: Automatic
@@ -28,6 +28,7 @@ targets:
     sources:
       - path: Monivie
     dependencies:
+      - target: MonivieWidget
       - package: MoniKit
       - sdk: HealthKit.framework
     preBuildScripts:
@@ -78,3 +79,41 @@ targets:
         BGTaskSchedulerPermittedIdentifiers: [io.github.tmzvqs.monivie.nuit, io.github.tmzvqs.monivie.actualise]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+  # Widget : montre les pas et le dernier envoi, et envoie lui-même de temps en temps. Il lit le trousseau de l'appli (appareils reliés).
+  MonivieWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      - path: Monivie/Commun
+    dependencies:
+      - package: MoniKit
+      - sdk: HealthKit.framework
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    entitlements:
+      path: Widget/Widget.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        keychain-access-groups: [$(AppIdentifierPrefix)io.github.tmzvqs.monivie]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.tmzvqs.monivie.widget
+        PRODUCT_NAME: MonivieWidget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+        LD_RUNPATH_SEARCH_PATHS: [$(inherited), "@executable_path/Frameworks", "@executable_path/../../Frameworks"]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Moni-vie
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [fr]
+        NSHealthShareUsageDescription: "Pour montrer vos pas du jour et envoyer vos données de Santé aux appareils que vous avez reliés, par le Wi-Fi de la maison."
+        NSLocalNetworkUsageDescription: "Pour envoyer vos données de Santé au Mac ou au téléphone Android que vous avez relié."
+        NSBonjourServices: [_domotech._tcp, _monivie._tcp, _monisport._tcp]
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }

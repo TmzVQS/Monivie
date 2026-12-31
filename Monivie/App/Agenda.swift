@@ -140,3 +140,12 @@ extension Agenda {
     }
 }
 #endif
+
+extension Link {
+    /// Rendez-vous du Mac (seulement s'ils ont changé), et dit s'il faut attendre que l'iPhone soit déverrouillé.
+    func agenda(empreinte: String?, verrouille: Bool) async throws -> Agenda.Reponse {
+        var o: [String: Any] = ["calendrier": empreinte != nil, "verrouille": verrouille]
+        o["empreinte"] = empreinte
+        return try JSONDecoder().decode(Agenda.Reponse.self, from: try await post("/v2/agenda", body: try JSONSerialization.data(withJSONObject: o), timeout: 20))
+    }
+}

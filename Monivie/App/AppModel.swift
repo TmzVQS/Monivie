@@ -4,6 +4,7 @@ import Security
 import UIKit
 import HealthKit
 import MoniKit
+import WidgetKit
 
 /// État de l'appli : jumelages, envoi en cours, dernier envoi.
 @Observable
@@ -51,7 +52,34 @@ final class AppModel {
     }
     /** Suivi du cycle menstruel (désactivé par défaut). */
     var cycle: Bool = UserDefaults.standard.bool(forKey: "cycle") {
-        didSet { UserDefaults.standard.set(cycle, forKey: "cycle") }
+        didSet { UserDefaults.standard.set(cycle, forKey: "cycle"); confieAuWidget() }
+    }
+    /** Le widget envoie lui aussi de temps en temps, sans ouvrir l'appli (activé par défaut, sans effet tant qu'il n'est pas posé). */
+    var widgetEnvoie: Bool = UserDefaults.standard.object(forKey: "widget") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(widgetEnvoie, forKey: "widget"); confieAuWidget() }
+    }
+    var widgetMinutes: Int = UserDefaults.standard.object(forKey: "widgetMinutes") as? Int ?? 60 {
+        didSet { UserDefaults.standard.set(widgetMinutes, forKey: "widgetMinutes"); confieAuWidget() }
+    }
+
+    /// Réglages et dates d'envoi pour le widget, qui se redessine s'ils ont changé.
+    func confieAuWidget() {
+        let r = Partage.Reglages(actif: widgetEnvoie, minutes: widgetMinutes, cycle: cycle,
+                                 envois: Dictionary(usable.compactMap { l in l.dernierEnvoi.map { (l.id, $0) } }) { $1 })
+        guard r != Partage.reglages else { return }
+        Partage.reglages = r
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Ce que le widget a envoyé pendant que l'appli dormait : dates et journal repris.
+    private func reprendLeWidget() {
+        guard let f = Partage.faits else { return }
+        for l in liens { if let d = f.envois[l.id], d > l.dernierEnvoi ?? .distantPast { l.dernierEnvoi = d } }
+        envois = Envoi.reprend(f.journal)
+        if let e = f.journal.first(where: \.reussi), e.date > lastSent ?? .distantPast {
+            lastSent = e.date; lastSummary = e.resultat
+            UserDefaults.standard.set(lastSent, forKey: "dernierEnvoi"); UserDefaults.standard.set(lastSummary, forKey: "resume")
+        }
     }
     /** Option : envoi régulier quand l'iPhone est en charge et sur le Wi-Fi (activé par défaut). */
     var nightSend: Bool = UserDefaults.standard.object(forKey: "nuit") as? Bool ?? true {
@@ -74,6 +102,7 @@ final class AppModel {
 
     /// Juste après un redémarrage, l'appli peut être réveillée avant que le trousseau soit lisible.
     private func relit() {
+        defer { reprendLeWidget() }
         guard liens.isEmpty else { return }
         liens = Lien.lit()
         if !macs.isEmpty { Reveil.ici.suit(liens) }
@@ -199,6 +228,7 @@ final class AppModel {
             if source { choisitAgenda(macs.first?.id); if !macs.isEmpty { Task { await syncAgenda() } } }
             Reveil.ici.suit(liens)
         }
+        confieAuWidget()
         if liens.isEmpty {
             lastSent = nil; lastSummary = ""
             UserDefaults.standard.removeObject(forKey: "dernierEnvoi"); UserDefaults.standard.removeObject(forKey: "resume")
@@ -209,6 +239,7 @@ final class AppModel {
     func sendIfDue() async {
         relit()
         if !macs.isEmpty { Reveil.ici.suit(liens) }
+        confieAuWidget()
         guard !usable.isEmpty, !sending else { return }
         let l = autoSend ? enRetard(600) : []
         if !l.isEmpty { await send(.ouverture, vers: l) }
@@ -228,6 +259,7 @@ final class AppModel {
     func send(_ raison: Raison = .main, vers cibles: [Lien]? = nil) async -> String {
         let r = await envoie(raison, cibles ?? usable)
         if !r.0.isEmpty { note(raison, r.0, r.1) }
+        confieAuWidget()
         if nouveauxEncore { nouveauxEncore = false; await sendNew() }
         if agendaEncore { agendaEncore = false; await syncAgenda() }
         return r.0
@@ -399,55 +431,3 @@ extension AppModel {
     }
 }
 #endif
-
-/// Le jumelage (et sa clé) dans le trousseau de l'iPhone, jamais dans les fichiers de l'appli.
-enum Keychain {
-    private static func base(_ t: Target) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "io.github.tmzvqs.monivie", kSecAttrAccount as String: t.keychainAccount]
-    }
-
-    static func save(_ p: Pairing, _ t: Target) {
-        guard let d = try? JSONEncoder().encode(p) else { return }
-        SecItemDelete(base(t) as CFDictionary)
-        var q = base(t)
-        q[kSecValueData as String] = d
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(q as CFDictionary, nil)
-    }
-
-    /// Les Mac, ensemble. Un seul (jusqu'à la 1.6.0) : repris une fois.
-    private static let compteMacs: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "io.github.tmzvqs.monivie", kSecAttrAccount as String: "jumelages-mac"]
-    static func macs() -> [Pairing] {
-        var q = compteMacs
-        q[kSecReturnData as String] = true
-        var out: AnyObject?
-        switch SecItemCopyMatching(q as CFDictionary, &out) {
-        case errSecSuccess: return (out as? Data).flatMap { try? JSONDecoder().decode([Pairing].self, from: $0) } ?? []
-        case errSecItemNotFound:
-            guard let p = load(.mac) else { return [] }
-            if save(macs: [p]) { delete(.mac) }
-            return [p]
-        default: return []
-        }
-    }
-    @discardableResult
-    static func save(macs: [Pairing]) -> Bool {
-        SecItemDelete(compteMacs as CFDictionary)
-        guard !macs.isEmpty else { return true }
-        guard let d = try? JSONEncoder().encode(macs) else { return false }
-        var q = compteMacs
-        q[kSecValueData as String] = d
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
-    }
-
-    static func load(_ t: Target) -> Pairing? {
-        var q = base(t)
-        q[kSecReturnData as String] = true
-        var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-        return try? JSONDecoder().decode(Pairing.self, from: d)
-    }
-
-    static func delete(_ t: Target) { SecItemDelete(base(t) as CFDictionary) }
-}

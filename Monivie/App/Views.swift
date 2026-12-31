@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import Network
 import MoniKit
 
@@ -42,6 +43,12 @@ struct MonivieApp: App {
                     }
                     if args.contains("-agenda-essai") { await Agenda.ici.essai() }
                     if args.contains("-agenda") { await app.syncAgenda(); print("AGENDA \(app.envois.first?.resultat ?? "rien")") }
+                    // « -essai-lien 127.0.0.1:47900 » : relié d'office, avec une clé connue, à un faux Mac (essais du widget)
+                    if let i = args.firstIndex(of: "-essai-lien"), i + 1 < args.count {
+                        let m = args[i + 1].split(separator: ":")
+                        app.paired(Pairing(key: Data(repeating: 7, count: 32), host: String(m[0]), port: Int(m[1])!, name: "Mac essai"), target: .mac)
+                        await app.send(); print("ENVOI \(app.error ?? "ok") \(app.lastSummary)")
+                    }
                     // Demande d'accès à Santé seule (vérifie que tous les types sont acceptés par iOS)
                     if args.contains("-sante") {
                         do { try await app.health.authorize(); print("SANTE-OK") } catch { print("SANTE-ERREUR \(error)") }
@@ -346,6 +353,7 @@ struct JournalView: View {
 
 struct AutoView: View {
     @Environment(AppModel.self) private var app
+    @State private var pose = true
     var body: some View {
         @Bindable var app = app
         List {
@@ -356,6 +364,18 @@ struct AutoView: View {
                 Toggle("À l'ouverture de l'appli", isOn: $app.autoSend)
                 Toggle("Quand l'\(appareil) est en charge", isOn: $app.nightSend)
             }
+            Section {
+                Toggle("Depuis le widget", isOn: $app.widgetEnvoie)
+                if app.widgetEnvoie {
+                    Picker("Au plus une fois", selection: $app.widgetMinutes) {
+                        ForEach([(30, "toutes les 30 min"), (60, "par heure"), (120, "toutes les 2 h"), (240, "toutes les 4 h"), (720, "toutes les 12 h")], id: \.0) { Text($0.1).tag($0.0) }
+                    }
+                }
+            } footer: {
+                Text(pose ? "Le widget envoie de lui-même, sans ouvrir Moni-vie. iOS choisit le moment exact : plus l'écran d'accueil où il se trouve est regardé, plus il est ponctuel."
+                     : "Ajoutez d'abord le widget : appui long sur l'écran d'accueil, Modifier, Ajouter un widget, Moni-vie.")
+            }
+            .onAppear { WidgetCenter.shared.getCurrentConfigurations { r in if case .success(let l) = r { let oui = !l.isEmpty; Task { @MainActor in pose = oui } } } }
             Section("Appli fermée") {
                 Label("Après une séance, une nuit, une pesée ou un repas", systemImage: "figure.run")
                 Label("Environ une fois par heure si vous marchez", systemImage: "figure.walk")
