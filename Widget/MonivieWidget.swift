@@ -17,6 +17,8 @@ struct Etat: TimelineEntry {
     var resultat = EnvoiWidget.Resultat.pasEncore
     var reglages = Reglages()
     var page = Page.pas
+    /// Numéro de la copie, voir `copies`.
+    var copie = 0
 
     var dernier: Date? { appareils.compactMap(\.envoi).max() }
     func chiffre(_ p: Page) -> Chiffre { Chiffre(p, mesures, bilan) }
@@ -42,6 +44,11 @@ struct Etat: TimelineEntry {
         e.date = d
         e.page = Defilement.page(reglages.pages, pleines: pleines, rythme: reglages.rythme, main: Defilement.choisie(reglages.cle), le: d)
         return e
+    }
+
+    /// iOS 27 garde à l'écran l'image d'avant tant qu'une autre ne la pousse pas : on lui redonne la même plusieurs fois.
+    func copies(_ ecarts: [Double], avant fin: Date = .distantFuture) -> [Etat] {
+        ecarts.filter { date.addingTimeInterval($0) < fin }.enumerated().map { i, s in var e = self; e.date = date.addingTimeInterval(s); e.copie = i; return e }
     }
 }
 
@@ -83,7 +90,9 @@ struct Fournisseur: AppIntentTimelineProvider {
         let r = vite ? .pasEncore : await EnvoiWidget.auPlus(22) { await EnvoiWidget.passe() }
         let e = await Etat.lit(r, reglage, vite: vite), g = Partage.reglages
         // Réveil pour le prochain envoi, ou un peu plus tard s'il a manqué quelque chose. iOS a le dernier mot.
+        // Après une flèche, les chiffres montrés sont les anciens : on les relit peu après.
         let attente: Double = switch r {
+        case _ where vite: 5
         case .verrouille, .absent, .rien: 20
         case .ouvrir: 60
         case .envoye, .pasEncore:
@@ -92,11 +101,12 @@ struct Fournisseur: AppIntentTimelineProvider {
         let now = Date(), minuit = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400 + 60)
         // Des pages prévues d'avance bien au-delà du réveil demandé : iOS est souvent en retard
         let instants = Defilement.instants(de: now, a: now.addingTimeInterval(6 * 3600), main: Defilement.choisie(reglage.cle)?.date)
-        var pages = instants.map(e.le)
+        let debut = minuit.addingTimeInterval(-60)
+        var pages = instants.enumerated().flatMap { i, d in e.le(d).copies(i == 0 ? [0, 0.5, 1, 1.5, 2, 3, 5, 8, 30, 120] : [0, 2, 5], avant: i + 1 < instants.count ? instants[i + 1] : debut) }
         // Mise à jour en retard après minuit : des tirets plutôt que les chiffres de la veille
         var demain = e; demain.mesures = Mesures(); demain.bilan = nil
-        pages.append(demain.le(minuit.addingTimeInterval(-60)))
-        return Timeline(entries: pages, policy: .after(min(now.addingTimeInterval(min(attente, 60) * 60), minuit)))
+        pages += demain.le(debut).copies([0, 2, 5])
+        return Timeline(entries: pages, policy: .after(min(now.addingTimeInterval(min(attente, 30) * 60), minuit)))
     }
 }
 
@@ -141,6 +151,10 @@ struct Vue: View {
         }
         .containerBackground(for: .widget) { LinearGradient(colors: [.monivie, .monivieOrange], startPoint: .topLeading, endPoint: .bottomTrailing) }
         .environment(\.locale, fr)
+        // Un point invisible rend chaque copie différente, sans refaire les boutons : un appui en cours serait perdu.
+        .overlay(alignment: .bottom) { Color.primary.opacity(0.004).frame(width: 2 + CGFloat(e.copie), height: 1).allowsHitTesting(false).accessibilityHidden(true) }
+        // Une animation resterait bloquée sur sa première image.
+        .transaction { $0.animation = nil; $0.disablesAnimations = true }
     }
 
     private var mesure: some View {
@@ -156,7 +170,7 @@ struct Vue: View {
                 Text(c.dessous).font(.caption).opacity(0.9)
                 Capsule().fill(.white.opacity(0.25)).frame(height: 5).overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(.white).frame(width: g.size.width * (c.part ?? 0)) } }.opacity(c.part == nil ? 0 : 1).padding(.top, 3).accessibilityHidden(true)
             }
-            .id(e.page).transition(.push(from: .trailing)).accessibilityElement(children: .combine)
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             if e.reglages.pages.count > 1 { fleches }
         }

@@ -20,7 +20,7 @@ struct MonivieApp: App {
                 .tint(.monivie)
                 .onChange(of: phase) { _, p in
                     if p == .active { Task { await Modele.ici.reveille() }; Task { await app.sendIfDue() } }
-                    if p == .background { TachesDeFond.prevoit() }
+                    if p == .background { TachesDeFond.prevoit(); app.relanceLeWidget(pause: 2) }
                 }
                 .task { await Modele.ici.suitLeJour() }
                 #if DEBUG

@@ -71,6 +71,14 @@ final class AppModel {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    /// Le widget relit les chiffres du jour. iOS compte ces demandes quand l'appli est fermée : au plus une toutes les [pause] minutes.
+    func relanceLeWidget(pause: Double) {
+        let cle = "widgetRelance", avant = UserDefaults.standard.object(forKey: cle) as? Date ?? .distantPast
+        guard abs(avant.timeIntervalSinceNow) >= pause * 60 else { return }
+        UserDefaults.standard.set(Date(), forKey: cle)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     /// Ce que le widget a envoyé pendant que l'appli dormait : dates et journal repris.
     private func reprendLeWidget() {
         guard let f = Partage.faits else { return }
@@ -119,6 +127,7 @@ final class AppModel {
         if UIApplication.shared.applicationState != .background { await sendIfDue(); return }
         await backgroundSend(.sante)
         await enArrierePlan { await Modele.ici.auFond() }
+        if UIApplication.shared.isProtectedDataAvailable { relanceLeWidget(pause: 25) }
     }
 
     /// Demande à iOS le temps de finir. Sans gestionnaire d'expiration, il tuerait l'appli si le travail dépassait le temps
