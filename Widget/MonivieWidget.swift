@@ -93,8 +93,7 @@ struct Fournisseur: AppIntentTimelineProvider {
         // Après une flèche, les chiffres montrés sont les anciens : on les relit peu après.
         let attente: Double = switch r {
         case _ where vite: 5
-        case .verrouille, .absent, .rien: 20
-        case .ouvrir: 60
+        case .verrouille, .absent, .rien, .ouvrir: 30
         case .envoye, .pasEncore:
             if let g, g.actif { max(15, Double(g.minutes) - Date().timeIntervalSince(e.appareils.compactMap(\.envoi).min() ?? Date()) / 60) } else { 60 }
         }
@@ -102,10 +101,12 @@ struct Fournisseur: AppIntentTimelineProvider {
         // Des pages prévues d'avance bien au-delà du réveil demandé : iOS est souvent en retard
         let instants = Defilement.instants(de: now, a: now.addingTimeInterval(6 * 3600), main: Defilement.choisie(reglage.cle)?.date)
         let debut = minuit.addingTimeInterval(-60)
-        var pages = instants.enumerated().flatMap { i, d in e.le(d).copies(i == 0 ? [0, 0.5, 1, 1.5, 2, 3, 5, 8, 30, 120] : [0, 2, 5], avant: i + 1 < instants.count ? instants[i + 1] : debut) }
+        // Une image seulement quand la page change : chacune est dessinée d'avance, et coûte
+        var pages: [Etat] = []
+        for p in instants.map(e.le) where p.page != pages.last?.page { pages += pages.isEmpty ? p.copies([0, 1, 3], avant: instants.dropFirst().first ?? debut) : [p] }
         // Mise à jour en retard après minuit : des tirets plutôt que les chiffres de la veille
         var demain = e; demain.mesures = Mesures(); demain.bilan = nil
-        pages += demain.le(debut).copies([0, 2, 5])
+        pages.append(demain.le(debut))
         return Timeline(entries: pages, policy: .after(min(now.addingTimeInterval(min(attente, 30) * 60), minuit)))
     }
 }

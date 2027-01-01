@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import MoniKit
+import Network
 import UIKit
 
 /// L'envoi fait par le widget lui-même, appli fermée : les derniers jours seulement, sans les tracés GPS (l'appli les ajoute).
@@ -23,6 +24,13 @@ enum EnvoiWidget {
         let cibles = servis.filter { Date().timeIntervalSince($0.dernierEnvoi ?? .distantPast) >= pause }.sorted { ($0.dernierEnvoi ?? .distantPast) > ($1.dernierEnvoi ?? .distantPast) }
         guard !cibles.isEmpty else { return .pasEncore }
 
+        // Dehors, sans Wi-Fi ni VPN, chercher le Mac ne sert presque jamais (sauf partage de connexion) : un essai toutes les 2 heures
+        if !force, await mobileSeul() {
+            let cle = "essaiMobile", avant = UserDefaults.standard.object(forKey: cle) as? Date ?? .distantPast
+            guard abs(avant.timeIntervalSinceNow) > 2 * 3600 else { return .absent }
+            UserDefaults.standard.set(Date(), forKey: cle)
+        }
+
         let health = Health()
         guard await health.dejaDemande() else { return .ouvrir }
         var faits = Partage.faits ?? Partage.Faits(), dits: [String] = [], fin = Resultat.absent
@@ -42,6 +50,11 @@ enum EnvoiWidget {
             Partage.faits = faits
         }
         return fin
+    }
+
+    private static func mobileSeul() async -> Bool {
+        for await p in NWPathMonitor() { return p.status != .satisfied || !(p.usesInterfaceType(.wifi) || p.usesInterfaceType(.wiredEthernet) || p.usesInterfaceType(.other)) }
+        return false
     }
 
     /// nil : Santé n'a rien donné. Un envoi vide effacerait les derniers jours sur l'autre appareil.
