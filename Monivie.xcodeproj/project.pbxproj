@@ -18,6 +18,7 @@
 		2B3B04145D8A56C82DEFD778 /* Appareil.swift in Sources */ = {isa = PBXBuildFile; fileRef = F21617BA53A8B751441EB7C9 /* Appareil.swift */; };
 		2E47C503003658DE07B8F85A /* Medicaments.swift in Sources */ = {isa = PBXBuildFile; fileRef = B091ACE98A04B4065D0984B4 /* Medicaments.swift */; };
 		32399E4A0E6BCE6ADF126D5E /* Options.swift in Sources */ = {isa = PBXBuildFile; fileRef = 359838879A14F3248043342E /* Options.swift */; };
+		3C0386D14B5A3051B361DB3E /* Verre.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AFAAFB2AE200490AC9DA228 /* Verre.swift */; };
 		3CDD4D75CC55509FF165E11F /* IA.swift in Sources */ = {isa = PBXBuildFile; fileRef = 273110DB8EA644EB1170CDBB /* IA.swift */; };
 		3E6676694C4752FE99BCF768 /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 446DFFDEE994674F467F1444 /* HealthKit.framework */; };
 		46189A7EB04768C14B331578 /* Demo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2C9CF18625453487012E08 /* Demo.swift */; };
@@ -101,6 +102,7 @@
 		464DEF5AC47E3276DCFFE616 /* Traitements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Traitements.swift; sourceTree = "<group>"; };
 		475EC15197DF6E15604993BE /* Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views.swift; sourceTree = "<group>"; };
 		499D6BCB3F546B66749570C2 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
+		4AFAAFB2AE200490AC9DA228 /* Verre.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Verre.swift; sourceTree = "<group>"; };
 		547CCA86677EFA4E3BABB2B6 /* Link.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Link.swift; sourceTree = "<group>"; };
 		54C08D25372E7E7056CE21E5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		54D4C505B1BA4FD4C72A17E7 /* Pages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pages.swift; sourceTree = "<group>"; };
@@ -136,7 +138,7 @@
 		FC833316AD961DF771159656 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		FEA10CD50196EB4DE8A8F75D /* Envois.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Envois.swift; sourceTree = "<group>"; };
 		FFFB0B522673A6E2DAE25583 /* MoniKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MoniKit; path = MoniKit; sourceTree = SOURCE_ROOT; };
-		"TEMP_1CA41640-8EB0-474A-A48E-992EA0F8EFAC" /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		"TEMP_5CDF2AB6-84EB-4CF2-8C75-2AABF19B37BA" /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -214,6 +216,7 @@
 				CB31550B3B81588B698BB962 /* Sport.swift */,
 				7A00EFC87A0BE0B43337DFDE /* Theme.swift */,
 				464DEF5AC47E3276DCFFE616 /* Traitements.swift */,
+				4AFAAFB2AE200490AC9DA228 /* Verre.swift */,
 				60C3BDE41E4A5C40F955F361 /* Vie.swift */,
 				475EC15197DF6E15604993BE /* Views.swift */,
 				756DE5C26E062BB1B407C0BD /* Visuels.swift */,
@@ -282,10 +285,10 @@
 			path = Monivie;
 			sourceTree = "<group>";
 		};
-		"TEMP_45AC4BE0-D62E-4B63-BDCF-85970D036A3F" /* Monivie-iPhone */ = {
+		"TEMP_2EA9F0CE-431C-47E5-8456-F8E936DBB2A5" /* Monivie-iPhone */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_1CA41640-8EB0-474A-A48E-992EA0F8EFAC" /* Base.xcconfig */,
+				"TEMP_5CDF2AB6-84EB-4CF2-8C75-2AABF19B37BA" /* Base.xcconfig */,
 			);
 			path = "Monivie-iPhone";
 			sourceTree = "<group>";
@@ -463,6 +466,7 @@
 				20633736FC6A4F8E65C41C24 /* Sport.swift in Sources */,
 				50671F5BF22103B77C3D9EEB /* Theme.swift in Sources */,
 				AD91DD30992FF0D17A4446C9 /* Traitements.swift in Sources */,
+				3C0386D14B5A3051B361DB3E /* Verre.swift in Sources */,
 				9FCFBD11BA93673F251F3815 /* Vie.swift in Sources */,
 				7911561F6E4459F7C3EA8B98 /* Views.swift in Sources */,
 				4CEE8681FB05A87F723ED88A /* Visuels.swift in Sources */,
@@ -541,7 +545,7 @@
 		};
 		89EB2008A3BA0B996CB6D135 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_1CA41640-8EB0-474A-A48E-992EA0F8EFAC" /* Base.xcconfig */;
+			baseConfigurationReference = "TEMP_5CDF2AB6-84EB-4CF2-8C75-2AABF19B37BA" /* Base.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -575,7 +579,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 25;
+				CURRENT_PROJECT_VERSION = 26;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -594,7 +598,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2.7.0;
+				MARKETING_VERSION = 2.7.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -608,7 +612,7 @@
 		};
 		A24E626DFADA02EE79BAAC8B /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_1CA41640-8EB0-474A-A48E-992EA0F8EFAC" /* Base.xcconfig */;
+			baseConfigurationReference = "TEMP_5CDF2AB6-84EB-4CF2-8C75-2AABF19B37BA" /* Base.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -642,7 +646,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 25;
+				CURRENT_PROJECT_VERSION = 26;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -655,7 +659,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2.7.0;
+				MARKETING_VERSION = 2.7.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

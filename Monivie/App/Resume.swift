@@ -90,7 +90,7 @@ struct CarteBilans: View {
                 }.accessibilityElement(children: .combine)
             }
             case "mots": ForEach(l) { b in
-                HStack(alignment: .firstTextBaseline) { Image(systemName: b.signe).foregroundStyle(b.teinte); Text(nom(b)); Spacer(minLength: 8); Text(b.d.mot.t).fontWeight(.semibold) }.accessibilityElement(children: .combine)
+                HStack(alignment: .firstTextBaseline) { Image(systemName: b.signe).foregroundStyle(b.teinte.vif); Text(nom(b)); Spacer(minLength: 8); Text(b.d.mot.t).fontWeight(.semibold) }.accessibilityElement(children: .combine)
             }
             default:
                 let g = taille.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
@@ -99,7 +99,7 @@ struct CarteBilans: View {
                         VStack(spacing: 5) {
                             Jauge(b: b, taille: 70)
                             Text(nom(b)).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-                            Text(b.d.mot.t).font(.subheadline.weight(.semibold)).foregroundStyle(b.teinte).multilineTextAlignment(.center)
+                            MotVerre(mot: b.d.mot.t, couleur: b.teinte).font(.footnote.weight(.semibold))
                         }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
                     }
                 }

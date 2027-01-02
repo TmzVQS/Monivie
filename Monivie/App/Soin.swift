@@ -23,21 +23,21 @@ struct CarteJournee: View {
         let n = niveau(j.niveau.i)
         Carte(titre: "Votre journée", symbole: "sun.max.fill", couleur: Teinte.bouge, aide: "Ce conseil croise votre nuit, votre récupération, vos séances récentes et ce que vous avez noté. Votre ressenti peut l'adoucir, jamais le durcir. Ce n'est pas un avis médical : si votre corps dit non, écoutez-le.") {
             HStack(alignment: .top, spacing: 14) {
-                Image(systemName: j.fini.b ? "checkmark" : n.symbole).font(.title2.weight(.semibold)).foregroundStyle(j.fini.b ? Teinte.bien : n.couleur).frame(width: 52, height: 52).background((j.fini.b ? Teinte.bien : n.couleur).opacity(0.14), in: .circle).accessibilityHidden(true)
+                Image(systemName: j.fini.b ? "checkmark" : n.symbole).font(.title2.weight(.semibold)).billeVerre(j.fini.b ? Teinte.bien : n.couleur, 52).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(j.titre.t).font(.title2.bold()).lit()
                     Text(j.conseil.t).foregroundStyle(.secondary).lit()
                 }
                 Spacer(minLength: 0)
             }
-            if let p = j.prudence.s { Label { Text(p).lit() } icon: { Image(systemName: "stethoscope").foregroundStyle(Teinte.mal) }.font(.callout.weight(.medium)) }
+            if let p = j.prudence.s { Label { Text(p).lit() } icon: { Image(systemName: "stethoscope").foregroundStyle(Teinte.mal.vif) }.font(.callout.weight(.medium)) }
             if j.connu.b || !j.raisons.l.isEmpty {
                 Coule { ForEach(Array(j.raisons.l.enumerated()), id: \.offset) { _, r in
-                    Label { Text(r.texte.t) } icon: { Image(systemName: r.effet.i > 0 ? "plus.circle.fill" : r.effet.i < 0 ? "minus.circle.fill" : "circle.fill").foregroundStyle(r.effet.i > 0 ? Teinte.bien : r.effet.i < 0 ? Teinte.attention : .secondary) }
+                    Label { Text(r.texte.t) } icon: { Image(systemName: r.effet.i > 0 ? "plus.circle.fill" : r.effet.i < 0 ? "minus.circle.fill" : "circle.fill").foregroundStyle((r.effet.i > 0 ? Teinte.bien : r.effet.i < 0 ? Teinte.attention : .secondary).vif) }
                         .font(.callout).padding(.horizontal, 10).padding(.vertical, 5).background(Teinte.piste.opacity(0.6), in: .rect(cornerRadius: 14))
                 } }
             } else { Text("Pas encore de mesures de la nuit : conseil d'après votre semaine.").font(.callout).foregroundStyle(.secondary).lit() }
-            if let t = j.nuance.s { Label { Text(t).lit() } icon: { Image(systemName: "heart.text.square.fill").foregroundStyle(Teinte.calme) }.font(.callout) }
+            if let t = j.nuance.s { Label { Text(t).lit() } icon: { Image(systemName: "heart.text.square.fill").foregroundStyle(Teinte.calme.vif) }.font(.callout) }
             if !j.semaine.nul || !j.pas.nul { Divider() }
             if !j.semaine.nul { Avance(nom: "Cette semaine", valeur: "\(nombre(j.semaine.fait.n)) sur \(nombre(j.semaine.cible.n)) min actives", part: j.semaine.part.n, texte: j.semaine.texte.t, aide: j.semaine.pourquoi.s) }
             if !j.pas.nul { Avance(nom: "Pas aujourd'hui", valeur: "\(nombre(j.pas.fait.n)) sur \(nombre(j.pas.cible.n))", part: j.pas.part.n, texte: j.pas.texte.t) }
@@ -58,12 +58,12 @@ struct Avance: View {
                 HStack(spacing: 6) { titre; Spacer(minLength: 8); chiffre }
                 VStack(alignment: .leading, spacing: 2) { titre; chiffre }
             }
-            GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(Teinte.piste); Capsule().fill(part >= 1 ? Teinte.bien : Teinte.bouge).frame(width: max(8, g.size.width * min(1, part))) } }.frame(height: 8).accessibilityHidden(true)
+            BarreVerre(part: min(1, part), couleur: part >= 1 ? Teinte.bien : Teinte.bouge, haut: 8)
             Text(texte).font(.callout).foregroundStyle(.secondary).lit()
         }
     }
     private var titre: some View { HStack(spacing: 6) { Text(nom).fontWeight(.medium); if let aide { Explique(titre: nom, texte: aide) } } }
-    private var chiffre: some View { HStack(spacing: 5) { if part >= 1 { Image(systemName: "checkmark.circle.fill").foregroundStyle(Teinte.bien).accessibilityLabel("Atteint") }; Text(valeur).monospacedDigit().foregroundStyle(.secondary) } }
+    private var chiffre: some View { HStack(spacing: 5) { if part >= 1 { Image(systemName: "checkmark.circle.fill").foregroundStyle(Teinte.bien.vif).accessibilityLabel("Atteint") }; Text(valeur).monospacedDigit().foregroundStyle(.secondary) } }
 }
 
 /// De petites étiquettes qui passent à la ligne quand la place manque.
@@ -97,7 +97,7 @@ struct CarteCalmes: View {
                     VStack(spacing: 4) {
                         ZStack(alignment: .bottom) {
                             RoundedRectangle(cornerRadius: 4).fill(Teinte.piste)
-                            RoundedRectangle(cornerRadius: 4).fill(p.part.n >= 0.7 ? Teinte.attention : Teinte.calme.opacity(0.6)).frame(height: max(2, 48 * p.part.n))
+                            RoundedRectangle(cornerRadius: 4).fill(p.part.n >= 0.7 ? Teinte.attention.vif : Teinte.calme.vif.opacity(0.6)).frame(height: max(2, 48 * p.part.n))
                         }.frame(height: 48)
                         Text(p.heure.i % 3 == 0 ? "\(p.heure.i) h" : " ").font(.caption2).foregroundStyle(.secondary).fixedSize()
                     }.frame(maxWidth: .infinity)
@@ -131,19 +131,19 @@ struct CarteBilanSemaine: View {
             Text(s.texte.t).font(.callout).foregroundStyle(.secondary).lit()
             ForEach(s.lignes.l, id: \.cle.t) { x in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: x.etat.i > 0 ? "arrow.up.heart.fill" : x.etat.i < 0 ? "arrow.down.circle.fill" : "equal.circle.fill").foregroundStyle(x.etat.i > 0 ? Teinte.bien : x.etat.i < 0 ? Teinte.attention : .secondary).frame(width: 22)
+                    Image(systemName: x.etat.i > 0 ? "arrow.up.heart.fill" : x.etat.i < 0 ? "arrow.down.circle.fill" : "equal.circle.fill").foregroundStyle((x.etat.i > 0 ? Teinte.bien : x.etat.i < 0 ? Teinte.attention : .secondary).vif).frame(width: 22)
                         .accessibilityLabel(x.etat.i > 0 ? "En mieux" : x.etat.i < 0 ? "En baisse" : "Comme d'habitude")
                     Text(x.nom.t).lit()
                     Spacer(minLength: 8)
                     VStack(alignment: .trailing, spacing: 0) { Text(x.texte.t).fontWeight(.medium); Text("d'habitude \(x.avant.t)").font(.caption).foregroundStyle(.secondary) }.monospacedDigit()
                 }.font(.callout).accessibilityElement(children: .combine)
             }
-            if !s.resultat.nul { Divider(); Label { Text("\(s.resultat.nom.t) : \(s.resultat.atteint.b ? "objectif atteint" : "pas cette fois, et ce n'est pas grave") (\(s.resultat.texte.t))").lit() } icon: { Image(systemName: s.resultat.atteint.b ? "checkmark.circle.fill" : "flag").foregroundStyle(s.resultat.atteint.b ? Teinte.bien : .secondary) }.font(.callout) }
+            if !s.resultat.nul { Divider(); Label { Text("\(s.resultat.nom.t) : \(s.resultat.atteint.b ? "objectif atteint" : "pas cette fois, et ce n'est pas grave") (\(s.resultat.texte.t))").lit() } icon: { Image(systemName: s.resultat.atteint.b ? "checkmark.circle.fill" : "flag").foregroundStyle((s.resultat.atteint.b ? Teinte.bien : .secondary).vif) }.font(.callout) }
             Divider()
             let pour = s.prochaine.b ? "la semaine prochaine" : "cette semaine"
             if !s.choisi.nul, !change {
                 HStack(alignment: .firstTextBaseline) {
-                    Label { Text("Choisi pour \(pour) : \(s.choisi.nom.t)").fontWeight(.medium).lit() } icon: { Image(systemName: "flag.fill").foregroundStyle(Teinte.bouge) }
+                    Label { Text("Choisi pour \(pour) : \(s.choisi.nom.t)").fontWeight(.medium).lit() } icon: { Image(systemName: "flag.fill").foregroundStyle(Teinte.bouge.vif) }
                     Spacer(minLength: 8)
                     Button("Changer") { withAnimation(.snappy) { change = true } }
                 }
@@ -152,10 +152,10 @@ struct CarteBilanSemaine: View {
                 ForEach(s.choix.l, id: \.cle.t) { c in
                     Button { choisit(["cle": c.cle.t, "cible": c.cible.n]) } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: Famille.de(c.famille.t).symbole).foregroundStyle(Famille.de(c.famille.t).couleur).frame(width: 24)
+                            Image(systemName: Famille.de(c.famille.t).symbole).foregroundStyle((Famille.de(c.famille.t).couleur).vif).frame(width: 24)
                             VStack(alignment: .leading, spacing: 1) { Text(c.nom.t).lit(); Text(c.pourquoi.t).font(.caption).foregroundStyle(.secondary).lit() }
                             Spacer(minLength: 6)
-                            Image(systemName: s.choisi.cle.t == c.cle.t ? "checkmark.circle.fill" : "circle").foregroundStyle(s.choisi.cle.t == c.cle.t ? Teinte.bien : .secondary)
+                            Image(systemName: s.choisi.cle.t == c.cle.t ? "checkmark.circle.fill" : "circle").foregroundStyle((s.choisi.cle.t == c.cle.t ? Teinte.bien : .secondary).vif)
                         }.padding(10).background(Teinte.piste.opacity(0.5), in: .rect(cornerRadius: 12)).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
@@ -205,7 +205,7 @@ struct CarteRessenti: View {
                         HStack { Text(nom).font(.callout.weight(.medium)); Spacer(); Text(autres[q].map { mots[$0 - 1] } ?? "sans réponse").font(.callout).foregroundStyle(.secondary) }
                         HStack(spacing: 5) {
                             ForEach(1...5, id: \.self) { i in
-                                Button { autres[q] = autres[q] == i ? nil : i } label: { RoundedRectangle(cornerRadius: 7).fill(i <= (autres[q] ?? 0) ? Teinte.calme : Teinte.piste).frame(height: 26).contentShape(Rectangle()) }
+                                Button { autres[q] = autres[q] == i ? nil : i } label: { RoundedRectangle(cornerRadius: 7).fill(i <= (autres[q] ?? 0) ? Teinte.calme.vif : Teinte.piste).frame(height: 26).contentShape(Rectangle()) }
                                     .buttonStyle(.plain).accessibilityLabel("\(nom) : \(mots[i - 1])").accessibilityAddTraits(autres[q] == i ? .isSelected : [])
                             }
                         }
@@ -310,7 +310,7 @@ struct Respire: View {
         VStack(spacing: 22) {
             if fini {
                 Spacer()
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 60)).foregroundStyle(Teinte.bien)
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 60)).foregroundStyle(Teinte.bien.vif)
                 Text("C'est fait").font(.title.bold())
                 Text("Ce moment est noté avec votre bien-être.").foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Spacer()
@@ -322,7 +322,7 @@ struct Respire: View {
                     VStack(spacing: 26) {
                         ZStack {
                             Circle().fill(Teinte.calme.opacity(0.14)).frame(width: 240, height: 240)
-                            Circle().fill(Teinte.calme.opacity(0.45)).frame(width: 240, height: 240).scaleEffect(sobre ? 0.75 : 0.42 + 0.58 * doux)
+                            Circle().fill(Teinte.calme.vif.opacity(0.5)).frame(width: 240, height: 240).scaleEffect(sobre ? 0.75 : 0.42 + 0.58 * doux)
                             VStack(spacing: 2) { Text(inspire ? "Inspirez" : "Soufflez").font(.title2.bold()); Text("\(Int((inspire ? 4 - x : 10 - x).rounded(.up)))").font(.title3).monospacedDigit() }
                         }.accessibilityElement(children: .ignore).accessibilityLabel("Inspirez quatre secondes, soufflez six secondes")
                         Text("Encore \(reste / 60) min \(String(format: "%02d", reste % 60))").foregroundStyle(.secondary).monospacedDigit()
@@ -331,7 +331,7 @@ struct Respire: View {
                 Button("Arrêter") { arrete() }.controlSize(.large)
             } else {
                 Spacer()
-                Image(systemName: "wind").font(.system(size: 50)).foregroundStyle(Teinte.calme)
+                Image(systemName: "wind").font(.system(size: 50)).foregroundStyle(Teinte.calme.vif)
                 Text("Respirer lentement").font(.title.bold())
                 Text("Installez-vous, épaules basses. Inspirez par le nez 4 secondes, soufflez 6 secondes, sans forcer. Si la tête tourne, arrêtez et reprenez votre souffle normal.").foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 Picker("Durée", selection: $minutes) { ForEach([2, 3, 5], id: \.self) { Text("\($0) min").tag($0) } }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 280)

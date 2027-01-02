@@ -15,7 +15,7 @@ enum Teinte {
     static let trait = deux(0xe3e3e8, 0x3f3f42)
     static let piste = deux(0xe8e8ed, 0x3a3a3c)
     static let bien = deux(0x1f8a3b, 0x30d158)
-    static let attention = deux(0xb85f00, 0xff9f0a)
+    static let attention = deux(0xc75000, 0xff9f0a)
     static let mal = deux(0xd12c22, 0xff6961)
 
     /// Séries des graphiques : même ordre fixe que l'appli Rust (`look.rs`).
@@ -56,11 +56,11 @@ struct Famille: Identifiable, Hashable {
         Famille(id: "sommeil", nom: "Sommeil", symbole: "bed.double.fill", couleur: Teinte.deux(0x5b4fd0, 0x8f86ff)),
         Famille(id: "corps", nom: "Mensurations", symbole: "figure.arms.open", couleur: Teinte.deux(0xa03fc4, 0xc977ea)),
         Famille(id: "vitaux", nom: "Signes vitaux", symbole: "waveform.path.ecg", couleur: Teinte.deux(0x0f8fa3, 0x3fc3d8)),
-        Famille(id: "mobilite", nom: "Mobilité", symbole: "figure.walk.motion", couleur: Teinte.deux(0xb8730a, 0xf0a53a)),
+        Famille(id: "mobilite", nom: "Mobilité", symbole: "figure.walk.motion", couleur: Teinte.deux(0xc25a00, 0xffb340)),
         Famille(id: "nutrition", nom: "Nutrition", symbole: "carrot.fill", couleur: Teinte.deux(0x2f8f3a, 0x4cd05f)),
         Famille(id: "bienetre", nom: "Bien-être", symbole: "brain.head.profile", couleur: Teinte.deux(0x1580a8, 0x5cc3ea)),
-        Famille(id: "micro", nom: "Vitamines et minéraux", symbole: "pills.circle.fill", couleur: Teinte.deux(0x5f8a1f, 0xa4d65e)),
-        Famille(id: "symptomes", nom: "Symptômes", symbole: "bandage.fill", couleur: Teinte.deux(0xb5533c, 0xf08a70)),
+        Famille(id: "micro", nom: "Vitamines et minéraux", symbole: "pills.circle.fill", couleur: Teinte.deux(0x4f8a10, 0xa8e05a)),
+        Famille(id: "symptomes", nom: "Symptômes", symbole: "bandage.fill", couleur: Teinte.deux(0xcf4526, 0xff8f73)),
         Famille(id: "cycle", nom: "Suivi du cycle", symbole: "circle.dotted", couleur: Teinte.deux(0xc93d78, 0xf778a8)),
     ]
     static func de(_ id: String) -> Famille { toutes.first { $0.id == id } ?? toutes[0] }
@@ -76,7 +76,14 @@ struct FondPage: View {
     var body: some View {
         ZStack(alignment: .top) {
             Teinte.fond
-            if !sobre { LinearGradient(colors: [couleur.opacity(mode == .dark ? 0.38 : 0.22), couleur.opacity(0.08), .clear], startPoint: .top, endPoint: .bottom).frame(height: 420) }
+            if !sobre {
+                let f = mode == .dark ? 0.42 : 0.26
+                ZStack {
+                    LinearGradient(stops: [.init(color: couleur.vif.opacity(f), location: 0), .init(color: couleur.vif.opacity(f * 0.4), location: 0.5), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                    RadialGradient(colors: [couleur.vif.alentour(-0.08).opacity(f * 1.2), .clear], center: .init(x: 0.05, y: 0), startRadius: 0, endRadius: 360)
+                    RadialGradient(colors: [couleur.vif.alentour(0.08).opacity(f * 1.2), .clear], center: .init(x: 1, y: 0.1), startRadius: 0, endRadius: 340)
+                }.frame(height: 560).mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+            }
         }.ignoresSafeArea().accessibilityHidden(true)
     }
 }
@@ -104,8 +111,6 @@ struct Explique: View {
 }
 
 extension View {
-    /// Fond d'une carte.
-    func fondCarte(_ rayon: CGFloat = 20) -> some View { background(Teinte.carte, in: .rect(cornerRadius: rayon, style: .continuous)) }
     /// Ce qui flotte au-dessus de la page : verre d'iOS 26 et plus récent, matière translucide avant.
     @ViewBuilder func verre(_ rayon: CGFloat) -> some View {
         if #available(iOS 26, *) { glassEffect(.regular, in: .rect(cornerRadius: rayon)) }
@@ -132,7 +137,7 @@ struct Carte<C: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             if let titre {
                 HStack(spacing: 6) {
-                    if let symbole { Image(systemName: symbole).foregroundStyle(couleur) }
+                    if let symbole { Image(systemName: symbole).foregroundStyle(couleur.relief) }
                     Text(titre).font(.headline).fixedSize(horizontal: false, vertical: true)
                     if let aide { Explique(titre: titre, texte: aide) }
                     Spacer(minLength: 8)
@@ -262,7 +267,7 @@ struct TitreGroupe: View {
 
 struct Barre: View {
     let part: Double, couleur: Color
-    var body: some View { GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(Teinte.piste); Capsule().fill(couleur).frame(width: max(5, g.size.width * min(1, part))) } }.frame(height: 6).accessibilityHidden(true) }
+    var body: some View { BarreVerre(part: min(1, part), couleur: couleur, haut: 7) }
 }
 
 /// « + 12 % », en couleur seulement si une hausse est bonne ou mauvaise.

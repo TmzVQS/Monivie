@@ -68,8 +68,8 @@ struct SignesColonnes: View {
                             let h = g.size.height
                             ZStack {
                                 Capsule().fill(Teinte.piste).frame(width: 6)
-                                RoundedRectangle(cornerRadius: 8).fill(f.couleur.opacity(0.22)).frame(height: h / 2)
-                                Circle().fill(c).frame(width: 18, height: 18).overlay { Circle().strokeBorder(Teinte.carte, lineWidth: 2.5) }.offset(y: -(h - 18) * x.position.n / 4)
+                                RoundedRectangle(cornerRadius: 8).fill(f.couleur.vif.opacity(0.24)).frame(height: h / 2)
+                                PointVerre(couleur: c, taille: 20).offset(y: -(h - 18) * x.position.n / 4)
                             }.frame(maxWidth: .infinity)
                         }.frame(height: 130)
                         Text(x.texte.t).font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(x.etat.i == 0 ? Color.primary : Teinte.attention)
@@ -102,7 +102,7 @@ struct SignesBref: View {
     var body: some View {
         VStack(spacing: 9) { ForEach(Array(l.enumerated()), id: \.offset) { _, x in
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: x.etat.i == 0 ? "checkmark.circle.fill" : x.etat.i > 0 ? "arrow.up.circle.fill" : "arrow.down.circle.fill").foregroundStyle(x.etat.i == 0 ? Teinte.bien : Teinte.attention).accessibilityLabel(motSigne(x))
+                Image(systemName: x.etat.i == 0 ? "checkmark.circle.fill" : x.etat.i > 0 ? "arrow.up.circle.fill" : "arrow.down.circle.fill").foregroundStyle((x.etat.i == 0 ? Teinte.bien : Teinte.attention).vif).accessibilityLabel(motSigne(x))
                 Text(x.court.t); Spacer(minLength: 8); Text(x.texte.t).fontWeight(.semibold).monospacedDigit()
             }.accessibilityElement(children: .combine)
         } }
@@ -124,7 +124,7 @@ struct NuitAnneau: View {
     var body: some View {
         let l = phases(b), dort = l.filter { $0.phase != .eveil }.reduce(0) { $0 + $1.minutes }
         (taille.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 14)) : AnyLayout(HStackLayout(spacing: 18))) {
-            Chart(l, id: \.phase) { SectorMark(angle: .value("Minutes", $0.minutes), innerRadius: .ratio(0.72), angularInset: 1.5).foregroundStyle($0.phase.couleur).cornerRadius(3) }
+            Chart(l, id: \.phase) { SectorMark(angle: .value("Minutes", $0.minutes), innerRadius: .ratio(0.72), angularInset: 1.5).foregroundStyle($0.phase.couleur.gradient).cornerRadius(3) }
                 .frame(width: 130, height: 130).overlay { Text(duree(minutes: dort)).font(.system(size: 21, weight: .semibold, design: .rounded)) }.accessibilityHidden(true)
             LegendePhases(l: l)
         }
@@ -135,7 +135,7 @@ struct LegendePhases: View {
     let l: [(phase: Phase, minutes: Double)]
     var body: some View {
         VStack(alignment: .leading, spacing: 6) { ForEach(l, id: \.phase) { x in
-            HStack(spacing: 7) { Circle().fill(x.phase.couleur).frame(width: 9, height: 9); Text(x.phase.nom).foregroundStyle(.secondary); Spacer(minLength: 6); Text(duree(minutes: x.minutes)).fontWeight(.medium).monospacedDigit() }.accessibilityElement(children: .combine)
+            HStack(spacing: 7) { Circle().fill(x.phase.couleur.relief).frame(width: 9, height: 9); Text(x.phase.nom).foregroundStyle(.secondary); Spacer(minLength: 6); Text(duree(minutes: x.minutes)).fontWeight(.medium).monospacedDigit() }.accessibilityElement(children: .combine)
         } }.font(.subheadline)
     }
 }
@@ -145,7 +145,7 @@ struct NuitBande: View {
     var body: some View {
         let l = phases(b), total = max(1, l.reduce(0) { $0 + $1.minutes })
         VStack(alignment: .leading, spacing: 12) {
-            GeometryReader { g in HStack(spacing: 2) { ForEach(l, id: \.phase) { x in RoundedRectangle(cornerRadius: 4).fill(x.phase.couleur).frame(width: max(3, (g.size.width - 2 * Double(l.count - 1)) * x.minutes / total)) } } }.frame(height: 26).accessibilityHidden(true)
+            GeometryReader { g in HStack(spacing: 2) { ForEach(l, id: \.phase) { x in RoundedRectangle(cornerRadius: 4).fill(x.phase.couleur.gradient).frame(width: max(3, (g.size.width - 2 * Double(l.count - 1)) * x.minutes / total)) } } }.frame(height: 26).accessibilityHidden(true)
             LegendePhases(l: l)
         }
     }
@@ -165,7 +165,7 @@ struct CarteTendances: View {
             if i > 0 { Divider() }
             NavigationLink(value: Lieu.mesure(x.cle.t)) {
                 HStack {
-                    Image(systemName: Famille.de(x.famille.t).symbole).foregroundStyle(Famille.de(x.famille.t).couleur).frame(width: 26)
+                    Image(systemName: Famille.de(x.famille.t).symbole).foregroundStyle((Famille.de(x.famille.t).couleur).vif).frame(width: 26)
                     VStack(alignment: .leading, spacing: 1) { Text(x.nom.t).fontWeight(.medium); Text("\(x.recentTexte.t), contre \(x.avantTexte.t)").font(.caption).foregroundStyle(.secondary) }.multilineTextAlignment(.leading)
                     Spacer(minLength: 8)
                     Evolution(v: x.evolution.n, sens: x.bien.nul ? 0 : x.bien.b == x.hausse.b ? 1 : -1)

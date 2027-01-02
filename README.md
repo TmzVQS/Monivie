@@ -63,7 +63,7 @@ Le fichier `.ipa` n'est **pas signé** : il ne contient aucun compte Apple. Pour
 
 L'appareil doit avoir le **mode développeur** activé (Réglages › Confidentialité et sécurité).
 
-Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.7.0, iPhone et iPad, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
+Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.7.1, iPhone et iPad, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
 
 ## Où sont vos données
 

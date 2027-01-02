@@ -18,7 +18,7 @@ struct CarteReserve: View {
         let c = teinte(r.teinte.i), p = r.points.l
         Carte(titre: "Votre réserve d'énergie", symbole: "battery.75percent", couleur: c, note: "estimation", aide: "Elle part de votre nuit et de votre récupération, puis baisse avec les heures, le sport et les moments tendus. Un moment calme la remonte un peu. C'est une estimation faite à partir de vos mesures, pas une mesure : si vous vous sentez autrement, c'est vous qui avez raison.") {
             HStack(spacing: 14) {
-                Text("\(r.valeur.i)").font(.system(size: 44, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(c).accessibilityLabel("\(r.valeur.i) sur 100")
+                Text("\(r.valeur.i)").font(.system(size: 44, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(c.grand).accessibilityLabel("\(r.valeur.i) sur 100")
                 VStack(alignment: .leading, spacing: 2) { Text(r.mot.t).font(.title3.weight(.semibold)).lit(); Text(r.conseil.t).font(.callout).foregroundStyle(.secondary).lit() }
                 Spacer(minLength: 0)
             }
@@ -41,9 +41,9 @@ private struct TraitJour: View {
             let l = points.map { CGPoint(x: 4 + (t.width - 8) * ($0.0 - a) / (z - a), y: 4 + (t.height - 8) * (1 - $0.1 / 100)) }
             var trait = Path(); trait.addLines(l)
             var fond = trait; fond.addLine(to: CGPoint(x: l.last!.x, y: t.height)); fond.addLine(to: CGPoint(x: l[0].x, y: t.height)); fond.closeSubpath()
-            c.fill(fond, with: .linearGradient(Gradient(colors: [couleur.opacity(0.28), couleur.opacity(0.03)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: t.height)))
-            c.stroke(trait, with: .color(couleur), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-            c.fill(Path(ellipseIn: CGRect(x: l.last!.x - 4, y: l.last!.y - 4, width: 8, height: 8)), with: .color(couleur))
+            c.fill(fond, with: .linearGradient(Gradient(colors: [couleur.vif.opacity(0.35), couleur.vif.opacity(0.03)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: t.height)))
+            c.stroke(trait, with: .color(couleur.vif), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+            c.fill(Path(ellipseIn: CGRect(x: l.last!.x - 4, y: l.last!.y - 4, width: 8, height: 8)), with: .color(couleur.vif))
         }
     }
 }
@@ -58,20 +58,20 @@ struct CarteTension: View {
             if let n = t.attend.d {
                 Label { Text("Il faut encore \(nombre(n)) jour\(n > 1 ? "s" : "") avec la montre au poignet pour connaître votre pouls habituel au calme.").lit() } icon: { Image(systemName: "hourglass") }.font(.callout).foregroundStyle(.secondary)
             } else {
-                Text(t.mot.t).font(.title3.weight(.semibold)).foregroundStyle(t.connues.i < 2 ? Color.primary : teinte(t.teinte.i))
+                Text(t.mot.t).font(.title3.weight(.semibold)).foregroundStyle(t.connues.i < 2 ? Color.primary : teinte(t.teinte.i).grand)
                 Text(t.texte.t).font(.callout).foregroundStyle(.secondary).lit()
                 HStack(alignment: .bottom, spacing: 3) {
                     ForEach(t.heures.l, id: \.heure.i) { h in
                         VStack(spacing: 4) {
                             ZStack(alignment: .bottom) {
                                 RoundedRectangle(cornerRadius: 3).fill(Teinte.piste.opacity(0.6))
-                                if let n = h.niveau.d { RoundedRectangle(cornerRadius: 3).fill(Self.couleur(Int(n))).frame(height: 10 + 11 * n) }
+                                if let n = h.niveau.d { RoundedRectangle(cornerRadius: 3).fill(Self.couleur(Int(n)).relief).frame(height: 10 + 11 * n) }
                             }.frame(height: 44)
                             Text(h.heure.i % 6 == 0 ? "\(h.heure.i) h" : " ").font(.caption2).foregroundStyle(.secondary).fixedSize().frame(width: 1, alignment: .leading)
                         }.frame(maxWidth: .infinity)
                     }
                 }.accessibilityElement(children: .ignore).accessibilityLabel(t.texte.t)
-                Coule { ForEach([0, 1, 2, 3], id: \.self) { n in HStack(spacing: 5) { Circle().fill(Self.couleur(n)).frame(width: 8, height: 8); Text(Self.mots[n]) }.font(.caption).foregroundStyle(.secondary) } }
+                Coule { ForEach([0, 1, 2, 3], id: \.self) { n in HStack(spacing: 5) { Circle().fill(Self.couleur(n).relief).frame(width: 9, height: 9); Text(Self.mots[n]) }.font(.caption).foregroundStyle(.secondary) } }
                 if t.jours.l.count > 2 {
                     Divider()
                     Text("Part des heures calmes passées tendu, ces derniers jours").font(.caption).foregroundStyle(.secondary).lit()
@@ -79,7 +79,7 @@ struct CarteTension: View {
                         ForEach(t.jours.l, id: \.date.t) { j in
                             VStack(spacing: 3) {
                                 Text("\(nombre(j.part.n * 100)) %").font(.caption2).monospacedDigit().minimumScaleFactor(0.7).lineLimit(1)
-                                RoundedRectangle(cornerRadius: 4).fill(j.part.n >= 0.5 ? Teinte.mal : j.part.n >= 0.25 ? Teinte.attention : Teinte.calme).frame(height: max(3, 34 * j.part.n))
+                                RoundedRectangle(cornerRadius: 4).fill((j.part.n >= 0.5 ? Teinte.mal : j.part.n >= 0.25 ? Teinte.attention : Teinte.calme).relief).frame(height: max(3, 34 * j.part.n))
                                 Text(j.date.dt.map { Jour.ecrit($0, "EEE") } ?? "").font(.caption2).foregroundStyle(.secondary)
                             }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
                         }
@@ -106,7 +106,7 @@ struct CarteAlertes: View {
         Carte(titre: l.count > 1 ? "À ne pas laisser passer" : "À savoir", symbole: pressant ? "exclamationmark.triangle.fill" : "bell.fill", couleur: pressant ? Teinte.mal : Teinte.attention, aide: "Des alertes de votre montre ou de votre iPhone, et des symptômes que vous avez notés dans Santé. Elles disparaissent d'ici après quelques semaines. Ce ne sont pas des diagnostics.") {
             ForEach(tout ? l : Array(l.prefix(3)), id: \.cle.t) { a in
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: a.urgence.i > 1 ? "phone.fill" : a.urgence.i > 0 ? "stethoscope" : "info.circle.fill").foregroundStyle(a.urgence.i > 1 ? Teinte.mal : a.urgence.i > 0 ? Teinte.attention : .secondary).frame(width: 24)
+                    Image(systemName: a.urgence.i > 1 ? "phone.fill" : a.urgence.i > 0 ? "stethoscope" : "info.circle.fill").foregroundStyle((a.urgence.i > 1 ? Teinte.mal : a.urgence.i > 0 ? Teinte.attention : .secondary).vif).frame(width: 24)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a.titre.t).fontWeight(.semibold).lit()
                         Text((a.jour.dt.map { Jour.court($0).maj } ?? "") + (a.fois.i > 1 ? " · \(a.fois.i) jours" : "")).font(.caption).foregroundStyle(.secondary)
@@ -139,7 +139,7 @@ struct CarteMicro: View {
                         HStack(spacing: 6) { nom(x); Spacer(minLength: 6); mot(e) }
                         VStack(alignment: .leading, spacing: 2) { nom(x); mot(e) }
                     }.font(.callout)
-                    GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(Teinte.piste); Capsule().fill(e.2).frame(width: max(5, g.size.width * min(1, x.part.n))) } }.frame(height: 6).accessibilityHidden(true)
+                    BarreVerre(part: min(1, x.part.n), couleur: e.2, haut: 7)
                     Text("\(x.texte.t) par jour, \(x.but.t) conseillés").font(.caption).foregroundStyle(.secondary).monospacedDigit().lit()
                 }
             }
@@ -148,7 +148,7 @@ struct CarteMicro: View {
         }
     }
     private func nom(_ x: J) -> some View { HStack(spacing: 6) { Text(x.nom.t).fontWeight(.medium); Explique(titre: x.nom.t, texte: x.info.t) } }
-    private func mot(_ e: (String, String, Color)) -> some View { HStack(spacing: 5) { Image(systemName: e.1).foregroundStyle(e.2); Text(e.0) } }
+    private func mot(_ e: (String, String, Color)) -> some View { HStack(spacing: 5) { Image(systemName: e.1).foregroundStyle(e.2.vif); Text(e.0) } }
 }
 
 struct CarteEndurance: View {
@@ -200,7 +200,7 @@ struct ContenuMuscu: View {
         }
     }
     private func barre(_ m: J) -> some View {
-        GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(Teinte.piste); if m.series.i > 0 { Capsule().fill(m.etat.i > 1 ? Teinte.bien : Teinte.bouge.opacity(m.etat.i > 0 ? 1 : 0.55)).frame(width: max(8, g.size.width * m.part.n)) } } }.frame(height: 8)
+        BarreVerre(part: m.series.i > 0 ? max(0.03, m.part.n) : 0, couleur: m.etat.i > 1 ? Teinte.bien : Teinte.bouge.opacity(m.etat.i > 0 ? 1 : 0.55))
     }
     private func seance(_ s: J) -> some View {
         Carte(titre: s.debut.dt.map { Jour.court($0).maj } ?? "Séance", symbole: "calendar", couleur: Teinte.bouge, note: [duree(minutes: s.minutes.n), "\(s.series.i) série\(s.series.i > 1 ? "s" : "")", s.volume.s].compactMap { $0 }.joined(separator: " · ")) {
@@ -228,7 +228,7 @@ struct CarteProgres: View {
                     PointMark(x: .value("Date", x.date.dt ?? .now), y: .value("Charge", x.v.n)).foregroundStyle(Teinte.bouge).symbolSize(24)
                 }.chartYScale(domain: .automatic(includesZero: false)).chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) { AxisGridLine().foregroundStyle(Teinte.trait); AxisValueLabel() } }.chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { AxisValueLabel(format: .dateTime.day().month(.abbreviated)) } }.frame(height: 110)
             }
-            if let c = p.conseil.s { Label { Text(c).lit() } icon: { Image(systemName: "lightbulb.fill").foregroundStyle(Teinte.attention) }.font(.callout) }
+            if let c = p.conseil.s { Label { Text(c).lit() } icon: { Image(systemName: "lightbulb.fill").foregroundStyle(Teinte.attention.vif) }.font(.callout) }
         }
     }
 }
@@ -330,7 +330,7 @@ struct NoteMuscu: View {
                 if minutes == nil { repos = Date().addingTimeInterval(Double(pause)) }
             }
             enregistre()
-        } label: { Image(systemName: s.wrappedValue.faite ? "checkmark.circle.fill" : "circle").font(.title).foregroundStyle(s.wrappedValue.faite ? Teinte.bien : .secondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
+        } label: { Image(systemName: s.wrappedValue.faite ? "checkmark.circle.fill" : "circle").font(.title).foregroundStyle((s.wrappedValue.faite ? Teinte.bien : .secondary).vif).frame(width: 44, height: 44).contentShape(Rectangle()) }
             .buttonStyle(.plain).accessibilityLabel(s.wrappedValue.faite ? "Série faite" : "Valider la série")
     }
 
@@ -388,7 +388,7 @@ private struct Repos: View {
     @State private var sonne = false
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: sonne ? "figure.strengthtraining.traditional" : "hourglass").font(.title3).foregroundStyle(Teinte.bouge)
+            Image(systemName: sonne ? "figure.strengthtraining.traditional" : "hourglass").font(.title3).foregroundStyle(Teinte.bouge.vif)
             VStack(alignment: .leading, spacing: 0) {
                 Text(sonne ? "C'est reparti" : "Repos").font(.caption).foregroundStyle(.secondary)
                 if sonne { Text("Série suivante").fontWeight(.semibold) } else { Text(timerInterval: Date()...max(Date(), fin), countsDown: true).font(.title3.weight(.semibold)).monospacedDigit() }

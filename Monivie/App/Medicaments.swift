@@ -170,7 +170,7 @@ struct Verifications: View {
         ForEach(Array(l.enumerated()), id: \.offset) { _, x in
             let grave = x.niveau.i >= 2
             VStack(alignment: .leading, spacing: 4) {
-                Label { Text(x.titre.t).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: x.niveau.i >= 3 ? "exclamationmark.octagon.fill" : grave ? "exclamationmark.triangle.fill" : "info.circle.fill").foregroundStyle(x.niveau.i >= 3 ? Teinte.mal : grave ? Teinte.attention : Teinte.soins) }
+                Label { Text(x.titre.t).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: x.niveau.i >= 3 ? "exclamationmark.octagon.fill" : grave ? "exclamationmark.triangle.fill" : "info.circle.fill").foregroundStyle((x.niveau.i >= 3 ? Teinte.mal : grave ? Teinte.attention : Teinte.soins).vif) }
                 Text(x.texte.t).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let u = x.url.s, !u.isEmpty { Dehors(titre: "Lire sur le site de l'ANSM", url: u).font(.subheadline) }
             }.frame(maxWidth: .infinity, alignment: .leading)

@@ -31,7 +31,7 @@ struct CarteProfil: View {
             Text("Une erreur ? Ces chiffres viennent de l'app Santé : touchez votre photo, puis Détails de santé (âge, sexe) ; cherchez « Taille » ou « Poids » pour en ajouter un. Revenez ici et tirez la page Aujourd'hui vers le bas.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button("Ouvrir Santé") { if let u = URL(string: "x-apple-health://") { UIApplication.shared.open(u) } }.buttonStyle(.bordered)
             ForEach(f.manque.textes, id: \.self) { t in
-                Label { Text(t).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "info.circle.fill").foregroundStyle(Teinte.attention) }.font(.subheadline)
+                Label { Text(t).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "info.circle.fill").foregroundStyle(Teinte.attention.vif) }.font(.subheadline)
             }
         }
     }
@@ -53,7 +53,7 @@ struct CarteRepere: View {
     }
     private var valeur: some View { Text(r.valeur.t).font(.chiffre).monospacedDigit().lineLimit(1) }
     private func etat(_ s: (mot: String, symbole: String, couleur: Color)) -> some View {
-        Label { Text(s.mot) } icon: { Image(systemName: s.symbole).foregroundStyle(s.couleur) }.font(.subheadline.weight(.semibold)).lineLimit(1)
+        Label { Text(s.mot) } icon: { Image(systemName: s.symbole).foregroundStyle(s.couleur.vif) }.font(.subheadline.weight(.semibold)).lineLimit(1)
     }
 }
 
@@ -68,8 +68,8 @@ struct BarreRepere: View {
             let bas = x(r.bas.d ?? a), haut = x(r.haut.d ?? z)
             ZStack(alignment: .leading) {
                 Capsule().fill(Teinte.piste).frame(height: 8)
-                Capsule().fill(Teinte.bien.opacity(0.45)).frame(width: max(8, haut - bas), height: 8).offset(x: bas)
-                Circle().fill(couleur).stroke(Teinte.carte, lineWidth: 2.5).frame(width: 16, height: 16).offset(x: min(w - 16, max(0, x(r.v.n) - 8)))
+                Capsule().fill(Teinte.bien.vif.opacity(0.4)).frame(width: max(8, haut - bas), height: 8).offset(x: bas)
+                PointVerre(couleur: couleur, taille: 18).offset(x: min(w - 16, max(0, x(r.v.n) - 8)))
             }.frame(maxHeight: .infinity)
         }.frame(height: 16).accessibilityHidden(true)
     }
@@ -104,7 +104,7 @@ struct CarteForme: View {
             ForEach(l, id: \.cle.t) { r in
                 let fam = Famille.de(r.famille.t)
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: fam.symbole).foregroundStyle(fam.couleur).frame(width: 22)
+                    Image(systemName: fam.symbole).foregroundStyle(fam.couleur.vif).frame(width: 22)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(r.nom.t).fontWeight(.medium)
                         Text("\(r.valeur.t), à viser : \(r.cible.t)").foregroundStyle(.secondary)

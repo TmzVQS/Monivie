@@ -62,7 +62,7 @@ use std::path::Path;
 {ecrit}}}
 """)
 # Cartes de « Bouger » et « Bien-être » : les mêmes sur les deux
-for nom in ["Soin", "Vie"]:
+for nom in ["Soin", "Vie", "Verre"]:
     cartes = (domo / f"mac/Sources/DomoTech/{nom}.swift").read_text()
     (ici.parent / f"Monivie/App/{nom}.swift").write_text("// Copié de DomoTech-Swift par Moteur/reprend.py : à corriger là-bas.\n" + cartes)
 print("Repris de", domo)

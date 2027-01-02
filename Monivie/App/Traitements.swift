@@ -68,7 +68,7 @@ struct CartePrises: View {
                     }
                 }
             }
-            ForEach(Array(t.alertes.l.enumerated()), id: \.offset) { _, a in Label { Text(a.texte.t).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: a.genre.t == "stock" ? "shippingbox.fill" : "signature").foregroundStyle(a.niveau.i > 1 ? Teinte.mal : Teinte.attention) }.font(.subheadline) }
+            ForEach(Array(t.alertes.l.enumerated()), id: \.offset) { _, a in Label { Text(a.texte.t).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: a.genre.t == "stock" ? "shippingbox.fill" : "signature").foregroundStyle((a.niveau.i > 1 ? Teinte.mal : Teinte.attention).vif) }.font(.subheadline) }
             if l.contains(where: { $0.etat.t == "retard" }) { Text("En retard : ne doublez jamais une dose pour rattraper. La notice dit quoi faire ; sinon, demandez à votre pharmacien.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             if lien { NavigationLink(value: Lieu.traitements) { HStack { Text("Mes traitements"); Spacer(); Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.tertiary) }.font(.subheadline.weight(.medium)).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(Teinte.soins) }
         }
@@ -99,7 +99,7 @@ struct CartePrises: View {
         let fait = ["pris", "saute"].contains(p.etat.t)
         return HStack(spacing: 12) {
             Button { if fait { Task { await m.soigne("annule", ["id": p.id.t, "jour": p.jour.t, "minute": p.minute.i]) } } else { UIImpactFeedbackGenerator(style: .light).impactOccurred(); note(p, false) } } label: {
-                Image(systemName: p.etat.t == "pris" ? "checkmark.circle.fill" : p.etat.t == "saute" ? "forward.end.circle.fill" : "circle").font(.title).foregroundStyle(p.etat.t == "pris" ? Teinte.bien : p.etat.t == "retard" ? Teinte.attention : .secondary).frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: p.etat.t == "pris" ? "checkmark.circle.fill" : p.etat.t == "saute" ? "forward.end.circle.fill" : "circle").font(.title).foregroundStyle((p.etat.t == "pris" ? Teinte.bien : p.etat.t == "retard" ? Teinte.attention : .secondary).vif).frame(width: 44, height: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(fait ? "Annuler la note de \(p.nom.t)" : "Noter \(p.nom.t) comme pris").padding(-4)
             VStack(alignment: .leading, spacing: 1) {
                 Text(p.nom.t).fontWeight(.medium).strikethrough(p.etat.t == "saute").fixedSize(horizontal: false, vertical: true)
@@ -198,7 +198,7 @@ struct Entree: View {
     var signal: String?
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbole).foregroundStyle(couleur).frame(width: 30)
+            Image(systemName: symbole).foregroundStyle(couleur.vif).frame(width: 30)
             VStack(alignment: .leading, spacing: 1) { Text(titre).font(.headline); Text(texte).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             if let signal { Text(signal).font(.caption.weight(.semibold)).foregroundStyle(Teinte.attention) }
@@ -227,7 +227,7 @@ private struct Semaines: View {
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(Array(l.enumerated()), id: \.offset) { _, j in
                     let p = j.pris.n / max(1, j.prevus.n)
-                    ZStack(alignment: .bottom) { RoundedRectangle(cornerRadius: 2).fill(Teinte.piste); RoundedRectangle(cornerRadius: 2).fill(p >= 1 ? Teinte.bien : Teinte.attention).frame(height: 22 * p) }.frame(maxWidth: 10).frame(height: 22)
+                    ZStack(alignment: .bottom) { RoundedRectangle(cornerRadius: 2).fill(Teinte.piste); RoundedRectangle(cornerRadius: 2).fill((p >= 1 ? Teinte.bien : Teinte.attention).relief).frame(height: 22 * p) }.frame(maxWidth: 10).frame(height: 22)
                 }
             }
             Text("Tout noté \(complets) jour\(complets > 1 ? "s" : "") sur \(l.count)").font(.caption).foregroundStyle(.secondary)
@@ -276,7 +276,7 @@ struct PageTraitement: View {
                 Carte(titre: "Historique", symbole: "list.bullet", couleur: .secondary) {
                     ForEach(Array(t.historique.l.prefix(30).enumerated()), id: \.offset) { _, h in
                         HStack {
-                            Image(systemName: h.saute.b ? "forward.end.circle" : "checkmark.circle.fill").foregroundStyle(h.saute.b ? Color.secondary : Teinte.bien).accessibilityLabel(h.saute.b ? "Sautée" : "Prise")
+                            Image(systemName: h.saute.b ? "forward.end.circle" : "checkmark.circle.fill").foregroundStyle((h.saute.b ? Color.secondary : Teinte.bien).vif).accessibilityLabel(h.saute.b ? "Sautée" : "Prise")
                             Text([h.jour.dt.map { Jour.court($0).maj } ?? "", h.saute.b ? "sautée" : h["t"].dt.map { Jour.ecrit($0, "HH:mm") } ?? ""].joined(separator: ", "))
                             Spacer(minLength: 8)
                             Text(h.prevu.b ? "prévu \(h.heure.t)" : h.qte.t).foregroundStyle(.secondary)

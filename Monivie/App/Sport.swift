@@ -39,7 +39,7 @@ struct Sport: View {
                 Carte(titre: "Par sport") {
                     ForEach(r.sports.l, id: \.sport.t) { s in
                         VStack(alignment: .leading, spacing: 4) {
-                            HStack { Image(systemName: SportUI.symbole(s.sport.t)).foregroundStyle(Teinte.sport).frame(width: 24); Text(s.nom.t); Spacer(); Text(duree(minutes: s.total.minutes.n)).foregroundStyle(.secondary).monospacedDigit() }.font(.subheadline)
+                            HStack { Image(systemName: SportUI.symbole(s.sport.t)).foregroundStyle(Teinte.sport.vif).frame(width: 24); Text(s.nom.t); Spacer(); Text(duree(minutes: s.total.minutes.n)).foregroundStyle(.secondary).monospacedDigit() }.font(.subheadline)
                             Barre(part: s.total.minutes.n / max(1, r.total.minutes.n), couleur: Teinte.sport)
                         }
                     }
@@ -82,7 +82,7 @@ struct LigneSeance: View {
     let s: J
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: SportUI.symbole(s.sport.t)).foregroundStyle(Teinte.sport).frame(width: 34, height: 34).background(Teinte.sport.opacity(0.13), in: .circle)
+            Image(systemName: SportUI.symbole(s.sport.t)).billeVerre(Teinte.sport, 34)
             VStack(alignment: .leading, spacing: 2) {
                 HStack { Text(s.nom.t).fontWeight(.medium); Spacer(minLength: 6); Text(s.debut.dt.map { Jour.court($0) } ?? "").font(.caption).foregroundStyle(.secondary) }
                 Text([duree(minutes: s.minutes.n), s.km.d.flatMap { $0 > 0.05 ? "\(nombre($0, 1)) km" : nil }, s.km.d.flatMap { SportUI.allure(s.sport.t, km: $0, minutes: s.minutes.n) }, s.kcal.d.map { "\(nombre($0)) kcal" }, s.fcMoy.d.map { "pouls \(nombre($0))" }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true)

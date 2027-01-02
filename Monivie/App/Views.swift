@@ -145,7 +145,7 @@ struct StatutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Image(systemName: icone).font(.system(size: 34)).foregroundStyle(couleur).symbolEffect(.pulse, isActive: app.sending)
+                Image(systemName: icone).font(.system(size: 34)).foregroundStyle(couleur.vif).symbolEffect(.pulse, isActive: app.sending)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(titre).font(.title3.bold())
                     Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)

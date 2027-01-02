@@ -11,7 +11,7 @@ struct CarteConseil: View {
         Carte {
             Button { withAnimation(.snappy) { ouvert.toggle() } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: symbole).foregroundStyle(couleur).frame(width: 24).accessibilityHidden(true)
+                    Image(systemName: symbole).foregroundStyle(couleur.vif).frame(width: 24).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(c.titre.t).font(.headline)
                         Text(c.constat.t).font(.subheadline).foregroundStyle(.secondary)
@@ -31,7 +31,7 @@ struct Gestes: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(l, id: \.self) { g in
-                Label { Text(g).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Teinte.bien) }
+                Label { Text(g).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Teinte.bien.vif) }
             }
         }.font(.subheadline).multilineTextAlignment(.leading)
     }
@@ -90,7 +90,7 @@ struct CarteConseils: View {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(l.prefix(3), id: \.titre.t) { x in
                     let f = x.cle.s.map { Famille.de($0) }
-                    Label { Text(f == nil ? "Prise de sang : \(x.titre.t)" : x.titre.t).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: x.presse.i > 1 ? "exclamationmark.triangle.fill" : f?.symbole ?? "drop.fill").foregroundStyle(x.presse.i > 1 ? Teinte.mal : f?.couleur ?? Teinte.sang) }
+                    Label { Text(f == nil ? "Prise de sang : \(x.titre.t)" : x.titre.t).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: x.presse.i > 1 ? "exclamationmark.triangle.fill" : f?.symbole ?? "drop.fill").foregroundStyle((x.presse.i > 1 ? Teinte.mal : f?.couleur ?? Teinte.sang).vif) }
                 }
             }.font(.subheadline)
             HStack { Text(l.count > 3 ? "Voir les \(l.count) conseils" : "Voir les conseils").font(.subheadline.weight(.medium)).foregroundStyle(.tint); Spacer(); Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary) }

@@ -69,8 +69,9 @@ struct Jauge: View {
         let v = b.d.score.d
         let part = (v ?? 0) / (b.id == "charge" ? 200 : 100)
         ZStack {
-            Circle().trim(from: 0, to: 0.75).stroke(b.teinte.opacity(0.18), style: StrokeStyle(lineWidth: taille / 9, lineCap: .round)).rotationEffect(.degrees(135))
-            if v != nil { Circle().trim(from: 0, to: 0.75 * min(1, max(0.01, part))).stroke(b.teinte, style: StrokeStyle(lineWidth: taille / 9, lineCap: .round)).rotationEffect(.degrees(135)) }
+            // Le cœur du cadran : un disque de verre, à peine teinté
+            Circle().fill(RadialGradient(colors: [b.teinte.vif.opacity(0.02), b.teinte.vif.opacity(0.16)], center: .init(x: 0.5, y: 0.3), startRadius: 0, endRadius: taille * 0.4)).overlay { Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.8), .white.opacity(0.1)], startPoint: .top, endPoint: .bottom), lineWidth: 1) }.padding(taille * 0.11)
+            ArcVerre(part: v == nil ? nil : part, couleur: b.teinte, trait: taille / 7.5, tour: 0.75, depart: 135)
             Text(v.map { b.id == "charge" ? "× \(nombre($0 / 100, 1))" : nombre($0) } ?? "–").font(.system(size: taille * (b.id == "charge" ? 0.26 : 0.33), weight: .semibold, design: .rounded)).monospacedDigit()
         }.frame(width: taille, height: taille).padding(taille / 18).accessibilityHidden(true)
     }
@@ -83,7 +84,7 @@ struct CarteBilan: View {
             HStack(spacing: 16) {
                 Jauge(b: b)
                 VStack(alignment: .leading, spacing: 4) {
-                    Label { Text(b.d.mot.t) } icon: { Image(systemName: b.signe).foregroundStyle(b.teinte) }.font(.title3.weight(.semibold))
+                    Label { Text(b.d.mot.t) } icon: { Image(systemName: b.signe).foregroundStyle(b.teinte.vif) }.font(.title3.weight(.semibold))
                     Text(b.d.conseil.t).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -113,7 +114,7 @@ struct CarteCharge: View {
     private func seance(_ s: J) -> some View {
         let d = s["doublons"].textes
         return HStack(spacing: 10) {
-            Image(systemName: SportUI.symbole(s.sport.t)).foregroundStyle(Teinte.sport).frame(width: 26)
+            Image(systemName: SportUI.symbole(s.sport.t)).foregroundStyle(Teinte.sport.vif).frame(width: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(s.nom.t).fontWeight(.medium)
                 Text([s.debut.dt.map { "\(Jour.court($0)) à \(Jour.ecrit($0, "HH:mm"))".maj }, s.source.t.isEmpty ? nil : s.source.t, d.isEmpty ? nil : "aussi dans \(d.joined(separator: ", ")), compté une fois", s.fcMoy.d == nil ? "sans pouls : effort estimé" : "pouls moyen \(nombre(s.fcMoy.n))"].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -139,7 +140,7 @@ struct CarteCharge: View {
                     }
                 }
             }
-            .chartForegroundStyleScale(["7 derniers jours": Teinte.sport, "Votre habitude": Color.secondary.opacity(0.18)])
+            .chartForegroundStyleScale(["7 derniers jours": Teinte.sport.vif, "Votre habitude": Color.secondary.opacity(0.18)])
             .chartYAxis { AxisMarks(values: .automatic(desiredCount: 4)) { AxisGridLine().foregroundStyle(Teinte.trait); AxisValueLabel() } }
             .chartXAxis { AxisMarks(values: .stride(by: .month)) { AxisGridLine().foregroundStyle(Teinte.trait); AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
             .survol($vu).frame(height: 180)
@@ -194,7 +195,7 @@ struct CarteFaits: View {
                 if i > 0 { Divider() }
                 NavigationLink(value: Lieu.mesure(f.cle.t)) {
                     HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: fam.symbole).font(.footnote).foregroundStyle(fam.couleur).frame(width: 30, height: 30).background(fam.couleur.opacity(0.13), in: .circle)
+                        Image(systemName: fam.symbole).font(.footnote).billeVerre(fam.couleur, 30)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack { Text(f.nom.t).fontWeight(.medium); Spacer(minLength: 6); Evolution(v: f.evolution.d ?? 0, sens: f.bien.nul ? 0 : f.bien.b == f.hausse.b ? 1 : -1) }
                             Text(f.texte.t).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
@@ -212,11 +213,11 @@ struct CarteLien: View {
     var body: some View {
         let f = Famille.de(l.famille.t)
         Carte {
-            Label { Text(l.titre.t).font(.headline).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: f.symbole).foregroundStyle(f.couleur) }
+            Label { Text(l.titre.t).font(.headline).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: f.symbole).foregroundStyle(f.couleur.vif) }
             Text(l.texte.t).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 let force = abs(l.force.n)
-                HStack(spacing: 2) { ForEach(0..<3, id: \.self) { i in Capsule().fill(i < (force >= 0.45 ? 3 : force >= 0.28 ? 2 : 1) ? f.couleur : Teinte.piste).frame(width: 14, height: 5) } }.accessibilityHidden(true)
+                HStack(spacing: 2) { ForEach(0..<3, id: \.self) { i in Capsule().fill(i < (force >= 0.45 ? 3 : force >= 0.28 ? 2 : 1) ? f.couleur.vif : Teinte.piste).frame(width: 14, height: 5) } }.accessibilityHidden(true)
                 Text(force >= 0.45 ? "Lien fort" : force >= 0.28 ? "Lien net" : "Lien léger")
                 Text("· \(l.jours.i) jours comparés")
                 Spacer(minLength: 8)
@@ -249,7 +250,7 @@ struct CarteSemaine: View {
         let f = Famille.de(h.famille.t), v = h.valeurs.l.map(\.n), haut = v.max() ?? 1
         Carte(titre: h.nom.t, symbole: f.symbole, couleur: f.couleur, note: "moyenne sur 12 semaines") {
             Chart(Array(v.enumerated()), id: \.offset) { i, x in
-                BarMark(x: .value("Jour", Self.jours[i]), y: .value(h.nom.t, x), width: .ratio(0.62)).foregroundStyle(x == haut ? f.couleur : f.couleur.opacity(0.45)).cornerRadius(4)
+                BarMark(x: .value("Jour", Self.jours[i]), y: .value(h.nom.t, x), width: .ratio(0.62)).foregroundStyle(x == haut ? f.couleur.vif : f.couleur.vif.opacity(0.45)).cornerRadius(4)
                     .annotation(position: .top, spacing: 2) { if vu == Self.jours[i] { Text(h["textes"][i].t).font(.caption2.weight(.semibold)).fixedSize() } }
             }
             .chartXScale(domain: Self.jours).chartYScale(domain: 0...(haut * 1.15)).chartYAxis(.hidden).chartXSelection(value: $vu).frame(height: 120)
