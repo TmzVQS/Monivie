@@ -67,10 +67,10 @@ struct VueBloc: View {
             else if !m.soin.objectif.nul { NavigationLink(value: Lieu.bouger) { CarteObjectif(o: m.soin.objectif) }.buttonStyle(.carte).demie() }
         case .bilans:
             let l = Bilan.lit(m.analyse)
-            if !l.isEmpty { NavigationLink(value: Lieu.analyses) { CarteBilans(l: l, visuel: v.de(.bilans)) }.buttonStyle(.carte).contextMenu { ChoixVisuel(c: .bilans) }.demie() }
+            if !l.isEmpty { NavigationLink(value: Lieu.analyses) { CarteBilans(l: l, visuel: v.de(.bilans), regle: .bilans) }.buttonStyle(.carte).contextMenu { ChoixVisuel(c: .bilans) }.demie() }
             else if !m.vide, !m.reprise { Patience().demie() }
-        case .anneaux: if m.sante.anneaux.donnees.b { NavigationLink(value: Lieu.famille("activite")) { CarteAnneaux(a: m.sante.anneaux, visuel: v.de(.activite)).contentShape(Rectangle()) }.buttonStyle(.carte).contextMenu { ChoixVisuel(c: .activite) }.demie() }
-        case .nuit: if !m.sante.nuit.nul { NavigationLink(value: Lieu.nuit) { CarteNuit(nuit: m.sante.nuit, visuel: v.de(.sommeil)) }.buttonStyle(.carte).contextMenu { ChoixVisuel(c: .sommeil) }.demie() }
+        case .anneaux: if m.sante.anneaux.donnees.b { NavigationLink(value: Lieu.famille("activite")) { CarteAnneaux(a: m.sante.anneaux, visuel: v.de(.activite), regle: .activite).contentShape(Rectangle()) }.buttonStyle(.carte).contextMenu { ChoixVisuel(c: .activite) }.demie() }
+        case .nuit: if !m.sante.nuit.nul { NavigationLink(value: Lieu.nuit) { CarteNuit(nuit: m.sante.nuit, visuel: v.de(.sommeil), regle: .sommeil) }.buttonStyle(.carte).contextMenu { ChoixVisuel(c: .sommeil) }.demie() }
         case .signes: if !m.suite.signes.l.isEmpty { TitreVisuel(titre: "Votre dernière nuit", c: .signes); CarteSignes(l: m.suite.signes.l, visuel: v.de(.signes)) }
         case .faits: if !m.analyse.faits.l.isEmpty { TitreGroupe("À retenir cette semaine"); CarteFaits(l: m.analyse.faits.l, max: 4) }
         case .mieux:

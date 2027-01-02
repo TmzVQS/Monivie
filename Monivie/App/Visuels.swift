@@ -33,6 +33,14 @@ struct ChoixVisuel: View {
     }
 }
 
+/// Le même bouton sur toutes les cartes qui ont un choix.
+struct Pinceau: View {
+    let c: CarteVisuelle
+    var body: some View {
+        Menu { ChoixVisuel(c: c) } label: { Image(systemName: "paintbrush").font(.body.weight(.medium)).foregroundStyle(Color.monivie).frame(width: 40, height: 36).contentShape(Rectangle()) }.accessibilityLabel("Changer l'affichage de \(c.nom)")
+    }
+}
+
 /// Titre d'un groupe, avec le choix du visuel à portée de doigt.
 struct TitreVisuel: View {
     let titre: String
@@ -40,7 +48,7 @@ struct TitreVisuel: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             TitreGroupe(titre); Spacer()
-            Menu { ChoixVisuel(c: c) } label: { Image(systemName: "paintbrush").font(.body.weight(.medium)).frame(width: 40, height: 32).contentShape(Rectangle()) }.accessibilityLabel("Changer l'affichage de \(titre)")
+            Pinceau(c: c)
         }
     }
 }
@@ -186,7 +194,7 @@ struct PageVisuels: View {
                     }.contentShape(Rectangle())
                 }.buttonStyle(.carte).accessibilityAddTraits(oui ? .isSelected : []).demie()
             }
-            Text("Astuce : appuyez longtemps sur une carte d'Aujourd'hui, ou touchez le pinceau à côté de son titre, pour changer sans passer par ici.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("Astuce : touchez le pinceau d'une carte pour changer sans passer par ici.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .navigationTitle("Visuels").navigationBarTitleDisplayMode(.inline)
     }

@@ -121,6 +121,8 @@ struct Carte<C: View>: View {
     var note: String?
     /// Explication ouverte par le « ? » de l'en-tête.
     var aide: String?
+    /// Le pinceau : cette carte se montre de plusieurs façons.
+    var regle: CarteVisuelle?
     @ViewBuilder var contenu: C
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -131,6 +133,7 @@ struct Carte<C: View>: View {
                     if let aide { Explique(titre: titre, texte: aide) }
                     Spacer(minLength: 8)
                     if let note { Text(note).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
+                    if let regle { Pinceau(c: regle).padding(.vertical, -8).padding(.trailing, -10) }
                 }
             }
             contenu

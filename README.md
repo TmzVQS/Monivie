@@ -34,7 +34,7 @@ Votre santé expliquée simplement, sur l'iPhone et l'iPad. Moni-vie lit l'app S
 - **Traitements** : vos médicaments, leurs heures, des rappels à cocher depuis la notification (« Pris », « Dans 15 min », « Sauter »), ce qu'il reste dans la boîte, la fin de l'ordonnance, les prises « si besoin » avec leur maximum, et une liste à montrer au médecin.
 - **Vérifier un médicament** : cherchez un nom ou une substance, ou scannez la boîte (péremption comprise). Substance, notice, ruptures, alertes, équivalents, et un avertissement si vous prenez déjà la même substance ou si vous y êtes allergique. C'est la base publique de l'ANSM, téléchargée une fois en entier (17 Mo). **Les interactions entre médicaments ne sont pas vérifiées** : demandez à votre pharmacien.
 - **Votre montre** : Moni-vie reconnaît l'Apple Watch portée et dit ce qu'elle mesure et ce qui arrive vraiment. La variabilité du cœur et l'oxygène sont comparés la nuit, et seulement entre nuits avec la même montre : en changer ne passe pas pour un changement de santé.
-- **À votre goût** : déplacez, masquez ou changez de page chaque bloc (« Organiser les pages »), et choisissez comment s'affichent la dernière nuit, le sommeil, l'activité, les scores et les tendances (appui long, ou **Options › Visuels**).
+- **À votre goût** : déplacez, masquez ou changez de page chaque bloc (« Organiser les pages »), et choisissez comment s'affichent la dernière nuit, le sommeil, l'activité, les scores et les tendances (le pinceau de chaque carte, ou **Options › Visuels**). Les mesures épinglées se trient, et reviennent à celles d'origine en un geste.
 - **iPad et écran tourné** : les cartes se rangent sur deux colonnes ou plus quand la place le permet. Sur iPad, Santé montre ce que l'iPhone et la montre y synchronisent par iCloud (iPadOS 17 ou plus récent).
 - **Assistant** : posez une question sur vos données. Il utilise l'IA d'Apple intégrée à l'appareil (iOS 26 et un iPhone ou un iPad compatible Apple Intelligence) ; l'onglet n'apparaît pas ailleurs.
 - **Envoi** (facultatif) : vers DomoTech sur Mac, Moni-vie et Moni-sport sur Android, par le Wi-Fi de la maison.
@@ -58,7 +58,7 @@ Le fichier `.ipa` n'est **pas signé** : il ne contient aucun compte Apple. Pour
 
 L'appareil doit avoir le **mode développeur** activé (Réglages › Confidentialité et sécurité).
 
-Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.6.0, iPhone et iPad, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
+Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.6.1, iPhone et iPad, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
 
 ## Où sont vos données
 

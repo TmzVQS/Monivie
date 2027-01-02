@@ -79,8 +79,9 @@ struct CarteBilans: View {
     let l: [Bilan]
     var visuel = "jauges"
     @Environment(\.dynamicTypeSize) private var taille
+    var regle: CarteVisuelle?
     var body: some View {
-        Carte(titre: "Où vous en êtes", symbole: "sparkle.magnifyingglass", couleur: .monivie) {
+        Carte(titre: "Où vous en êtes", symbole: "sparkle.magnifyingglass", couleur: .monivie, regle: regle) {
             switch visuel {
             case "barres": ForEach(l) { b in
                 VStack(alignment: .leading, spacing: 5) {

@@ -199,8 +199,9 @@ struct Anneaux: View {
 struct CarteAnneaux: View {
     let a: J
     var visuel = "anneaux"
+    var regle: CarteVisuelle?
     var body: some View {
-        Carte(titre: "Activité", symbole: "flame.fill", couleur: Teinte.bouger, note: "aujourd'hui") {
+        Carte(titre: "Activité", symbole: "flame.fill", couleur: Teinte.bouger, note: "aujourd'hui", regle: regle) {
             if visuel == "barres" {
                 ForEach([("Bouger", a.bouger.n, a.butBouger.n, "kcal", Teinte.bouger), ("M'entraîner", a.exercice.n, a.butExercice.n, "min", Teinte.exercice), ("Me lever", a.debout.n, a.butDebout.n, "h", Teinte.debout)], id: \.0) { n, v, but, u, c in
                     VStack(alignment: .leading, spacing: 5) {
@@ -268,10 +269,11 @@ struct Hypnogramme: View {
 struct CarteNuit: View {
     let nuit: J
     var visuel = "phases"
+    var regle: CarteVisuelle?
     var body: some View {
         let b = BoutNuit.lit(nuit)
         let dort = b.filter { ![.eveil, .auLit].contains($0.phase) }.reduce(0) { $0 + $1.minutes }
-        Carte(titre: "Sommeil", symbole: "bed.double.fill", couleur: Famille.de("sommeil").couleur, note: nuit.jour.dt.map { "nuit du \(Jour.ecrit(Jour.plus($0, -1), "d")) au \(Jour.ecrit($0, "d MMMM"))" }) {
+        Carte(titre: "Sommeil", symbole: "bed.double.fill", couleur: Famille.de("sommeil").couleur, note: nuit.jour.dt.map { "nuit du \(Jour.ecrit(Jour.plus($0, -1), "d")) au \(Jour.ecrit($0, "d MMMM"))" }, regle: regle) {
             HStack(alignment: .firstTextBaseline) {
                 Text(duree(minutes: dort > 0 ? dort : b.reduce(0) { $0 + $1.minutes })).font(.chiffre)
                 if let a = b.map(\.du).min(), let z = b.map(\.au).max() { Text("de \(Jour.ecrit(a, "HH:mm")) à \(Jour.ecrit(z, "HH:mm"))").font(.subheadline).foregroundStyle(.secondary) }
@@ -425,15 +427,48 @@ struct CarteTendance: View {
 struct ChoixEpingles: View {
     @Binding var epingles: String
     @Environment(\.dismiss) private var ferme
+    @State private var mode = EditMode.active
+    @State private var demande = false
+    @State private var ouverte: Famille?
+    private var cles: [String] { epingles.split(separator: ",").map(String.init) }
     var body: some View {
+        let mesures = Modele.ici.mesures, noms = Dictionary(mesures.map { ($0.cle.t, $0.nom.t) }) { a, _ in a }, vues = cles.filter { noms[$0] != nil }
         NavigationStack {
             List {
-                ForEach(Famille.toutes) { f in
-                    let l = Modele.ici.mesures.filter { $0.famille.t == f.id }
-                    if !l.isEmpty { Section(f.nom) { ForEach(l, id: \.cle.t) { x in Toggle(x.nom.t, isOn: .epingle($epingles, x.cle.t)) } } }
+                Section {
+                    Button("Remettre les épingles d'origine", systemImage: "arrow.counterclockwise") { demande = true }.disabled(epingles == epinglesDefaut).foregroundStyle(epingles == epinglesDefaut ? Color.secondary : .monivie)
+                        .confirmationDialog("Remettre les 6 épingles d'origine ?", isPresented: $demande, titleVisibility: .visible) { Button("Remettre") { withAnimation { epingles = epinglesDefaut } } } message: { Text("Pas, sommeil, pouls au repos, poids, variabilité du cœur et calories actives.") }
                 }
-            }.navigationTitle("Mesures épinglées").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { ferme() } } }
+                Section {
+                    ForEach(vues, id: \.self) { Text(noms[$0] ?? "") }
+                        .onDelete { i in range(vues.enumerated().filter { !i.contains($0.offset) }.map(\.element), vues) }
+                        .onMove { de, vers in var l = vues; l.move(fromOffsets: de, toOffset: vers); range(l, vues) }
+                } header: { Text("Épinglées : \(vues.count)") } footer: { Text("Retirer une épingle n'efface rien : la mesure reste dans sa catégorie, sur la page Santé.") }
+                Section("Ajouter depuis une catégorie") {
+                    ForEach(Famille.toutes) { f in
+                        let l = mesures.filter { $0.famille.t == f.id }, n = l.filter { vues.contains($0.cle.t) }.count
+                        if !l.isEmpty {
+                            // (un NavigationLink est éteint tant que la liste se réordonne)
+                            Button { ouverte = f } label: { HStack { Label { Text(f.nom) } icon: { Image(systemName: f.symbole).foregroundStyle(f.couleur) }; Spacer(minLength: 8); if n > 0 { Text("\(n) sur \(l.count)").foregroundStyle(.secondary) }; Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.tertiary) }.contentShape(Rectangle()) }.foregroundStyle(Color.primary)
+                        }
+                    }
+                }
+            }
+            .environment(\.editMode, $mode)
+            .navigationDestination(item: $ouverte) { ChoixFamille(epingles: $epingles, famille: $0) }
+            .navigationTitle("Mesures épinglées").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { ferme() } } }
         }
+    }
+    /// Une épingle dont la mesure manque en ce moment garde sa place à la fin.
+    private func range(_ l: [String], _ vues: [String]) { epingles = (l + cles.filter { !vues.contains($0) }).joined(separator: ",") }
+}
+
+private struct ChoixFamille: View {
+    @Binding var epingles: String
+    let famille: Famille
+    var body: some View {
+        List { ForEach(Modele.ici.mesures.filter { $0.famille.t == famille.id }, id: \.cle.t) { x in Toggle(x.nom.t, isOn: .epingle($epingles, x.cle.t)) } }
+            .navigationTitle(famille.nom).navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -454,7 +489,7 @@ struct PageFamille: View {
         let tete = famille.essentiel.compactMap { c in mesures.first { $0.cle.t == c } }, reste = mesures.filter { x in !famille.essentiel.contains(x.cle.t) }
         Defile(couleur: famille.couleur) {
             EnTete(symbole: famille.symbole, phrase: famille.phrase, couleur: famille.couleur)
-            if famille.id == "sommeil", !nuit.nul { NavigationLink(value: Lieu.nuit) { CarteNuit(nuit: nuit) }.buttonStyle(.carte) }
+            if famille.id == "sommeil", !nuit.nul { NavigationLink(value: Lieu.nuit) { CarteNuit(nuit: nuit, visuel: Visuels.ici.de(.sommeil), regle: .sommeil) }.buttonStyle(.carte) }
             if famille.id == "nutrition", Modele.ici.resume.repas.b { NavigationLink(value: Lieu.repas) { Label("Voir les repas en détail", systemImage: "fork.knife").frame(maxWidth: .infinity).padding(14).fondCarte() }.buttonStyle(.carte) }
             groupe(tete.isEmpty || reste.isEmpty ? nil : "L'essentiel", tete)
             groupe(tete.isEmpty || reste.isEmpty ? nil : "Pour aller plus loin", reste)
