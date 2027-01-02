@@ -4,6 +4,7 @@
 pub mod analyse;
 pub mod conseils;
 pub mod export;
+pub mod forme;
 pub mod ia;
 pub mod mesures;
 pub mod repas;

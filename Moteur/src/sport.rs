@@ -151,9 +151,11 @@ fn kilometres(pts: &[Point], d: &[f64]) -> Vec<Value> {
 fn moyenne(l: &[f64]) -> Option<f64> { (!l.is_empty()).then(|| l.iter().sum::<f64>() / l.len() as f64) }
 
 /// Pouls maximum observé dans toutes les séances (écarte les pics absurdes) : sert aux zones d'effort.
-pub fn pouls_max(v: &Vue) -> f64 {
+/// Âge connu : au moins le maximum estimé pour cet âge, et jamais plus de 20 battements au-dessus (erreur de capteur).
+pub fn pouls_max(v: &Vue, auj: NaiveDate) -> f64 {
     let mut l: Vec<f64> = v.seances.iter().filter_map(|s| s.fc_max).filter(|f| (100.0..=220.0).contains(f)).collect();
     l.sort_by(|a, b| b.total_cmp(a));
+    if let Some(e) = v.naissance.and_then(|n| crate::forme::age(n, auj)).filter(|a| *a >= 18).map(crate::forme::pouls_max_estime) { return l.iter().copied().filter(|x| *x <= e + 20.0).nth(1).unwrap_or(e).max(e); }
     // La 2e valeur : une seule mesure isolée ne fixe pas toutes les zones
     // Avec peu de séances, le vrai maximum n'a sans doute pas encore été vu : un maximum trop bas gonflerait tous les efforts
     l.get(1).or(l.first()).copied().unwrap_or(190.0).max(if l.len() < 10 { 180.0 } else { 160.0 })
@@ -161,7 +163,7 @@ pub fn pouls_max(v: &Vue) -> f64 {
 
 pub fn detail(v: &Vue, s: &Seance, pts: &[Point]) -> Value {
     let d = distances(pts);
-    let max = pouls_max(v);
+    let max = pouls_max(v, crate::tableau::aujourdhui());
     let mut zones = [0.0f64; 5];
     for w in pts.windows(2) {
         if let (Some(a), Some(b), Some(f)) = (w[0].t, w[1].t, w[1].fc) {

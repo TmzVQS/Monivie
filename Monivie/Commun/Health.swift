@@ -108,6 +108,9 @@ final class Health: @unchecked Sendable {
         s.insert(HKObjectType.workoutType())
         s.insert(HKSeriesType.workoutRoute())
         s.insert(HKObjectType.activitySummaryType())
+        // Âge et sexe : ils choisissent les repères de forme
+        s.insert(HKCharacteristicType(.dateOfBirth))
+        s.insert(HKCharacteristicType(.biologicalSex))
         return s
     }
 
@@ -169,6 +172,8 @@ final class Health: @unchecked Sendable {
     /// Pour l'iPhone et DomoTech sur Mac : les repas, les objectifs des anneaux, et les 8 derniers jours heure par heure (pas, distance, calories, pouls).
     private func addMac(_ b: inout ExportBuilder, since: Date, now: Date) async throws {
         try await addFood(&b, since: since)
+        let sexe = (try? store.biologicalSex())?.biologicalSex
+        b.me(birth: try? store.dateOfBirthComponents(), male: sexe == .male ? true : sexe == .female ? false : nil)
         if let g = await goals() { b.goals(move: g.0, exercise: g.1, stand: g.2) }
         let cal = Calendar.current
         let from = cal.date(byAdding: .day, value: -7, to: cal.startOfDay(for: now))!

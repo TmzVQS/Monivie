@@ -80,6 +80,15 @@ public struct ExportBuilder {
         out += "<Goals move=\"\(Self.num(move))\" exercise=\"\(Self.num(exercise))\" stand=\"\(Self.num(stand))\"/>\n"
     }
 
+    /// Date de naissance et sexe, écrits comme dans l'export d'Apple Santé (pour DomoTech sur Mac et l'affichage ici, jamais pour Android).
+    public mutating func me(birth: DateComponents?, male: Bool?) {
+        var s = "<Me"
+        // Trois nombres, sans passer par une heure : un changement de fuseau ne décale pas l'anniversaire
+        if let b = birth, let a = b.year, let m = b.month, let j = b.day { s += String(format: " HKCharacteristicTypeIdentifierDateOfBirth=\"%04d-%02d-%02d\"", a, m, j) }
+        if let male { s += " HKCharacteristicTypeIdentifierBiologicalSex=\"HKBiologicalSex\(male ? "Male" : "Female")\"" }
+        if s != "<Me" { out += s + "/>\n" }
+    }
+
     /// Mesure ponctuelle (pesée, tension…) ou période de sommeil.
     public mutating func record(type: String, unit: String = "", value: String, start: Date, end: Date, source: String) {
         out += "<Record type=\"\(type)\" sourceName=\"\(Self.escape(source))\" unit=\"\(Self.escape(unit))\" startDate=\"\(date(start))\" endDate=\"\(date(end))\" value=\"\(Self.escape(value))\"/>\n"

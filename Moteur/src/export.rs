@@ -115,6 +115,8 @@ pub struct Lu {
     pub jeu: Jeu,
     pub objectifs: Option<Objectifs>,
     pub taille_cm: Option<f64>,
+    pub naissance: Option<NaiveDate>,
+    pub sexe: Option<crate::sante::Sexe>,
     /// Séance → fichier GPX de l'archive.
     pub traces: HashMap<String, String>,
 }
@@ -159,6 +161,11 @@ pub fn lit_xml(xml: &[u8]) -> Result<Lu> {
         let unite = a.get("unit").map(String::as_str).unwrap_or("");
         match e.name().as_ref() {
             b"HealthData" => buf_ok = true,
+            // Le profil, écrit comme dans l'export d'Apple Santé
+            b"Me" => {
+                lu.naissance = a.get("HKCharacteristicTypeIdentifierDateOfBirth").and_then(|d| d.parse().ok());
+                lu.sexe = match a.get("HKCharacteristicTypeIdentifierBiologicalSex").map(String::as_str) { Some("HKBiologicalSexMale") => Some(crate::sante::Sexe::Homme), Some("HKBiologicalSexFemale") => Some(crate::sante::Sexe::Femme), _ => None };
+            }
             b"Goals" => lu.objectifs = Some(Objectifs { bouger: f("move").unwrap_or(0.0), exercice: f("exercise").unwrap_or(0.0), debout: f("stand").unwrap_or(0.0) }),
             b"DayStat" | b"HourStat" => {
                 let (Some(t), Some(jour)) = (a.get("type"), a.get("date").and_then(|d| d.parse::<NaiveDate>().ok())) else { continue };
@@ -403,6 +410,7 @@ mod tests {
     const XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <HealthData locale="fr_FR">
 <Goals move="520" exercise="30" stand="12"/>
+<Me HKCharacteristicTypeIdentifierDateOfBirth="1990-05-14" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale"/>
 <DayStat type="HKQuantityTypeIdentifierStepCount" date="2026-12-20" unit="count" sourceName="Santé" sum="8000"/>
 <DayStat type="HKQuantityTypeIdentifierActiveEnergyBurned" date="2026-12-20" unit="kcal" sourceName="Santé" sum="400"/>
 <DayStat type="HKQuantityTypeIdentifierBasalEnergyBurned" date="2026-12-20" unit="kcal" sourceName="Santé" sum="1600"/>
@@ -435,6 +443,7 @@ mod tests {
         assert_eq!(v("weight"), 72.4);
         assert_eq!(lu.jeu.heures["steps"][&j][9], Some(1200.0));
         assert_eq!(lu.objectifs.unwrap().bouger, 520.0);
+        assert_eq!((lu.naissance, lu.sexe), (NaiveDate::from_ymd_opt(1990, 5, 14), Some(crate::sante::Sexe::Homme)));
         let s = lu.jeu.seances.values().next().unwrap();
         assert_eq!((s.sport.as_str(), s.distance, s.fc_max), ("running", Some(5100.0), Some(171.0)));
         assert!((s.denivele.unwrap() - 45.23).abs() < 1e-9);

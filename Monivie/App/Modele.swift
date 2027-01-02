@@ -187,7 +187,7 @@ final class Modele {
 }
 
 /// Pages ouvertes depuis un onglet.
-enum Lieu: Hashable { case famille(String), mesure(String), nuit, analyses, sport, repas, conseils }
+enum Lieu: Hashable { case famille(String), mesure(String), nuit, analyses, sport, repas, conseils, forme }
 
 extension View {
     /// Une page restée ouverte sur « aujourd'hui » passe au jour suivant à minuit ; celle ouverte sur un autre jour n'y bouge pas.
@@ -203,6 +203,7 @@ extension View {
             case .sport: Sport()
             case .repas: Repas()
             case .conseils: Conseils()
+            case .forme: PageForme()
             }
         }
     }

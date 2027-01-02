@@ -39,6 +39,7 @@
 		A729882E408B9345C530EDDC /* Partage.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDDF4467F2B271E6A7DB497 /* Partage.swift */; };
 		BE9446A104DE6641CBEB0FFF /* Moteur.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CB297A352661D19F47AB17D /* Moteur.swift */; };
 		BFEEADDFB08CA67DB994D2BC /* MonivieWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E30D4BBEA17652A4DEDAEEE7 /* MonivieWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C86B3D402923D46616BD9B4A /* Forme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E6B6DA5E7CF3837882FC6BC /* Forme.swift */; };
 		C8B37382E1A924FBA758E661 /* Reveil.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA77F1383DAB7DDC2DD10365 /* Reveil.swift */; };
 		D4CBA03337779A9DE4294C4C /* MoniKit in Frameworks */ = {isa = PBXBuildFile; productRef = AAB3C932119E17C8B5C45EE2 /* MoniKit */; };
 		D51B936269552D21432085DB /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2EEE268ED30CE58F459F5C57 /* SwiftUI.framework */; };
@@ -95,6 +96,7 @@
 		7EB8C98C36F8E0A1BECEA631 /* EnvoiWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnvoiWidget.swift; sourceTree = "<group>"; };
 		85152514AD4D70E91D617D2C /* Conseils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Conseils.swift; sourceTree = "<group>"; };
 		8525EBB076B69892E8C8ED2F /* Health.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Health.swift; sourceTree = "<group>"; };
+		8E6B6DA5E7CF3837882FC6BC /* Forme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Forme.swift; sourceTree = "<group>"; };
 		8F545E478C3A674685219CA7 /* Monivie.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Monivie.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		92DFA522EAE21838BE285099 /* Widget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Widget.entitlements; sourceTree = "<group>"; };
 		9CB297A352661D19F47AB17D /* Moteur.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Moteur.swift; sourceTree = "<group>"; };
@@ -116,7 +118,7 @@
 		FC833316AD961DF771159656 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		FEA10CD50196EB4DE8A8F75D /* Envois.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Envois.swift; sourceTree = "<group>"; };
 		FFFB0B522673A6E2DAE25583 /* MoniKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MoniKit; path = MoniKit; sourceTree = SOURCE_ROOT; };
-		"TEMP_242A1404-8BAC-4CF0-B816-626AB95C79C0" /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		"TEMP_EE28436E-04D5-495C-A41E-BEE40FD3F570" /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -176,6 +178,7 @@
 				85152514AD4D70E91D617D2C /* Conseils.swift */,
 				1A2C9CF18625453487012E08 /* Demo.swift */,
 				FEA10CD50196EB4DE8A8F75D /* Envois.swift */,
+				8E6B6DA5E7CF3837882FC6BC /* Forme.swift */,
 				273110DB8EA644EB1170CDBB /* IA.swift */,
 				29AD082B287BAC854302B9D4 /* Lecteur.swift */,
 				CC785D062D91C559709013E3 /* Modele.swift */,
@@ -252,10 +255,10 @@
 			path = Monivie;
 			sourceTree = "<group>";
 		};
-		"TEMP_99BA28FD-7072-4A17-BC0D-55649E90914B" /* Monivie-iPhone */ = {
+		"TEMP_AF3E59E8-BDB5-4B4A-AAEE-AEE3C9E7D5A7" /* Monivie-iPhone */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_242A1404-8BAC-4CF0-B816-626AB95C79C0" /* Base.xcconfig */,
+				"TEMP_EE28436E-04D5-495C-A41E-BEE40FD3F570" /* Base.xcconfig */,
 			);
 			path = "Monivie-iPhone";
 			sourceTree = "<group>";
@@ -409,6 +412,7 @@
 				0045CFF180E2EA80B1E9CF28 /* Conseils.swift in Sources */,
 				46189A7EB04768C14B331578 /* Demo.swift in Sources */,
 				0ACAB1F3CD35368917A32C53 /* Envois.swift in Sources */,
+				C86B3D402923D46616BD9B4A /* Forme.swift in Sources */,
 				289DD66E233D76FD2BA50673 /* Health.swift in Sources */,
 				3CDD4D75CC55509FF165E11F /* IA.swift in Sources */,
 				6358F8D038D1CC7E008FF212 /* Journal.swift in Sources */,
@@ -454,7 +458,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Moni-vie";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Pour que votre Mac puisse demander des données à jour quand Moni-vie est fermée. Aucune donnée ne passe par le Bluetooth.";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Pour ranger les rendez-vous de DomoTech (sur votre Mac) dans un calendrier « DomoTech » de cet appareil. Vos autres calendriers ne sont ni modifiés ni envoyés.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Moni-vie lit vos données de Santé (pas, sommeil, cœur, poids, entraînements…) pour vous les expliquer simplement sur cet appareil et, si vous reliez un appareil, les lui envoyer chiffrées par le Wi-Fi de la maison. Rien ne part sur Internet.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Moni-vie lit vos données de Santé (pas, sommeil, cœur, poids, entraînements, âge…) pour vous les expliquer simplement sur cet appareil et, si vous reliez un appareil, les lui envoyer chiffrées par le Wi-Fi de la maison. Rien ne part sur Internet.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Pour trouver votre Mac ou votre téléphone Android sur le Wi-Fi de la maison et lui envoyer vos données de Santé.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -500,7 +504,7 @@
 		};
 		89EB2008A3BA0B996CB6D135 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_242A1404-8BAC-4CF0-B816-626AB95C79C0" /* Base.xcconfig */;
+			baseConfigurationReference = "TEMP_EE28436E-04D5-495C-A41E-BEE40FD3F570" /* Base.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -534,7 +538,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -553,7 +557,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2.3.3;
+				MARKETING_VERSION = 2.4.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -567,7 +571,7 @@
 		};
 		A24E626DFADA02EE79BAAC8B /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_242A1404-8BAC-4CF0-B816-626AB95C79C0" /* Base.xcconfig */;
+			baseConfigurationReference = "TEMP_EE28436E-04D5-495C-A41E-BEE40FD3F570" /* Base.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -601,7 +605,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -614,7 +618,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2.3.3;
+				MARKETING_VERSION = 2.4.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -658,7 +662,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Moni-vie";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Pour que votre Mac puisse demander des données à jour quand Moni-vie est fermée. Aucune donnée ne passe par le Bluetooth.";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Pour ranger les rendez-vous de DomoTech (sur votre Mac) dans un calendrier « DomoTech » de cet appareil. Vos autres calendriers ne sont ni modifiés ni envoyés.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Moni-vie lit vos données de Santé (pas, sommeil, cœur, poids, entraînements…) pour vous les expliquer simplement sur cet appareil et, si vous reliez un appareil, les lui envoyer chiffrées par le Wi-Fi de la maison. Rien ne part sur Internet.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Moni-vie lit vos données de Santé (pas, sommeil, cœur, poids, entraînements, âge…) pour vous les expliquer simplement sur cet appareil et, si vous reliez un appareil, les lui envoyer chiffrées par le Wi-Fi de la maison. Rien ne part sur Internet.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Pour trouver votre Mac ou votre téléphone Android sur le Wi-Fi de la maison et lui envoyer vos données de Santé.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";

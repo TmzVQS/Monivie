@@ -205,8 +205,7 @@ pub fn du_sang(l: &[(String, String, bool, Conseil)]) -> Vec<Value> {
 /// `j` : séries du jour (repas compris) ; `bilan` : ce que `analyse` a déjà calculé.
 pub fn sante(v: &Vue, j: &BTreeMap<String, Serie>, bilan: &Value, auj: NaiveDate) -> Value {
     let ecrit = |c: &str, x: f64| crate::mesures::de(c).map(|m| crate::tableau::texte(m, x)).unwrap_or_default();
-    // Sept derniers jours complets, avec au moins cinq mesures
-    let sept = |c: &str| -> Option<Vec<f64>> { let l: Vec<f64> = j.get(c)?.range(auj - Days::new(7)..auj).map(|x| *x.1).collect(); (l.len() >= 5).then_some(l) };
+    let sept = |c: &str| crate::forme::semaine(j, c, auj);
     let moy = |c: &str| sept(c).map(|l| l.iter().sum::<f64>() / l.len() as f64);
     let dernier = |c: &str, n: u64| j.get(c).and_then(|s| s.range(auj - Days::new(n)..=auj).next_back()).map(|x| (*x.0, *x.1));
     let mut out: Vec<(usize, Value)> = vec![];
@@ -304,11 +303,16 @@ pub fn sante(v: &Vue, j: &BTreeMap<String, Serie>, bilan: &Value, auj: NaiveDate
 
     // Poids
     let perte = bilan["energie"]["poidsSemaine"].as_f64().map(|p| (p * 10.0).round() / 10.0).filter(|p| *p < -1.0);
-    if let Some((_, x)) = dernier("bmi", 90).map(|(d, x)| (d, (x * 10.0).round() / 10.0)) {
+    // Repères d'adulte ; dès 70 ans, le poids suffisant commence plus haut et un léger surpoids n'est pas à corriger
+    let age = v.naissance.and_then(|n| crate::forme::age(n, auj)).unwrap_or(40);
+    let senior = age >= 70;
+    if age >= 18 && let Some(x) = crate::forme::imc(v, j, auj) {
         let dit = entrepot::stats::num(x, 1);
-        if x < 18.5 {
-            dis("corps", "Retrouver un poids suffisant", format!("Indice de masse corporelle : {dit}. Entre 18,5 et 25 chez un adulte."), 1, &["Ne sautez pas de repas et ajoutez une collation : fruits à coque, laitage, tartine.", "Enrichissez vos plats : huile d'olive, œuf, fromage."], "Prenez rendez-vous dans les jours qui viennent, surtout si vous avez maigri sans le vouloir.");
-        } else if x >= 25.0 {
+        if x < crate::forme::plancher(age) {
+            dis("corps", "Retrouver un poids suffisant", format!("Indice de masse corporelle : {dit}. {}", if senior { "Au moins 22 à partir de 70 ans." } else { "Entre 18,5 et 25 chez un adulte." }), 1, &["Ne sautez pas de repas et ajoutez une collation : fruits à coque, laitage, tartine.", "Enrichissez vos plats : huile d'olive, œuf, fromage."], "Prenez rendez-vous dans les jours qui viennent, surtout si vous avez maigri sans le vouloir.");
+        } else if x >= 30.0 && senior {
+            dis("corps", "Parler de votre poids à votre médecin", format!("Indice de masse corporelle : {dit}."), 0, &["Ne commencez pas de régime seul : après 70 ans, on perd aussi du muscle.", "Bougez chaque jour et mangez des protéines à chaque repas."], "À voir au prochain rendez-vous.");
+        } else if x >= 25.0 && !senior {
             dis("corps", if x >= 30.0 { "Perdre un peu de poids, avec de l'aide" } else { "Perdre un peu de poids" }, format!("Indice de masse corporelle : {dit}. Entre 18,5 et 25 chez un adulte ; il compte aussi les muscles, donc un sportif peut dépasser sans souci."), 0, &[
                 "Visez 5 à 10 % de poids en moins en six mois, pas plus vite : c'est déjà très utile.", "De l'eau à la place des boissons sucrées et de l'alcool.", "La moitié de l'assiette en légumes ; mangez lentement, sans écran.", "Bougez chaque jour et dormez assez : le manque de sommeil donne faim.", "Évitez les régimes stricts : le poids revient presque toujours."],
                 if x >= 30.0 { "Votre médecin peut vous accompagner et chercher ce qui freine : parlez-lui-en au prochain rendez-vous." } else { "" });

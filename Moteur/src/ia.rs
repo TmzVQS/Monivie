@@ -71,7 +71,7 @@ fn jour_court(d: NaiveDate) -> String { use chrono::Datelike; format!("{} {} {}"
 /// Ce qui va bien et ce qui est à améliorer, jugé ici sur des repères connus ou sur l'habitude de la personne.
 fn points(v: &Vue, bilan: &Value, sang: &Value, auj: NaiveDate) -> (Vec<String>, Vec<String>) {
     let (mut bien, mut mal) = (vec![], vec![]);
-    let sept = |c: &str| -> Option<Vec<f64>> { let l: Vec<f64> = v.jours.get(c)?.range(auj - chrono::Days::new(7)..auj).map(|x| *x.1).collect(); (l.len() >= 5).then_some(l) };
+    let sept = |c: &str| crate::forme::semaine(&v.jours, c, auj);
     if let (Some(l), Some(m)) = (sept("sleep_total"), crate::mesures::de("sleep_total")) {
         let moy = (l.iter().sum::<f64>() / l.len() as f64).round();
         if moy >= 420.0 { bien.push(format!("vous dormez assez : {} par nuit (7 h conseillées)", valeur(m, moy))); } else { mal.push(format!("vous dormez trop peu : {} par nuit, pour 7 h conseillées", valeur(m, moy))); }
@@ -117,7 +117,23 @@ pub fn faits(v: &Vue, bilan: &Value, prises: &[sang::Prise], auj: NaiveDate, que
         let p = plat(avant);
         (sujets, mesures, du_sang) = (vise(&p), nommees(&p), a(&p, MOTS_SANG));
     }
+    // « Quel poids viser ? », « mon pouls est-il normal ? » : les repères calculés pour cette personne
+    let vise_quoi = q.contains(" vise") || [" objectif", " ideal", " cible", " repere", " normal", " etre en forme", " devrais", " mon age "].iter().any(|m| q.contains(m));
     let tout = sujets.is_empty() && mesures.is_empty() && !du_sang;
+    if vise_quoi && !du_sang {
+        let f = &bilan["forme"];
+        let l: Vec<&Value> = f["liste"].as_array().into_iter().flatten().filter(|x| tout || mesures.contains(&x["cle"].as_str().unwrap_or("")) || sujets.iter().any(|s| s.mesures.iter().any(|c| x["cle"] == *c))).take(6).collect();
+        let pouls = f["effort"]["zones"].as_array().filter(|_| tout || sujets.iter().any(|s| s.mesures[0] == "hr_resting" || s.mesures[0] == "steps"));
+        if !l.is_empty() || pouls.is_some() {
+            let mut t = String::from("Repères calculés pour cette personne");
+            if let Some(a) = f["profil"]["age"].as_i64() { let _ = write!(t, " ({a} ans)"); }
+            t.push_str(" :\n");
+            for x in l { let s = |k: &str| x[k].as_str().unwrap_or(""); let _ = writeln!(t, "- {} : {} ; à viser : {} ; {}. {}", s("nom"), s("valeur"), s("cible"), match x["etat"].as_u64() { Some(2) => "ATTEINT", Some(1) => "PAS ENCORE ATTEINT", _ => "À MONTRER AU MÉDECIN" }, s("texte")); }
+            for z in pouls.into_iter().flatten() { let _ = writeln!(t, "- Pouls pendant un {} : {} à {} bpm.", z["nom"].as_str().unwrap_or("").to_lowercase(), z["de"], z["a"]); }
+            t.push_str("BUT : en trois à cinq phrases, dire ce qu'il faut viser avec les chiffres, en commençant par ce qui n'est pas encore atteint.\n");
+            return Some(t);
+        }
+    }
     if tout && !general(&q) && !general(&plat(avant)) { return None; }
 
     let conseil = a(&q, &[" comment faire", " comment je peux", " comment puis", " comment mieux", " comment bien", " comment dormir", " comment ameliorer", " comment reduire", " comment baisser", " comment augmenter", " comment perdre", " comment maigrir", " comment avoir", " conseil", " astuce", " amelior", " que faire", " quoi faire", " dois je", " je dois", " devrais", " aide"]);
@@ -183,8 +199,7 @@ pub fn faits(v: &Vue, bilan: &Value, prises: &[sang::Prise], auj: NaiveDate, que
             }
         }
         // Repères généraux pour un adulte (OMS, Haute Autorité de santé)
-        let l: Vec<f64> = s.range(auj - chrono::Days::new(7)..auj).map(|x| *x.1).collect();
-        if l.len() >= 5 {
+        if let Some(l) = crate::forme::semaine(&v.jours, c, auj) {
             let somme = l.iter().sum::<f64>();
             match *c {
                 "sleep_total" => t.push_str(if (somme / l.len() as f64).round() >= 420.0 { " ; c'est assez (7 h conseillées aux adultes)" } else { " ; c'est trop court (7 h conseillées aux adultes)" }),

@@ -20,6 +20,7 @@ Votre santé expliquée simplement, sur l'iPhone et l'iPad. Moni-vie lit l'app S
 
 - **Résumé** : récupération, sommeil et entraînement en un mot chacun, anneaux d'activité, dernière nuit, ce qui a changé cette semaine.
 - **Santé** : plus de 60 mesures rangées par catégorie, chacune expliquée en une phrase, avec ses courbes du jour à l'année ; séances de sport et repas.
+- **Être en forme** : ce que vous pouvez viser d'après votre âge, votre sexe, votre taille et votre poids inscrits dans Santé (poids conseillé, pouls au repos et pendant l'effort, endurance, pas, sommeil…), où vous en êtes et la prochaine étape.
 - **Conseils** : quoi faire pour aller mieux, d'après vos mesures et chaque résultat de prise de sang en dehors des valeurs de référence, et quand en parler à votre médecin. Repères de l'Assurance maladie, de Santé publique France, de la HAS, de l'Anses et de l'OMS.
 - **Analyses** : charge d'entraînement, énergie et poids, liens entre vos habitudes et vos mesures, semaine type. Vous êtes comparé à vous-même.
 - **Prises de sang** : ajoutez le compte rendu du laboratoire (PDF, photo, ou « Partager » depuis Mail). Chaque résultat est lu, situé dans les valeurs de référence du laboratoire et comparé à la fois d'avant. Une photo est toujours à vérifier avant d'être ajoutée.
@@ -46,7 +47,7 @@ Le fichier `.ipa` n'est **pas signé** : il ne contient aucun compte Apple. Pour
 
 L'appareil doit avoir le **mode développeur** activé (Réglages › Confidentialité et sécurité).
 
-Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.3.3, iPhone et iPad, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
+Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.4.0, iPhone et iPad, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
 
 ## Où sont vos données
 

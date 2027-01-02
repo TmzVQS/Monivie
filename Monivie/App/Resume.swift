@@ -12,7 +12,7 @@ struct Racine: View {
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-ouvre"), i + 1 < a.count {
             let x = a[i + 1].split(separator: ":").map(String.init)
-            switch x[0] { case "mesure": return [.mesure(x[1])]; case "famille": return [.famille(x[1])]; case "nuit": return [.nuit]; case "analyses": return [.analyses]; case "sport": return [.sport]; case "repas": return [.repas]; case "conseils": return [.conseils]; default: break }
+            switch x[0] { case "mesure": return [.mesure(x[1])]; case "famille": return [.famille(x[1])]; case "nuit": return [.nuit]; case "analyses": return [.analyses]; case "sport": return [.sport]; case "repas": return [.repas]; case "forme": return [.forme]; case "conseils": return [.conseils]; default: break }
         }
         #endif
         return []
@@ -58,6 +58,7 @@ struct Resume: View {
             if !bilans.isEmpty {
                 NavigationLink(value: Lieu.analyses) { CarteBilans(l: bilans) }.buttonStyle(.carte).demie()
             } else if !m.vide, !m.reprise { Patience().demie() }
+            if m.analyse.forme.total.i > 0 { NavigationLink(value: Lieu.forme) { CarteForme(f: m.analyse.forme) }.buttonStyle(.carte).demie() }
             NavigationLink(value: Lieu.conseils) { CarteConseils() }.buttonStyle(.carte).demie()
             if m.sante.anneaux.donnees.b { NavigationLink(value: Lieu.famille("activite")) { CarteAnneaux(a: m.sante.anneaux).contentShape(Rectangle()) }.buttonStyle(.carte).demie() }
             if !m.sante.nuit.nul { NavigationLink(value: Lieu.nuit) { CarteNuit(nuit: m.sante.nuit) }.buttonStyle(.carte).demie() }

@@ -23,6 +23,10 @@ pub struct Nuit {
     pub phases: Vec<(i64, i64, u8)>,
 }
 
+/// Les repères publiés n'existent que pour ces deux cas ; « autre » reste sans valeur.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Sexe { Homme, Femme }
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Objectifs {
     /// Calories actives, minutes d'exercice, heures debout.
@@ -111,6 +115,9 @@ pub struct Donnees {
     pub lien: Option<Iphone>,
     pub objectifs: Option<Objectifs>,
     pub taille_cm: Option<f64>,
+    /// Profil de Santé : il choisit les repères (`forme.rs`).
+    pub naissance: Option<NaiveDate>,
+    pub sexe: Option<Sexe>,
     /// Dernière réception (ms) et son résumé.
     pub recu: Option<i64>,
     pub resume: String,
@@ -133,6 +140,8 @@ pub struct Vue {
     pub seances: Vec<Seance>,
     pub objectifs: Option<Objectifs>,
     pub taille_cm: Option<f64>,
+    pub naissance: Option<NaiveDate>,
+    pub sexe: Option<Sexe>,
     pub repas: BTreeMap<NaiveDate, Vec<Aliment>>,
 }
 
@@ -154,7 +163,7 @@ impl Donnees {
         seances.sort_by_key(|s| std::cmp::Reverse(s.debut));
         let mut repas = self.iphone.repas.clone();
         for (d, l) in &mut repas { sans_doublons(l, *d, &mut jours); }
-        Vue { jours, heures: self.iphone.heures.clone(), nuits, seances, objectifs: self.objectifs, taille_cm: self.taille_cm, repas }
+        Vue { jours, heures: self.iphone.heures.clone(), nuits, seances, objectifs: self.objectifs, taille_cm: self.taille_cm, naissance: self.naissance, sexe: self.sexe, repas }
     }
 
     /// Range un envoi : tout l'historique (`depuis` absent), ou seulement les derniers jours.
@@ -194,6 +203,8 @@ impl Donnees {
         self.iphone.jours.retain(|_, l| !l.is_empty());
         self.objectifs = lu.objectifs.or(self.objectifs);
         self.taille_cm = lu.taille_cm.or(self.taille_cm);
+        self.naissance = lu.naissance.or(self.naissance);
+        self.sexe = lu.sexe.or(self.sexe);
     }
 }
 

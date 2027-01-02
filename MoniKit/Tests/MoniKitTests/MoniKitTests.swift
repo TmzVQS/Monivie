@@ -92,6 +92,15 @@ final class MoniKitTests: XCTestCase {
     }
 }
 
+final class ProfilTests: XCTestCase {
+    func testProfil() {
+        func x(_ n: DateComponents?, _ h: Bool?) -> String { var b = ExportBuilder(); b.me(birth: n, male: h); return String(decoding: b.finish(), as: UTF8.self) }
+        XCTAssertTrue(x(DateComponents(year: 1990, month: 5, day: 4), true).contains("<Me HKCharacteristicTypeIdentifierDateOfBirth=\"1990-05-04\" HKCharacteristicTypeIdentifierBiologicalSex=\"HKBiologicalSexMale\"/>"))
+        XCTAssertTrue(x(nil, false).contains("<Me HKCharacteristicTypeIdentifierBiologicalSex=\"HKBiologicalSexFemale\"/>"))
+        XCTAssertFalse(x(nil, nil).contains("<Me"))
+    }
+}
+
 final class PairingCryptoTests: XCTestCase {
     /// Valeurs de référence recopiées dans le test Android (PairingTest) : même clé, même code.
     func testVector() throws {

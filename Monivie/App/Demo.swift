@@ -8,6 +8,8 @@ enum Demo {
         var b = ExportBuilder(), graine: UInt64 = 42
         func h(_ a: Double, _ z: Double) -> Double { graine = graine &* 6364136223846793005 &+ 1442695040888963407; return a + (z - a) * Double(graine >> 33) / Double(1 << 31) }
         let cal = Calendar.current, auj = cal.startOfDay(for: Date()), q = "HKQuantityTypeIdentifier"
+        b.me(birth: DateComponents(year: 1992, month: 4, day: 18), male: true)
+        b.record(type: q + "Height", unit: "cm", value: "174", start: cal.date(byAdding: .day, value: -300, to: auj)!, end: cal.date(byAdding: .day, value: -300, to: auj)!, source: "Santé")
         b.goals(move: 520, exercise: 30, stand: 12)
         for i in (0..<400).reversed() {
             let d = cal.date(byAdding: .day, value: -i, to: auj)!, part = i == 0 ? 0.6 : 1.0, forme = 1 - Double(i) / 1600

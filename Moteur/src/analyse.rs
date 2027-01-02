@@ -58,7 +58,7 @@ pub fn series(v: &Vue, nutri: Option<&nutrifood::Data>) -> BTreeMap<String, Seri
 
 /// Pouls au repos habituel et pouls maximal vu à l'effort.
 fn pouls(v: &Vue) -> (f64, f64) {
-    (v.jours.get("hr_resting").and_then(|s| moyenne(&s.values().rev().take(30).copied().collect::<Vec<_>>())).unwrap_or(60.0), crate::sport::pouls_max(v))
+    (v.jours.get("hr_resting").and_then(|s| moyenne(&s.values().rev().take(30).copied().collect::<Vec<_>>())).unwrap_or(60.0), crate::sport::pouls_max(v, crate::tableau::aujourdhui()))
 }
 
 /// Charge d'une séance (TRIMP de Banister) : durée × intensité au pouls ; sans pouls, une intensité habituelle du sport.
@@ -373,6 +373,7 @@ pub fn bilan(v: &Vue, nutri: Option<&nutrifood::Data>, auj: NaiveDate) -> Value 
     let mut b = json!({ "recuperation": recuperation(&j, auj), "sommeil": sommeil(&j, auj), "charge": charge(v, &j, auj), "energie": energie(&j, auj),
         "faits": faits(&j, auj), "liens": liens(&j, auj), "habitudes": habitudes(&j, auj) });
     b["conseils"] = crate::conseils::sante(v, &j, &b, auj);
+    b["forme"] = crate::forme::reperes(v, &j, auj);
     b
 }
 
