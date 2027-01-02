@@ -43,9 +43,11 @@ struct MonivieApp: App {
                         try? await Task.sleep(for: .seconds(2))
                         print("PROGRAMMES \(await UNUserNotificationCenter.current().pendingNotificationRequests().map { "\($0.identifier) \($0.content.title)" }.sorted())")
                     }
-                    if args.contains("-ressenti-demo") { await Modele.ici.reveille(); await Demo.ressenti() }
+                    if args.contains("-ressenti-demo") { await Modele.ici.reveille(); await Demo.ressenti(); await Demo.muscu() }
                     if args.contains("-base") { await BaseMedicaments.ici.telecharge(); print("BASE \(BaseMedicaments.ici.nombre) \(BaseMedicaments.ici.erreur ?? "ok")") }
                     if args.contains("-traitements-demo") { await Modele.ici.reveille(); await Demo.traitements() }
+                    if args.contains("-seme-sante") { await Demo.semeSante() }
+                    if args.contains("-lit-sante") { await Modele.ici.reveille(); await Demo.litSante() }
                     if args.contains("-rappels-essai") { await Demo.rappels() }
                     if args.contains("-sang-demo") { await Modele.ici.reveille(); await Demo.sang() }
                     if let i = args.firstIndex(of: "-question"), i + 1 < args.count { await Modele.ici.reveille(); Conversation.ici.pose(args[i + 1]); await Conversation.ici.enCours?.value; print("IA \(Conversation.ici.l.last?.reponse ?? Conversation.ici.l.last?.erreur ?? "rien")") }

@@ -47,7 +47,7 @@ final class Modele {
     func ouvreSang() { cheminSante = [.sang]; onglet = .sante }
     func ouvreTraitements() { cheminSante = [.traitements]; onglet = .sante }
 
-    private static let lecture = 2
+    static let lecture = 3
     private var tourTraitements = 0
     private var ouverte = false
     private var derniere: Date?
@@ -256,7 +256,7 @@ final class Modele {
 }
 
 /// Pages ouvertes depuis un onglet.
-enum Lieu: Hashable { case famille(String), mesure(String), nuit, analyses, sport, repas, conseils, forme, bouger, sang, traitements, traitement(String), medicaments, montre }
+enum Lieu: Hashable { case famille(String), mesure(String), nuit, analyses, sport, repas, conseils, forme, bouger, sang, traitements, traitement(String), medicaments, montre, muscu }
 
 extension View {
     /// Une page restée ouverte sur « aujourd'hui » passe au jour suivant à minuit ; celle ouverte sur un autre jour n'y bouge pas.
@@ -279,6 +279,7 @@ extension View {
             case .traitement(let id): PageTraitement(id: id)
             case .medicaments: PageMedicaments()
             case .montre: PageMontre()
+            case .muscu: PageMuscu()
             }
         }
     }

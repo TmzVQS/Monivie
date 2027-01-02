@@ -11,6 +11,7 @@ struct PageForme: View {
         let f = Modele.ici.analyse.forme
         Defile(couleur: Teinte.bien) {
         CarteProfil(f: f)
+        if !Modele.ici.soin.vie.endurance.nul { CarteEndurance(e: Modele.ici.soin.vie.endurance) }
         ForEach(f.liste.l, id: \.cle.t) { CarteRepere(r: $0).demie() }
         if !f.effort.nul { CarteEffort(e: f.effort) }
         Text(mentionConseils).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

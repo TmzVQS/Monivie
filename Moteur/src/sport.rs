@@ -14,6 +14,10 @@ pub fn nom_sport(cle: &str) -> String {
         "yoga" => "Yoga", "pilates" => "Pilates", "elliptical" => "Elliptique", "rowing" => "Aviron / rameur", "football" => "Football", "basketball" => "Basket",
         "tennis" => "Tennis", "badminton" => "Badminton", "climbing" => "Escalade", "boxing" => "Boxe / arts martiaux", "dancing" => "Danse", "skiing" => "Ski",
         "mtb" => "VTT", "trail" => "Trail", "roller" => "Roller", "skateboard" => "Skateboard", "kayak" => "Kayak / canoë", "bmx" => "BMX",
+        "snowboard" => "Snowboard", "golf" => "Golf", "volleyball" => "Volley", "handball" => "Handball", "rugby" => "Rugby", "football_us" => "Football américain", "hockey" => "Hockey", "table_tennis" => "Tennis de table", "squash" => "Squash", "padel" => "Pickleball",
+        "gymnastics" => "Gymnastique", "core" => "Gainage", "stretching" => "Étirements", "stairs" => "Escaliers", "jump_rope" => "Corde à sauter", "tai_chi" => "Gym douce", "cardio" => "Cardio", "aquagym" => "Aquagym", "water_polo" => "Water-polo", "surf" => "Surf", "sailing" => "Voile", "water" => "Sport nautique",
+        "riding" => "Équitation", "fencing" => "Escrime", "archery" => "Tir à l'arc", "athletics" => "Athlétisme", "play" => "Jeux actifs", "fitness_game" => "Jeu vidéo sportif", "wheelchair" => "Fauteuil", "handbike" => "Vélo à bras", "baseball" => "Baseball", "cricket" => "Cricket", "bowling" => "Bowling", "curling" => "Curling",
+        "fishing" => "Pêche", "hunting" => "Chasse", "diving" => "Plongée", "triathlon" => "Triathlon",
         "street_workout" => "Street workout", _ => "Autre activité",
     }.into()
 }
@@ -188,7 +192,7 @@ pub fn detail(v: &Vue, s: &Seance, pts: &[Point]) -> Value {
         let (nom, u, dec) = match k.as_str() {
             "power" => ("Puissance moyenne", "W", 0), "max_power" => ("Puissance max", "W", 0), "cadence" => ("Cadence moyenne", "/min", 0),
             "max_speed" => ("Vitesse max", "km/h", 1), "stride" => ("Longueur de foulée", "m", 2), "vosc" => ("Oscillation verticale", "cm", 1),
-            "gct" => ("Contact au sol", "ms", 0), "effort" => ("Effort ressenti", "/10", 1), _ => return None,
+            "gct" => ("Contact au sol", "ms", 0), "effort" => ("Effort ressenti", "/10", 0), "effort_estime" => ("Effort estimé par la montre", "/10", 0), "avg_speed" => ("Vitesse moyenne", "km/h", 1), _ => return None,
         };
         Some(json!({ "nom": nom, "valeur": format!("{} {u}", entrepot::stats::num(*v, dec)) }))
     }).collect::<Vec<_>>());

@@ -1,4 +1,5 @@
 #if DEBUG
+import HealthKit
 import MoniKit
 import UIKit
 import UserNotifications
@@ -10,6 +11,9 @@ enum Demo {
         func h(_ a: Double, _ z: Double) -> Double { graine = graine &* 6364136223846793005 &+ 1442695040888963407; return a + (z - a) * Double(graine >> 33) / Double(1 << 31) }
         let cal = Calendar.current, auj = cal.startOfDay(for: Date()), q = "HKQuantityTypeIdentifier"
         b.me(birth: DateComponents(year: 1992, month: 4, day: 18), male: true)
+        func evenement(_ t: String, _ i: Int, _ v: String = "HKCategoryValueNotApplicable") { let x = cal.date(byAdding: .day, value: -i, to: auj)!.addingTimeInterval(36_000); b.record(type: "HKCategoryTypeIdentifier" + t, value: v, start: x, end: x.addingTimeInterval(1800), source: "Santé") }
+        evenement("SleepApneaEvent", 12); evenement("HeadphoneAudioExposureEvent", 3)
+        for i in stride(from: 4, to: 200, by: 9) { evenement("Headache", i, i % 2 == 0 ? "1" : "2") }
         b.record(type: q + "Height", unit: "cm", value: "174", start: cal.date(byAdding: .day, value: -300, to: auj)!, end: cal.date(byAdding: .day, value: -300, to: auj)!, source: "Santé")
         b.goals(move: 520, exercise: 30, stand: 12)
         for i in (0..<400).reversed() {
@@ -33,6 +37,7 @@ enum Demo {
             moy("WalkingSpeed", "km/hr", h(4.9, 5.5))
             b.dayStat(type: q + "HeartRate", day: d, unit: "count/min", avg: h(68, 79), min: h(47, 53), max: h(118, 172))
             if i % 3 == 0 { b.record(type: q + "BodyMass", unit: "kg", value: String(73 + (1 - forme) * 12 + h(-0.3, 0.3)), start: d.addingTimeInterval(27000), end: d.addingTimeInterval(27000), source: "Balance") }
+            if i % 9 == 0 { b.record(type: q + "VO2Max", unit: "mL/min·kg", value: String(44 * forme + h(-0.5, 0.5)), start: d.addingTimeInterval(64000), end: d.addingTimeInterval(64000), source: "Apple Watch") }
             if i % 9 == 0 { for (t, v) in [("BloodPressureSystolic", h(114, 125)), ("BloodPressureDiastolic", h(72, 79))] { b.record(type: q + t, unit: "mmHg", value: String(v), start: d.addingTimeInterval(28000), end: d.addingTimeInterval(28000), source: "Tensiomètre") } }
             if i < 60, i > 0 {
                 var k = 0.0
@@ -41,10 +46,12 @@ enum Demo {
                     b.food(start: d.addingTimeInterval(Double(heure) * 3600), source: "Appli de repas", name: nom, meal: repas, values: [("kcal", v), ("protein", v * 0.055), ("carbs", v * 0.11), ("fat", v * 0.036), ("fiber", v * 0.012)])
                 }
                 somme("DietaryEnergyConsumed", "kcal", k); somme("DietaryProtein", "g", k * 0.055); somme("DietaryCarbohydrates", "g", k * 0.11); somme("DietaryFatTotal", "g", k * 0.036); somme("DietaryFiber", "g", k * 0.012)
+                for (t, u, v) in [("VitaminD", "mcg", 4.0), ("Iron", "mg", 9.5), ("Calcium", "mg", 820), ("Magnesium", "mg", 310), ("VitaminB12", "mcg", 4.6), ("VitaminC", "mg", 96), ("Potassium", "mg", 3100), ("Zinc", "mg", 10.5)] { somme("Dietary" + t, u, v * h(0.8, 1.2)) }
             }
             for x in 7..<(i == 0 ? 14 : 23) {
                 let t = d.addingTimeInterval(Double(x) * 3600)
                 if i < 8, x % 2 == 0 { b.hourStat(type: q + "OxygenSaturation", at: t, unit: "%", avg: h(0.95, 0.99)) }
+                if i < 29 { b.hourStat(type: q + "HeartRate", at: t, unit: "count/min", avg: 69 + Double(x % 4) + h(-2, 2) + (i == 0 && x > 9 && x < 12 ? 12 : 0) + (i == 3 && x % 2 == 0 ? 9 : 0)) }
                 if i < 8 { b.hourStat(type: q + "StepCount", at: t, unit: "count", sum: pas / 16 * h(0.2, 1.8)) }
                 b.record(type: "HKCategoryTypeIdentifierAppleStandHour", value: "HKCategoryValueAppleStandHour" + (h(0, 1) < 0.75 ? "Stood" : "Idle"), start: t, end: t.addingTimeInterval(3600), source: "Apple Watch")
             }
@@ -88,7 +95,18 @@ enum Demo {
     /// Quelques moments notés, aujourd'hui seulement (le moteur date lui-même).
     @MainActor static func ressenti() async {
         guard Modele.ici.soin.bien.aujourdhui.l.isEmpty else { return }
-        for a: [String: Any] in [["humeur": 4, "energie": 3, "stress": 2], ["humeur": 2, "note": "Réunion tendue, marche au parc après."]] { await Modele.ici.fait("ressenti.ajoute", a) }
+        for a: [String: Any] in [["humeur": 4, "energie": 3, "stress": 2, "marques": ["Café après 14 h"]], ["humeur": 2, "note": "Réunion tendue, marche au parc après."]] { await Modele.ici.fait("ressenti.ajoute", a) }
+    }
+
+    /// Cinq semaines de musculation inventées.
+    @MainActor static func muscu() async {
+        guard let p = await Moteur.page("muscu"), p.total.i == 0 else { return }
+        for k in (0..<10).reversed() {
+            let t = Int(Jour.plus(Jour.aujourdhui, -1 - k * 4).timeIntervalSince1970 * 1000) + 64_800_000, c = Double(9 - k) * 2.5
+            let e: [[String: Any]] = [["nom": "Squat", "series": (0..<4).map { _ in ["reps": 8, "kg": 60 + c] }], ["nom": "Développé couché", "series": (0..<3).map { ["reps": 12 - (k > 0 ? $0 : 0), "kg": 45 + c / 2] }], ["nom": "Tractions", "series": [["reps": 8, "kg": 0], ["reps": 7, "kg": 0]]], ["nom": "Gainage (secondes)", "series": [["reps": 45, "kg": 0]]]]
+            _ = try? await Moteur.appel("muscu.garde", ["seance": ["id": "demo\(k)", "debut": t, "fin": t + 3_100_000, "note": "", "exercices": e]])
+        }
+        await Modele.ici.relit()
     }
 
     /// Trois comptes rendus inventés, en PDF, déposés dans le dossier comme le ferait la personne.
@@ -121,6 +139,57 @@ enum Demo {
         }
         await DossierSang.ici.ajoute(urls)
         print("SANG \(Modele.ici.message ?? "rien") \(DossierSang.ici.soucis.map(\.texte))")
+    }
+
+    /// Écrit des mesures inventées dans la vraie app Santé d'un simulateur, puis les relit comme chez la personne. L'autorisation d'écrire
+    /// demande une phrase dans Info.plist que l'appli publiée n'a pas : elle est ajoutée à la main à la version d'essai.
+    @MainActor static func semeSante() async {
+        let s = HKHealthStore(), cal = Calendar.current, auj = cal.startOfDay(for: Date())
+        let sommes = Health.cumulsEnPlus.filter { ![.appleMoveTime].contains($0.0) }, points = Health.pointsEnPlus
+        let symptomes: [HKCategoryTypeIdentifier] = [.headache, .fatigue, .moodChanges, .appetiteChanges, .chestTightnessOrPain]
+        var types: Set<HKSampleType> = [HKQuantityType(.heartRate), HKQuantityType(.stepCount), HKObjectType.workoutType(), HKObjectType.audiogramSampleType(), HKCategoryType(.toothbrushingEvent), HKQuantityType(.activeEnergyBurned)]
+        for x in sommes + points { types.insert(HKQuantityType(x.0)) }
+        for x in symptomes { types.insert(HKCategoryType(x)) }
+        if #available(iOS 18.0, *) { types.insert(HKQuantityType(.workoutEffortScore)) }
+        do {
+            try await s.requestAuthorization(toShare: types, read: Health().readTypes)
+            var l: [HKSample] = []
+            func q(_ id: HKQuantityTypeIdentifier, _ u: HKUnit, _ v: Double, _ a: Date, _ min: Double) { l.append(HKQuantitySample(type: HKQuantityType(id), quantity: HKQuantity(unit: u, doubleValue: v), start: a, end: a.addingTimeInterval(min * 60), metadata: id == .insulinDelivery ? [HKMetadataKeyInsulinDeliveryReason: HKInsulinDeliveryReason.basal.rawValue] : nil)) }
+            func c(_ id: HKCategoryTypeIdentifier, _ v: Int, _ a: Date) { l.append(HKCategorySample(type: HKCategoryType(id), value: v, start: a, end: a.addingTimeInterval(600))) }
+            for i in 1...400 {
+                let d = cal.date(byAdding: .day, value: -i, to: auj)!
+                for k in 0..<144 { q(.heartRate, .count().unitDivided(by: .minute()), 60 + Double((k * 7 + i) % 25), d.addingTimeInterval(Double(k) * 600), 0) }
+                for h in 8..<20 { q(.stepCount, .count(), 500, d.addingTimeInterval(Double(h) * 3600), 30) }
+                if i <= 12 {
+                    for (id, u, _) in sommes { q(id, u, 2, d.addingTimeInterval(43_200), 10) }
+                    for (id, u, n) in points { q(id, u, n == "%" ? 0.02 : 3, d.addingTimeInterval(30_000), 0) }
+                    c(.headache, 3, d.addingTimeInterval(36_000)); c(.fatigue, 1, d.addingTimeInterval(36_000)); c(.moodChanges, 0, d.addingTimeInterval(36_000)); c(.appetiteChanges, 3, d.addingTimeInterval(36_000)); c(.toothbrushingEvent, 0, d.addingTimeInterval(30_000))
+                }
+            }
+            c(.chestTightnessOrPain, 2, auj.addingTimeInterval(-50_000))
+            let oreille = try [500.0, 1000, 2000, 4000].map { try HKAudiogramSensitivityPoint(frequency: HKQuantity(unit: .hertz(), doubleValue: $0), leftEarSensitivity: HKQuantity(unit: .decibelHearingLevel(), doubleValue: 12), rightEarSensitivity: HKQuantity(unit: .decibelHearingLevel(), doubleValue: 24)) }
+            l.append(HKAudiogramSample(sensitivityPoints: oreille, start: auj.addingTimeInterval(-90_000), end: auj.addingTimeInterval(-89_000), metadata: nil))
+            for k in stride(from: 0, to: l.count, by: 5000) { try await s.save(Array(l[k..<min(k + 5000, l.count)])) }
+            let conf = HKWorkoutConfiguration(); conf.activityType = .rowing
+            let w = HKWorkoutBuilder(healthStore: s, configuration: conf, device: nil), a = auj.addingTimeInterval(-40_000)
+            try await w.beginCollection(at: a); try await w.endCollection(at: a.addingTimeInterval(2400))
+            if let seance = try await w.finishWorkout(), #available(iOS 18.0, *) { try await s.relateWorkoutEffortSample(HKQuantitySample(type: HKQuantityType(.workoutEffortScore), quantity: HKQuantity(unit: .appleEffortScore(), doubleValue: 7), start: a, end: a.addingTimeInterval(2400)), with: seance, activity: nil) }
+            print("SEME \(l.count)"); fflush(stdout)
+        } catch { print("SEME RATE \(error)"); fflush(stdout) }
+    }
+    @MainActor static func litSante() async {
+        let h = AppModel.shared.health
+        do {
+            for (nom, since) in [("semaine", Calendar.current.date(byAdding: .day, value: -8, to: Date())!), ("tout", h.store.earliestPermittedSampleDate())] {
+                let t = Date(), p = try await h.buildMain(since: since, mac: true) { _ in }, lu = Date().timeIntervalSince(t)
+                let u = Date(); _ = try await Moteur.sante(p.xml, depuis: nom == "tout" ? nil : Jour.texte(since))
+                print("LU \(nom) : effort \(String(decoding: p.xml, as: UTF8.self).contains("WorkoutEffortScore\"")) \(p.records) éléments, \(p.xml.count / 1024) Ko, lecture \(String(format: "%.2f", lu)) s, moteur \(String(format: "%.2f", Date().timeIntervalSince(u))) s")
+            }
+            let t = Date(); await Modele.ici.relit(); print("RELIT \(String(format: "%.2f", Date().timeIntervalSince(t))) s")
+            print("MESURES " + Modele.ici.sante.mesures.l.map { "\($0.cle.t)=\($0.texte.t)" }.joined(separator: " | "))
+            print("ALERTES " + Modele.ici.soin.vie.alertes.l.map(\.cle.t).joined(separator: " ")); print("SPORT \((try? await Moteur.appel("sport.bilan", ["periode": "month"]))?.seances.l.map { $0.nom.t } ?? [])")
+        } catch { print("LU RATE \(error)") }
+        fflush(stdout)
     }
 }
 #endif

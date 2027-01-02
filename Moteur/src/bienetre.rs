@@ -35,7 +35,14 @@ pub struct Ressenti {
     pub note: String,
     /// Minutes de respiration guidée.
     pub calme: f64,
+    /// Ce qui a marqué la journée : « Alcool », « Écran au lit »… de la liste ou écrit par la personne.
+    pub marques: Vec<String>,
 }
+
+/// Proposées ; la personne peut en écrire d'autres.
+pub const MARQUES: [&str; 14] = ["Alcool", "Café après 14 h", "Repas lourd le soir", "Écran au lit", "Grosse journée de travail", "Dispute ou contrariété", "Temps avec des proches", "Nature", "Lecture", "Sieste", "Bain ou douche chaude", "Voyage", "Malade", "Tabac"];
+pub const RISQUES: [&str; 5] = ["Alcool", "Tabac", "Café après 14 h", "Écran au lit", "Repas lourd le soir"];
+pub const SUBIS: [&str; 2] = ["Malade", "Voyage"];
 
 /// Le petit objectif choisi pour une semaine : total (minutes actives, calme) ou moyenne par jour (pas, sommeil, lumière).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -47,12 +54,17 @@ const TOTAUX: [&str; 2] = ["active_min", "mindful_min"];
 
 impl Ressenti {
     fn de(&self, q: &str) -> Option<u8> { match q { "humeur" => self.humeur, "energie" => self.energie, "stress" => self.stress, _ => self.courbatures } }
-    fn vide(&self) -> bool { QUESTIONS.iter().all(|q| self.de(q).is_none()) && self.note.is_empty() && self.calme <= 0.0 }
+    /// Rien d'autre qu'une respiration guidée, notée toute seule par l'appli.
+    fn vide_sans_calme(&self) -> bool { Ressenti { calme: 0.0, ..self.clone() }.vide() }
+    fn vide(&self) -> bool { QUESTIONS.iter().all(|q| self.de(q).is_none()) && self.note.is_empty() && self.calme <= 0.0 && self.marques.is_empty() }
     /// Valeurs remises dans leurs bornes : le contenu vient d'une saisie, ou d'un autre appareil.
     pub fn propre(mut self) -> Option<Ressenti> {
         for x in [&mut self.humeur, &mut self.energie, &mut self.stress, &mut self.courbatures] { *x = x.filter(|v| (1..=5).contains(v)); }
         self.note = self.note.chars().filter(|c| !c.is_control() || *c == '\n').take(500).collect::<String>().trim().to_string();
         self.calme = if self.calme.is_finite() { self.calme.clamp(0.0, 120.0) } else { 0.0 };
+        let mut vues: Vec<String> = vec![];
+        for m in std::mem::take(&mut self.marques) { let m = m.chars().filter(|c| !c.is_control() && *c != '|').take(30).collect::<String>().trim().to_string(); if !m.is_empty() && !vues.contains(&m) && vues.len() < 12 { vues.push(m); } }
+        self.marques = vues;
         (!self.vide() && self.t > 0 && !self.id.is_empty() && self.id.len() <= 40).then_some(self)
     }
 }
@@ -68,7 +80,7 @@ pub fn ajoute(d: &mut Donnees, a: &Value, t: i64) -> Result<Value> {
     let n = |k: &str| a[k].as_u64().and_then(|x| u8::try_from(x).ok());
     let mut id = [0u8; 8];
     rand::fill(&mut id);
-    let r = Ressenti { id: hex::encode(id), t, humeur: n("humeur"), energie: n("energie"), stress: n("stress"), courbatures: n("courbatures"), note: a["note"].as_str().unwrap_or("").into(), calme: a["calme"].as_f64().unwrap_or(0.0) };
+    let r = Ressenti { id: hex::encode(id), t, humeur: n("humeur"), energie: n("energie"), stress: n("stress"), courbatures: n("courbatures"), note: a["note"].as_str().unwrap_or("").into(), calme: a["calme"].as_f64().unwrap_or(0.0), marques: a["marques"].as_array().map(|l| l.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default() };
     d.ressentis.push(r.propre().context("rien à noter")?);
     Ok(Value::Null)
 }
@@ -107,11 +119,15 @@ pub fn envoi(d: &Donnees, partage: bool) -> String {
             x += &format!("<Ressenti id=\"{}\" t=\"{}\"", e(&r.id), r.t);
             for q in QUESTIONS { if let Some(v) = r.de(q) { x += &format!(" {q}=\"{v}\""); } }
             if r.calme > 0.0 { x += &format!(" calme=\"{}\"", r.calme); }
+            if !r.marques.is_empty() { x += &format!(" marques=\"{}\"", e(&r.marques.join("|"))); }
             if !r.note.is_empty() { x += &format!(" note=\"{}\"", e(&r.note)); }
             x += "/>\n";
         }
     }
     x += "</Ressentis>\n";
+    // Les séries vont au Mac avec les autres séances ; une remarque écrite à la main, seulement si la personne partage ce qu'elle note
+    let muscu: Vec<_> = d.muscu.iter().map(|m| crate::muscu::Entrainement { note: if partage { m.note.clone() } else { String::new() }, ..m.clone() }).collect();
+    x += &format!("<Muscu json=\"{}\"/>\n", e(&serde_json::to_string(&muscu).unwrap_or_default()));
     for o in &d.objectifs_semaine { x += &format!("<ObjectifSemaine lundi=\"{}\" cle=\"{}\" cible=\"{}\" choisi=\"{}\"/>\n", o.lundi, e(&o.cle), o.cible, o.choisi); }
     x
 }
@@ -127,6 +143,10 @@ pub fn en_mesures(l: &[Ressenti], jours: &mut BTreeMap<String, BTreeMap<NaiveDat
         }
         if r.calme > 0.0 { *jours.entry("mindful_min".into()).or_default().entry(j).or_insert(0.0) += r.calme; }
     }
+    // Une marque se compare aux autres jours notés. Notée après minuit, elle parle de la soirée d'avant
+    let soiree = |t: i64| quand(t - 4 * 3_600_000).date_naive();
+    let notes: std::collections::BTreeSet<NaiveDate> = l.iter().filter(|r| r.calme <= 0.0 || !r.vide_sans_calme()).map(|r| soiree(r.t)).collect();
+    for r in l { for m in &r.marques { let s = jours.entry(format!("m:{m}")).or_insert_with(|| notes.iter().map(|d| (*d, 0.0)).collect()); s.insert(soiree(r.t), 1.0); } }
     for ((cle, j), l) in par { jours.entry(cle.into()).or_default().entry(j).or_insert(moyenne(&l).unwrap()); }
 }
 
@@ -168,7 +188,7 @@ fn journee(v: &Vue, b: &Value, auj: NaiveDate, minute: u32) -> Value {
     let age = v.naissance.and_then(|n| crate::forme::age(n, auj));
     let l = lundi(auj);
     let suivi = |c: &str| v.jours.get(c).is_some_and(|s| s.range(auj - Days::new(14)..=auj).next().is_some());
-    let (a_actif, a_pas) = (suivi("active_min"), suivi("steps"));
+    let (a_actif, a_pas) = (suivi("active_min"), suivi("steps") && !v.fauteuil);
     let (cible, fait, ce_jour) = (but_actif(v, age, l, l), total(v, "active_min", l, auj), lit(v, "active_min", auj).unwrap_or(0.0));
     let (cible_pas, pas) = (but_pas(v, l, l), lit(v, "steps", auj).unwrap_or(0.0));
     let reste = (cible - fait).round().max(0.0);
@@ -209,6 +229,7 @@ fn journee(v: &Vue, b: &Value, auj: NaiveDate, minute: u32) -> Value {
     if depuis("systolic", 30).is_some_and(|x| x >= 160.0) || depuis("diastolic", 30).is_some_and(|x| x >= 100.0) { niveau = niveau.min(2); prudence = Some("Votre dernière tension est haute : pas d'effort intense avant d'en avoir parlé à votre médecin."); }
     if ["alert_high_hr", "alert_irregular", "ecg_afib"].iter().any(|c| depuis(c, 7).is_some_and(|x| x > 0.0)) { niveau = niveau.min(1); prudence = Some("Votre montre a signalé quelque chose sur votre cœur ces derniers jours : restez sur des efforts doux, et parlez-en à votre médecin."); }
 
+    if crate::vie::prudence(v, auj) { niveau = niveau.min(0); prudence = Some("Vous avez noté un symptôme à prendre au sérieux : pas de sport avant d'en avoir parlé à un médecin. Douleur dans la poitrine ou malaise en ce moment : appelez le 15."); }
     let atteint = a_actif && reste <= 0.0;
     let duree = match niveau { 0 => 10.0, 1 => part.clamp(10.0, 30.0), 2 => part.clamp(15.0, 45.0), _ => part.clamp(20.0, 60.0) };
     let fini = a_actif && ce_jour >= duree;
@@ -317,7 +338,7 @@ fn semaine(v: &Vue, auj: NaiveDate) -> Value {
     let acquis = |c: &str, n: f64, cible: f64| par_jour(v, c, auj - Days::new(28), auj - Days::new(1), 10).is_some_and(|h| h * n >= cible);
     let (ca, cp) = (but_actif(v, age, sans, suite.min(auj)), but_pas(v, sans, suite.min(auj)));
     if v.jours.contains_key("active_min") && !acquis("active_min", 7.0, ca) { buts.push(("active_min", ca, "Le plus utile pour le cœur et le souffle.")); }
-    if v.jours.contains_key("steps") && !acquis("steps", 1.0, cp) { buts.push(("steps", cp, "Le plus facile à glisser dans la journée.")); }
+    if !v.fauteuil && v.jours.contains_key("steps") && !acquis("steps", 1.0, cp) { buts.push(("steps", cp, "Le plus facile à glisser dans la journée.")); }
     let recent = |c: &str| par_jour(v, c, auj - Days::new(14), auj - Days::new(1), 5);
     if let Some(x) = recent("sleep_total").filter(|x| *x < 420.0) { buts.push(("sleep_total", plus(x + 15.0, 5.0).min(420.0), "Un quart d'heure de plus se sent déjà.")); }
     if let Some(x) = recent("daylight").filter(|x| *x < 60.0) { buts.push(("daylight", plus(x + 10.0, 5.0).min(60.0), "La lumière du jour aide à mieux dormir.")); }
@@ -340,8 +361,15 @@ pub fn mot(q: &str, v: u8) -> &'static str {
     l[(v.clamp(1, 5) - 1) as usize]
 }
 
+/// Celles proposées, puis celles que la personne a écrites, les plus récentes d'abord.
+fn marques_connues(v: &Vue) -> Vec<String> {
+    let mut l: Vec<String> = MARQUES.map(String::from).to_vec();
+    for m in v.ressentis.iter().rev().take(400).flat_map(|r| &r.marques) { if l.len() < 30 && !l.contains(m) { l.push(m.clone()); } }
+    l
+}
+
 fn bien(v: &Vue, b: &Value, auj: NaiveDate) -> Value {
-    let montre = |r: &Ressenti| json!({ "id": r.id, "t": r.t, "note": r.note, "calme": r.calme, "iphone": r.id.starts_with("i:"),
+    let montre = |r: &Ressenti| json!({ "id": r.id, "t": r.t, "note": r.note, "calme": r.calme, "marques": r.marques, "iphone": r.id.starts_with("i:"),
         "reponses": QUESTIONS.iter().filter_map(|q| r.de(q).map(|x| json!({ "q": q, "v": x, "nom": match *q { "humeur" => "Humeur", "energie" => "Énergie", "stress" => "Stress", _ => "Courbatures" }, "mot": mot(q, x) }))).collect::<Vec<_>>() });
     let du_jour: Vec<&Ressenti> = v.ressentis.iter().filter(|r| quand(r.t).date_naive() == auj).collect();
     let h: Vec<u8> = du_jour.iter().filter_map(|r| r.humeur).collect();
@@ -356,6 +384,7 @@ fn bien(v: &Vue, b: &Value, auj: NaiveDate) -> Value {
     json!({
         "aujourdhui": du_jour.iter().rev().map(|r| montre(r)).collect::<Vec<_>>(), "change": change,
         "avant": v.ressentis.iter().rev().filter(|r| { let d = quand(r.t).date_naive(); d < auj && d >= auj - Days::new(30) }).take(60).map(montre).collect::<Vec<_>>(),
+        "marques": marques_connues(v),
         "notes": notes, "ilFaut": 40, "reussit": liens(true), "pese": liens(false),
         "soutien": soutien.then_some("Votre moral est souvent bas depuis deux semaines. En parler aide : à un proche, ou à votre médecin. Si vous pensez à vous faire du mal, appelez le 3114 : gratuit, jour et nuit."),
         "respire": if tendu { Some("Vous avez noté un stress fort : quelques minutes de respiration lente peuvent aider.") } else if faible { Some("Récupération faible aujourd'hui : un bon jour pour une pause au calme.") } else { None },
@@ -363,7 +392,7 @@ fn bien(v: &Vue, b: &Value, auj: NaiveDate) -> Value {
 }
 
 pub fn page(v: &Vue, b: &Value, auj: NaiveDate, minute: u32) -> Value {
-    json!({ "journee": journee(v, b, auj, minute), "calmes": calmes(v, auj), "semaine": semaine(v, auj), "bien": bien(v, b, auj), "objectif": objectif(v, lundi(auj)).map(|o| montre_but(v, o, auj)) })
+    json!({ "vie": crate::vie::page(v, b, auj, minute), "journee": journee(v, b, auj, minute), "calmes": calmes(v, auj), "semaine": semaine(v, auj), "bien": bien(v, b, auj), "objectif": objectif(v, lundi(auj)).map(|o| montre_but(v, o, auj)) })
 }
 
 pub fn minute() -> u32 { let t = chrono::Local::now(); t.hour() * 60 + t.minute() }
@@ -521,5 +550,26 @@ mod tests {
         d.iphone.repas.insert(jour(), vec![Aliment::default()]);
         for h in 0..24 { calcule(&d, jour(), h); }
         assert!(calcule(&d, jour(), 9)["journee"]["raisons"].to_string().contains("Grosse séance hier"));
+    }
+
+    /// Le journal : une habitude notée se compare aux autres jours notés, et le lien trouvé n'encourage jamais un risque.
+    #[test]
+    fn marques_du_journal() {
+        let mut d = donnees(&[("steps", 8000.0), ("sleep_total", 440.0), ("hr_resting", 55.0)]);
+        for i in 1..85u64 {
+            let j = jour() - Days::new(i);
+            let boit = (i * 7) % 3 == 0;
+            note(&mut d, j, 21, if boit { json!({ "humeur": 3, "marques": ["Alcool", "Alcool", "Jeu de société|"] }) } else { json!({ "humeur": 3 }) });
+            if boit { *d.iphone.jours.get_mut("hr_resting").unwrap().get_mut(&(j + Days::new(1))).unwrap() += 7.0; *d.iphone.jours.get_mut("sleep_total").unwrap().get_mut(&(j + Days::new(1))).unwrap() += 60.0; }
+        }
+        assert_eq!(d.ressentis.iter().find(|r| !r.marques.is_empty()).unwrap().marques, ["Alcool", "Jeu de société"]);
+        let b = calcule(&d, jour(), 10)["bien"].clone();
+        assert!(b["pese"].as_array().unwrap().iter().any(|l| l["a"] == "m:Alcool" && l["b"] == "hr_resting" && l["titre"].as_str().unwrap().starts_with("Après « Alcool »")), "{}", b["pese"]);
+        // Dormir plus après avoir bu n'est pas un conseil
+        assert!(!b["reussit"].as_array().unwrap().iter().any(|l| l["a"] == "m:Alcool"));
+        assert!(b["marques"].as_array().unwrap().contains(&json!("Jeu de société")));
+        // Une respiration notée toute seule ne fait pas un « jour noté »
+        note(&mut d, jour(), 9, json!({ "calme": 3 }));
+        assert!(!d.vue().jours["m:Alcool"].contains_key(&jour()));
     }
 }

@@ -175,6 +175,9 @@ private let visages = ["😣", "🙁", "😐", "🙂", "😄"]
 
 /// « Comment ça va, là ? » : un appui suffit, le reste est facultatif. Autant de fois par jour qu'on veut.
 struct CarteRessenti: View {
+    /// Étiquettes proposées pour le journal.
+    var marques: [String] = []
+    @State private var choisies: [String] = []
     @State private var humeur: Int?
     @State private var autres: [String: Int] = [:]
     @State private var note = ""
@@ -208,6 +211,7 @@ struct CarteRessenti: View {
                         }
                     }
                 }
+                if !marques.isEmpty { ChoixMarques(proposees: marques, choisies: $choisies) }
                 TextField("Un mot, si vous voulez", text: $note, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
                 HStack {
                     Button("Annuler") { vide() }
@@ -221,12 +225,12 @@ struct CarteRessenti: View {
         .onAppear { if UserDefaults.standard.string(forKey: "soinEssai") == "note" { humeur = 2; autres = ["energie": 3]; ouvert = true } }
         #endif
     }
-    private var rien: Bool { humeur == nil && autres.isEmpty && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private func vide() { withAnimation(.snappy) { humeur = nil; autres = [:]; note = ""; ouvert = false } }
+    private var rien: Bool { humeur == nil && autres.isEmpty && choisies.isEmpty && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private func vide() { withAnimation(.snappy) { humeur = nil; autres = [:]; choisies = []; note = ""; ouvert = false } }
     private func garde() {
         var a: [String: Any] = autres
         if let humeur { a["humeur"] = humeur }
-        a["note"] = note
+        a["note"] = note; a["marques"] = choisies
         envoie = true
         Task { if await Modele.ici.fait("ressenti.ajoute", a, dit: "C'est noté.") != nil { vide() }; envoie = false }
     }
@@ -247,6 +251,7 @@ struct CarteMoments: View {
                         Text(r["t"].dt.map { "\(Jour.court($0)) à \(Jour.ecrit($0, "HH:mm"))".maj } ?? "").font(.caption).foregroundStyle(.secondary)
                         let t = dit(r)
                         if !t.isEmpty { Text(t).font(.callout).lit() }
+                        if !r.marques.textes.isEmpty { Text(r.marques.textes.joined(separator: " · ")).font(.callout.weight(.medium)).foregroundStyle(Teinte.calme).lit() }
                         if !r.note.t.isEmpty { Text("« \(r.note.t) »").font(.callout).foregroundStyle(.secondary).lit() }
                     }
                     Spacer(minLength: 6)

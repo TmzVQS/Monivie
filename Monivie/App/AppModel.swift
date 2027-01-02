@@ -346,7 +346,8 @@ final class AppModel {
         // Tout l'historique au premier envoi puis une fois par mois ; sinon les 7 derniers jours, ou depuis le dernier envoi
         // s'il est plus ancien (Mac resté éteint)
         // (jamais tout l'historique appli fermée : iOS ne laisse qu'une trentaine de secondes)
-        let full = !partiel && (l.dernierComplet.map { Date().timeIntervalSince($0) > 30 * 86_400 } ?? true)
+        let neuf = t == .mac && UserDefaults.standard.integer(forKey: "lectureEnvoyee-" + l.id) < Modele.lecture
+        let full = !partiel && (neuf || l.dernierComplet.map { Date().timeIntervalSince($0) > 30 * 86_400 } ?? true)
         let cal = Calendar.current
         let semaine = cal.date(byAdding: .day, value: -7, to: Date())!
         let fromDay = cal.startOfDay(for: min(semaine, l.dernierEnvoi.flatMap { cal.date(byAdding: .day, value: -1, to: $0) } ?? semaine))
@@ -369,7 +370,7 @@ final class AppModel {
         else { main = try await health.buildSport(since: since, progress: say) }
         step = "\(n) : envoi (\(main.records) éléments)…"
         var summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", t == .mac ? await avecRessenti(main.xml) : main.xml)]), tracks: false, device: device, since: partial)
-        if full { l.dernierComplet = Date() }
+        if full { l.dernierComplet = Date(); if t == .mac { UserDefaults.standard.set(Modele.lecture, forKey: "lectureEnvoyee-" + l.id) } }
         progress(0.3)
         step = "\(n) : recherche des tracés GPS…"
         var missing: [HKWorkout] = []

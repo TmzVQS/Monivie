@@ -133,6 +133,12 @@ pub struct Donnees {
     /// Ceux de l'iPhone, remplacés à chaque envoi.
     pub ressentis_iphone: Vec<crate::bienetre::Ressenti>,
     pub objectifs_semaine: Vec<crate::bienetre::Objectif>,
+    /// Séances de musculation notées ici, et celles de l'iPhone.
+    pub muscu: Vec<crate::muscu::Entrainement>,
+    pub muscu_iphone: Vec<crate::muscu::Entrainement>,
+    /// Se déplace en fauteuil roulant : aucun repère de pas.
+    pub fauteuil: bool,
+    pub groupe_sanguin: Option<String>,
 }
 
 /// Les deux origines réunies : l'iPhone d'abord, l'ancien historique là où il n'y a rien.
@@ -151,6 +157,9 @@ pub struct Vue {
     /// Du plus ancien au plus récent ; « i: » devant l'identifiant de ceux de l'iPhone.
     pub ressentis: Vec<crate::bienetre::Ressenti>,
     pub objectifs_semaine: Vec<crate::bienetre::Objectif>,
+    /// Du plus ancien au plus récent ; « i: » devant ceux de l'iPhone.
+    pub muscu: Vec<crate::muscu::Entrainement>,
+    pub fauteuil: bool,
 }
 
 impl Donnees {
@@ -167,14 +176,17 @@ impl Donnees {
         jours.retain(|_, l| !l.is_empty());
         let mut nuits = self.ancien.nuits.clone();
         nuits.extend(self.iphone.nuits.clone());
-        let mut seances = fusionne(self.iphone.seances.values().chain(self.ancien.seances.values()));
+        let mut muscu: Vec<_> = self.muscu.iter().cloned().chain(self.muscu_iphone.iter().map(|e| crate::muscu::Entrainement { id: format!("i:{}", e.id), ..e.clone() })).collect();
+        muscu.sort_by_key(|e| e.debut);
+        let notees: Vec<Seance> = muscu.iter().map(|e| e.seance()).collect();
+        let mut seances = fusionne(self.iphone.seances.values().chain(self.ancien.seances.values()).chain(&notees));
         seances.sort_by_key(|s| std::cmp::Reverse(s.debut));
         let mut repas = self.iphone.repas.clone();
         for (d, l) in &mut repas { sans_doublons(l, *d, &mut jours); }
         let mut ressentis: Vec<_> = self.ressentis.iter().cloned().chain(self.ressentis_iphone.iter().map(|r| crate::bienetre::Ressenti { id: format!("i:{}", r.id), ..r.clone() })).collect();
         ressentis.sort_by_key(|r| r.t);
         crate::bienetre::en_mesures(&ressentis, &mut jours);
-        Vue { ressentis, objectifs_semaine: self.objectifs_semaine.clone(), jours, heures: self.iphone.heures.clone(), nuits, seances, objectifs: self.objectifs, taille_cm: self.taille_cm, naissance: self.naissance, sexe: self.sexe, repas }
+        Vue { muscu, fauteuil: self.fauteuil, ressentis, objectifs_semaine: self.objectifs_semaine.clone(), jours, heures: self.iphone.heures.clone(), nuits, seances, objectifs: self.objectifs, taille_cm: self.taille_cm, naissance: self.naissance, sexe: self.sexe, repas }
     }
 
     /// Aucune mesure reçue : un ressenti noté ne compte pas comme une santé déjà lue.
@@ -219,6 +231,9 @@ impl Donnees {
         self.taille_cm = lu.taille_cm.or(self.taille_cm);
         self.naissance = lu.naissance.or(self.naissance);
         self.sexe = lu.sexe.or(self.sexe);
+        self.fauteuil = lu.fauteuil.unwrap_or(self.fauteuil);
+        self.groupe_sanguin = lu.groupe_sanguin.or(self.groupe_sanguin.take());
+        if let Some(l) = lu.muscu { self.muscu_iphone = l.into_iter().filter_map(|e| e.propre()).collect(); }
         if let Some(l) = lu.ressentis { self.ressentis_iphone = l; }
         for o in lu.objectifs_semaine { crate::bienetre::recoit_objectif(self, o); }
     }

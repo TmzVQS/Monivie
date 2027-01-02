@@ -24,9 +24,14 @@ Votre santé expliquée simplement, sur l'iPhone et l'iPad. Moni-vie lit l'app S
 ## Ce que fait Moni-vie
 
 - **Aujourd'hui** : quoi faire de votre journée d'après votre nuit, votre récupération et votre semaine ; récupération, sommeil et entraînement en un mot chacun, anneaux d'activité, dernière nuit, ce qui a changé cette semaine.
+- **Réserve d'énergie** : ce qu'il vous reste aujourd'hui, depuis le réveil. C'est une estimation, et c'est écrit.
+- **Tension du corps** : les heures où votre pouls reste plus haut que d'habitude alors que vous ne bougez pas. Le stress n'est qu'une des raisons possibles.
+- **Alertes** : ce que la montre ou l'iPhone a signalé (rythme du cœur, apnée du sommeil, chute, bruit…), et quoi faire.
+- **Musculation** : notez vos séries pendant la séance, avec le temps de repos ; vos charges de la dernière fois sont déjà là. Progrès par exercice, et muscles travaillés dans la semaine.
+- **Vitamines et minéraux** : ceux de vos repas face aux apports conseillés (EFSA), et **l'âge de votre endurance**.
 - **Bouger** : votre semaine par rapport à d'habitude, un seul petit objectif à choisir, vos heures sans bouger, et un rappel par jour à l'heure choisie (coupé au départ).
-- **Bien-être** : notez comment ça va si vous en avez envie, autant de fois que vous voulez dans la journée ; voyez ce qui vous réussit et ce qui vous pèse ; respiration guidée.
-- **Santé** : plus de 60 mesures rangées par catégorie, chacune expliquée en une phrase, avec ses courbes du jour à l'année ; séances de sport et repas.
+- **Bien-être** : notez comment ça va si vous en avez envie, autant de fois que vous voulez dans la journée, et ce qui l'a marquée (café tard, écran au lit, nature…) ; voyez ce qui vous réussit et ce qui vous pèse ; respiration guidée.
+- **Santé** : plus de 200 mesures, symptômes et alertes de l'app Santé rangés par catégorie, chacune expliquée en une phrase, avec ses courbes du jour à l'année ; séances de sport et repas.
 - **Être en forme** : ce que vous pouvez viser d'après votre âge, votre sexe, votre taille et votre poids inscrits dans Santé (poids conseillé, pouls au repos et pendant l'effort, endurance, pas, sommeil…), où vous en êtes et la prochaine étape.
 - **Conseils** : quoi faire pour aller mieux, d'après vos mesures et chaque résultat de prise de sang en dehors des valeurs de référence, et quand en parler à votre médecin. Repères de l'Assurance maladie, de Santé publique France, de la HAS, de l'Anses et de l'OMS.
 - **Analyses** : charge d'entraînement, énergie et poids, liens entre vos habitudes et vos mesures, semaine type. Vous êtes comparé à vous-même.
@@ -58,7 +63,7 @@ Le fichier `.ipa` n'est **pas signé** : il ne contient aucun compte Apple. Pour
 
 L'appareil doit avoir le **mode développeur** activé (Réglages › Confidentialité et sécurité).
 
-Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.6.1, iPhone et iPad, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
+Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.7.0, iPhone et iPad, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
 
 ## Où sont vos données
 

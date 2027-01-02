@@ -46,6 +46,8 @@ struct Famille: Identifiable, Hashable {
         "mobilite": ("Votre façon de marcher : vitesse, équilibre et régularité.", ["walk_speed", "walk_steadiness", "step_length"]),
         "nutrition": ("Ce que vous mangez et buvez, d'après vos applis de repas.", ["energy_in", "protein", "fiber", "hydration"]),
         "bienetre": ("Lumière du jour, bruit, humeur et moments de calme.", ["mood", "r_energie", "r_stress", "daylight", "mindful_min", "headphone_noise"]),
+        "micro": ("Les vitamines et minéraux de vos repas, si votre appli de repas les écrit dans Santé.", ["vit_d", "iron", "calcium", "magnesium"]),
+        "symptomes": ("Ce que vous notez dans Santé quand quelque chose ne va pas.", ["s_headache", "s_fatigue"]),
         "cycle": ("Vos règles et les signes notés autour.", ["menstruation", "basal_temp"]),
     ]
     static let toutes = [
@@ -57,6 +59,8 @@ struct Famille: Identifiable, Hashable {
         Famille(id: "mobilite", nom: "Mobilité", symbole: "figure.walk.motion", couleur: Teinte.deux(0xb8730a, 0xf0a53a)),
         Famille(id: "nutrition", nom: "Nutrition", symbole: "carrot.fill", couleur: Teinte.deux(0x2f8f3a, 0x4cd05f)),
         Famille(id: "bienetre", nom: "Bien-être", symbole: "brain.head.profile", couleur: Teinte.deux(0x1580a8, 0x5cc3ea)),
+        Famille(id: "micro", nom: "Vitamines et minéraux", symbole: "pills.circle.fill", couleur: Teinte.deux(0x5f8a1f, 0xa4d65e)),
+        Famille(id: "symptomes", nom: "Symptômes", symbole: "bandage.fill", couleur: Teinte.deux(0xb5533c, 0xf08a70)),
         Famille(id: "cycle", nom: "Suivi du cycle", symbole: "circle.dotted", couleur: Teinte.deux(0xc93d78, 0xf778a8)),
     ]
     static func de(_ id: String) -> Famille { toutes.first { $0.id == id } ?? toutes[0] }
@@ -243,6 +247,11 @@ private struct ListeLisible: ViewModifier {
     func body(content: Content) -> some View {
         content.contentMargins(.horizontal, largeur > 760 ? (largeur - 720) / 2 : nil, for: .scrollContent).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { largeur = $0 }
     }
+}
+
+extension View {
+    func clavierNombre() -> some View { keyboardType(.decimalPad) }
+    func grandeFeuille() -> some View { navigationBarTitleDisplayMode(.inline).presentationDetents([.large]) }
 }
 
 struct TitreGroupe: View {

@@ -147,6 +147,19 @@ pub fn faits(v: &Vue, bilan: &Value, prises: &[sang::Prise], auj: NaiveDate, que
         t.push_str("BUT : en deux ou trois phrases, redire ce conseil et pourquoi, sans rien ajouter de plus intense.\n");
         return Some(t);
     }
+    // Réserve d'énergie, tension du corps, alertes, musculation : des phrases déjà prêtes
+    let (reserve, tendu, alerte, muscu) = (a(&q, &[" reserve", " batterie"]), a(&q, &[" tendu", " stress aujourd", " stresse aujourd"]), a(&q, &[" alerte"]), a(&q, &[" muscu", " soulev", " squat", " developpe"]) && !v.muscu.is_empty());
+    if !du_sang && (reserve || tendu || alerte || muscu) {
+        let p = crate::vie::page(v, bilan, auj, crate::bienetre::minute());
+        let s = |x: &Value| x.as_str().unwrap_or("").to_string();
+        let mut t = format!("Aujourd'hui : {}.\n", jour_court(auj));
+        if reserve { let r = &p["reserve"]; if r.is_null() { t.push_str("Réserve d'énergie : inconnue, il manque la nuit dernière ou la récupération.\n"); } else { let _ = writeln!(t, "Réserve d'énergie estimée : {} sur 100 ({}), {} au réveil. {}", r["valeur"], s(&r["mot"]), r["depart"], s(&r["conseil"])); } }
+        if tendu { let r = &p["tension"]; let _ = writeln!(t, "Pouls au calme aujourd'hui : {}. {} Le stress, un café, un repas, la chaleur ou une maladie peuvent l'expliquer : ne pas choisir.", if r["mot"].is_null() { "pas encore assez de jours".into() } else { s(&r["mot"]) }, s(&r["texte"])); }
+        if alerte { let l = p["alertes"].as_array().unwrap(); if l.is_empty() { t.push_str("Aucune alerte récente.\n"); } for x in l { let _ = writeln!(t, "- {} : {}", s(&x["titre"]), s(&x["texte"])); } }
+        if muscu { for x in crate::muscu::page(v, auj)["progres"].as_array().into_iter().flatten().take(6) { let _ = writeln!(t, "- {} : la dernière fois {} ; {}.", s(&x["nom"]), s(&x["texte"]), s(&x["maxi"])); } }
+        t.push_str("BUT : en deux à quatre phrases, redire ces faits simplement, sans diagnostic et sans rien ajouter.\n");
+        return Some(t);
+    }
     if tout && !general(&q) && !general(&plat(avant)) { return None; }
 
     let conseil = a(&q, &[" comment faire", " comment je peux", " comment puis", " comment mieux", " comment bien", " comment dormir", " comment ameliorer", " comment reduire", " comment baisser", " comment augmenter", " comment perdre", " comment maigrir", " comment avoir", " conseil", " astuce", " amelior", " que faire", " quoi faire", " dois je", " je dois", " devrais", " aide"]);

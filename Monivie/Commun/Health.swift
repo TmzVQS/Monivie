@@ -87,6 +87,57 @@ final class Health: @unchecked Sendable {
             + (cycle ? [.menstrualFlow, .intermenstrualBleeding, .ovulationTestResult] : [])
     }
 
+    // MARK: Le reste de Santé, pour l'iPhone et le Mac (jamais pour Android, qui ne le connaît pas)
+
+    /// Cumuls du jour en plus : autres sports, fauteuil, souffle, vitamines et minéraux des repas.
+    static var cumulsEnPlus: [(HKQuantityTypeIdentifier, HKUnit, String)] {
+        let g = HKUnit.gram(), mg = HKUnit.gramUnit(with: .milli), ug = HKUnit.gramUnit(with: .micro)
+        var l: [(HKQuantityTypeIdentifier, HKUnit, String)] = [
+            (.distanceCycling, .meter(), "m"), (.distanceSwimming, .meter(), "m"), (.swimmingStrokeCount, .count(), "count"), (.distanceDownhillSnowSports, .meter(), "m"), (.pushCount, .count(), "count"), (.distanceWheelchair, .meter(), "m"),
+            (.appleMoveTime, .minute(), "min"), (.numberOfTimesFallen, .count(), "count"), (.inhalerUsage, .count(), "count"), (.insulinDelivery, .internationalUnit(), "IU"),
+            (.dietaryFatMonounsaturated, g, "g"), (.dietaryFatPolyunsaturated, g, "g"), (.dietaryCholesterol, mg, "mg"),
+            (.dietaryVitaminA, ug, "mcg"), (.dietaryThiamin, mg, "mg"), (.dietaryRiboflavin, mg, "mg"), (.dietaryNiacin, mg, "mg"), (.dietaryPantothenicAcid, mg, "mg"), (.dietaryVitaminB6, mg, "mg"), (.dietaryBiotin, ug, "mcg"), (.dietaryFolate, ug, "mcg"),
+            (.dietaryVitaminB12, ug, "mcg"), (.dietaryVitaminC, mg, "mg"), (.dietaryVitaminD, ug, "mcg"), (.dietaryVitaminE, mg, "mg"), (.dietaryVitaminK, ug, "mcg"), (.dietaryCalcium, mg, "mg"), (.dietaryIron, mg, "mg"), (.dietaryMagnesium, mg, "mg"),
+            (.dietaryPhosphorus, mg, "mg"), (.dietaryPotassium, mg, "mg"), (.dietaryZinc, mg, "mg"), (.dietarySelenium, ug, "mcg"), (.dietaryIodine, ug, "mcg"), (.dietaryCopper, mg, "mg"), (.dietaryManganese, mg, "mg"), (.dietaryMolybdenum, ug, "mcg"),
+            (.dietaryChromium, ug, "mcg"), (.dietaryChloride, mg, "mg"),
+        ]
+        if #available(iOS 18.0, *) { l += [(.distanceCrossCountrySkiing, .meter(), "m"), (.distanceRowing, .meter(), "m"), (.distancePaddleSports, .meter(), "m"), (.distanceSkatingSports, .meter(), "m")] }
+        return l
+    }
+
+    static var moyennesEnPlus: [(HKQuantityTypeIdentifier, HKUnit, String)] { [
+        (.physicalEffort, HKUnit(from: "kcal/(kg*hr)"), "count"), (.environmentalSoundReduction, .decibelAWeightedSoundPressureLevel(), "dBASPL"), (.uvExposure, .count(), "count"), (.underwaterDepth, .meter(), "m"), (.waterTemperature, .degreeCelsius(), "degC"),
+    ] }
+
+    static var pointsEnPlus: [(HKQuantityTypeIdentifier, HKUnit, String)] {
+        var l: [(HKQuantityTypeIdentifier, HKUnit, String)] = [
+            (.forcedExpiratoryVolume1, .liter(), "L"), (.forcedVitalCapacity, .liter(), "L"), (.peakExpiratoryFlowRate, HKUnit.liter().unitDivided(by: .minute()), "L/min"), (.peripheralPerfusionIndex, .percent(), "%"),
+            (.electrodermalActivity, .siemenUnit(with: .micro), "mcS"), (.bloodAlcoholContent, .percent(), "%"), (.cyclingFunctionalThresholdPower, .watt(), "W"),
+        ]
+        if #available(iOS 27.3, *) { l.append((.hipCircumference, .meterUnit(with: .centi), "cm")) }
+        return l
+    }
+
+    /// Les symptômes de Santé, et ce qui dure quelques minutes.
+    static let symptomes: [HKCategoryTypeIdentifier] = [
+        .abdominalCramps, .acne, .appetiteChanges, .bladderIncontinence, .bloating, .breastPain, .chestTightnessOrPain, .chills, .constipation, .coughing, .diarrhea, .dizziness, .drySkin, .fainting, .fatigue, .fever, .generalizedBodyAche, .hairLoss,
+        .headache, .heartburn, .hotFlashes, .lossOfSmell, .lossOfTaste, .lowerBackPain, .memoryLapse, .moodChanges, .nausea, .nightSweats, .pelvicPain, .rapidPoundingOrFlutteringHeartbeat, .runnyNose, .shortnessOfBreath, .sinusCongestion, .skippedHeartbeat,
+        .sleepChanges, .soreThroat, .vaginalDryness, .vomiting, .wheezing,
+    ]
+    static var evenementsEnPlus: [HKCategoryTypeIdentifier] {
+        var l: [HKCategoryTypeIdentifier] = symptomes + [.lowCardioFitnessEvent, .appleWalkingSteadinessEvent, .environmentalAudioExposureEvent, .headphoneAudioExposureEvent, .toothbrushingEvent, .handwashingEvent]
+        if #available(iOS 18.0, *) { l.append(.sleepApneaEvent) }
+        // Plus intime : demandé seulement avec le suivi du cycle
+        if cycle {
+            l += [.irregularMenstrualCycles, .infrequentMenstrualCycles, .prolongedMenstrualPeriods, .persistentIntermenstrualBleeding, .pregnancy, .pregnancyTestResult, .progesteroneTestResult, .lactation, .contraceptive, .cervicalMucusQuality, .sexualActivity]
+            if #available(iOS 18.0, *) { l += [.bleedingAfterPregnancy, .bleedingDuringPregnancy] }
+            if #available(iOS 27.0, *) { l += [.menopausalState, .bleedingAfterMenopause] }
+        }
+        return l
+    }
+    /// Questionnaires d'anxiété et de dépression remplis dans Santé : seulement si la personne le demande.
+    static var questionnaires: Bool { UserDefaults.standard.bool(forKey: "questionnaires") }
+
     /// Suivi du cycle menstruel : seulement si la personne l'a activé (rien n'est demandé à Santé sinon).
     static var cycle: Bool { UserDefaults.standard.bool(forKey: "cycle") }
 
@@ -104,8 +155,15 @@ final class Health: @unchecked Sendable {
 
     var readTypes: Set<HKObjectType> {
         var s = Set<HKObjectType>()
-        for (id, _, _) in Self.cumulative + Self.averaged + Self.points + Self.workoutStats { s.insert(HKQuantityType(id)) }
-        for id in Self.events { s.insert(HKCategoryType(id)) }
+        for (id, _, _) in Self.cumulative + Self.averaged + Self.points + Self.workoutStats + Self.cumulsEnPlus + Self.moyennesEnPlus + Self.pointsEnPlus { s.insert(HKQuantityType(id)) }
+        for id in Self.events + Self.evenementsEnPlus { s.insert(HKCategoryType(id)) }
+        s.insert(HKObjectType.audiogramSampleType())
+        if #available(iOS 18.0, *) {
+            for id in [HKQuantityTypeIdentifier.workoutEffortScore, .estimatedWorkoutEffortScore, .rowingSpeed, .paddleSportsSpeed, .crossCountrySkiingSpeed] { s.insert(HKQuantityType(id)) }
+            if Self.questionnaires { s.insert(HKScoredAssessmentType(.GAD7)); s.insert(HKScoredAssessmentType(.PHQ9)) }
+        }
+        s.insert(HKCharacteristicType(.wheelchairUse))
+        s.insert(HKCharacteristicType(.bloodType))
         s.insert(HKObjectType.electrocardiogramType())
         if #available(iOS 18.0, *) { s.insert(HKObjectType.stateOfMindType()) }
         s.insert(HKCategoryType(.sleepAnalysis))
@@ -177,10 +235,13 @@ final class Health: @unchecked Sendable {
     private func addMac(_ b: inout ExportBuilder, since: Date, now: Date) async throws {
         try await addFood(&b, since: since)
         let sexe = (try? store.biologicalSex())?.biologicalSex
-        b.me(birth: try? store.dateOfBirthComponents(), male: sexe == .male ? true : sexe == .female ? false : nil)
+        let fauteuil = (try? store.wheelchairUse())?.wheelchairUse, groupe = (try? store.bloodType())?.bloodType
+        b.me(birth: try? store.dateOfBirthComponents(), male: sexe == .male ? true : sexe == .female ? false : nil, wheelchair: fauteuil == .yes ? true : fauteuil == .no ? false : nil,
+             blood: groupe.flatMap { [.aPositive: "A+", .aNegative: "A-", .bPositive: "B+", .bNegative: "B-", .abPositive: "AB+", .abNegative: "AB-", .oPositive: "O+", .oNegative: "O-"][$0] })
         if let g = await goals() { b.goals(move: g.0, exercise: g.1, stand: g.2) }
         let cal = Calendar.current
-        let from = cal.date(byAdding: .day, value: -7, to: cal.startOfDay(for: now))!
+        // Une lecture de tout l'historique reprend quatre semaines : la tension du corps se compare à elles
+        let from = cal.date(byAdding: .day, value: now.timeIntervalSince(since) > 40 * 86_400 ? -28 : -7, to: cal.startOfDay(for: now))!
         for (id, unit, u) in Self.cumulative where [.stepCount, .distanceWalkingRunning, .activeEnergyBurned].contains(id) {
             for (d, s) in try await daily(id, options: .cumulativeSum, since: from, until: now, step: DateComponents(hour: 1)) {
                 if let v = s.sumQuantity()?.doubleValue(for: unit), v > 0 { b.hourStat(type: "HKQuantityTypeIdentifier" + Self.name(id), at: d, unit: u, sum: v) }
@@ -295,33 +356,26 @@ final class Health: @unchecked Sendable {
     func buildMain(since: Date, mac: Bool = false, progress: @escaping @MainActor (String) -> Void) async throws -> Paquet {
         var b = ExportBuilder()
         let now = Date()
-        let averaged = Self.averaged
-        for (i, (id, unit, u)) in Self.cumulative.enumerated() {
-            await progress("Mesures du jour… \(i + 1)/\(Self.cumulative.count + averaged.count)")
-            // Garde-fous : une statistique ou une unité qui ne va pas avec le type fait planter Santé
-            guard HKQuantityType(id).aggregationStyle == .cumulative, HKQuantityType(id).is(compatibleWith: unit) else { continue }
-            for (day, s) in try await daily(id, options: .cumulativeSum, since: since, until: now) {
-                if let v = s.sumQuantity()?.doubleValue(for: unit), v > 0 {
-                    b.dayStat(type: "HKQuantityTypeIdentifier" + Self.name(id), day: day, unit: u, sum: v)
-                }
+        // Santé répond à plusieurs questions à la fois : bien plus court que l'une après l'autre. L'ordre d'écriture ne change pas
+        let cumuls = Self.cumulative + (mac ? Self.cumulsEnPlus : []), moyennes = Self.averaged + (mac ? Self.moyennesEnPlus : []), points = Self.points + (mac ? Self.pointsEnPlus : [])
+        // Garde-fous : une statistique ou une unité qui ne va pas avec le type fait planter Santé
+        let jours = cumuls.filter { HKQuantityType($0.0).aggregationStyle == .cumulative && HKQuantityType($0.0).is(compatibleWith: $0.1) }.map { ($0, true) } + moyennes.filter { HKQuantityType($0.0).aggregationStyle != .cumulative && HKQuantityType($0.0).is(compatibleWith: $0.1) }.map { ($0, false) }
+        let lus = try await Self.ensemble(jours, avance: { n in await progress("Mesures du jour… \(n)/\(jours.count)") }) { x, somme in
+            let (id, unit, _) = x
+            return try await self.daily(id, options: somme ? .cumulativeSum : id == .heartRate ? [.discreteAverage, .discreteMin, .discreteMax] : .discreteAverage, since: since, until: now).compactMap { d, s -> Releve? in
+                if somme { return s.sumQuantity().map { $0.doubleValue(for: unit) }.flatMap { $0 > 0 ? Releve(jour: d, v: $0) : nil } }
+                return s.averageQuantity().map { Releve(jour: d, v: $0.doubleValue(for: unit), min: s.minimumQuantity()?.doubleValue(for: unit), max: s.maximumQuantity()?.doubleValue(for: unit)) }
             }
         }
-        for (i, (id, unit, u)) in averaged.enumerated() {
-            await progress("Mesures du jour… \(Self.cumulative.count + i + 1)/\(Self.cumulative.count + averaged.count)")
-            guard HKQuantityType(id).aggregationStyle != .cumulative, HKQuantityType(id).is(compatibleWith: unit) else { continue }
-            let opts: HKStatisticsOptions = id == .heartRate ? [.discreteAverage, .discreteMin, .discreteMax] : .discreteAverage
-            for (day, s) in try await daily(id, options: opts, since: since, until: now) {
-                guard let avg = s.averageQuantity()?.doubleValue(for: unit) else { continue }
-                b.dayStat(type: "HKQuantityTypeIdentifier" + Self.name(id), day: day, unit: u, avg: avg,
-                          min: s.minimumQuantity()?.doubleValue(for: unit), max: s.maximumQuantity()?.doubleValue(for: unit))
-            }
+        for (((id, _, u), somme), l) in zip(jours, lus) {
+            let type = "HKQuantityTypeIdentifier" + Self.name(id)
+            for r in l { if somme { b.dayStat(type: type, day: r.jour, unit: u, sum: r.v) } else { b.dayStat(type: type, day: r.jour, unit: u, avg: r.v, min: r.min, max: r.max) } }
         }
         await progress("Pesées et mesures…")
-        for (id, unit, u) in Self.points where HKQuantityType(id).is(compatibleWith: unit) {
-            for s in try await samples(HKQuantityType(id), since: since) {
-                guard let q = s as? HKQuantitySample else { continue }
-                b.record(type: "HKQuantityTypeIdentifier" + Self.name(id), unit: u, value: String(q.quantity.doubleValue(for: unit)),
-                         start: q.startDate, end: q.endDate, source: q.sourceRevision.source.name)
+        let compatibles = points.filter { HKQuantityType($0.0).is(compatibleWith: $0.1) }.map { ($0, false) }
+        for (((id, unit, u), _), l) in zip(compatibles, try await Self.ensemble(compatibles) { x, _ in try await self.samples(HKQuantityType(x.0), since: since) }) {
+            for case let q as HKQuantitySample in l {
+                b.record(type: "HKQuantityTypeIdentifier" + Self.name(id), unit: u, value: String(q.quantity.doubleValue(for: unit)), start: q.startDate, end: q.endDate, source: q.sourceRevision.source.name)
             }
         }
         await progress("Sommeil…")
@@ -332,12 +386,12 @@ final class Health: @unchecked Sendable {
             b.record(type: "HKCategoryTypeIdentifierSleepAnalysis", value: v, start: c.startDate, end: c.endDate, source: c.sourceRevision.source.name)
         }
         await progress("Alertes, cycle, pleine conscience…")
-        for id in Self.events {
-            for s in try await samples(HKCategoryType(id), since: since) {
-                guard let c = s as? HKCategorySample, let v = Self.eventValue(id, c.value) else { continue }
-                b.record(type: id.rawValue, value: v, start: c.startDate, end: c.endDate, source: c.sourceRevision.source.name)
-            }
+        for c in try await categories(Self.events + (mac ? Self.evenementsEnPlus : []), since: since) {
+            let id = HKCategoryTypeIdentifier(rawValue: c.categoryType.identifier)
+            guard let v = Self.eventValue(id, c.value) else { continue }
+            b.record(type: id.rawValue, value: v, start: c.startDate, end: c.endDate, source: c.sourceRevision.source.name)
         }
+        if mac { try await addReste(&b, since: since) }
         await progress("Électrocardiogrammes…")
         for s in try await samples(HKObjectType.electrocardiogramType(), since: since) {
             guard let e = s as? HKElectrocardiogram else { continue }
@@ -361,11 +415,76 @@ final class Health: @unchecked Sendable {
         }
         await progress("Entraînements…")
         let workouts = try await samples(HKObjectType.workoutType(), since: since).compactMap { $0 as? HKWorkout }
+        let efforts = mac ? try await self.efforts(workouts, since: since) : [:]
         for w in workouts {
             b.workout(activityType: "HKWorkoutActivityType" + Self.activityName(w.workoutActivityType), start: w.startDate, end: w.endDate,
-                      source: w.sourceRevision.source.name, stats: Self.stats(w), metadata: Self.metadata(w))
+                      source: w.sourceRevision.source.name, stats: Self.stats(w) + (efforts[w.uuid] ?? []), metadata: Self.metadata(w))
         }
         return (b.finish(), b.count, workouts)
+    }
+
+    /// Un relevé d'un jour, sorti de Santé.
+    private struct Releve: Sendable { let jour: Date, v: Double; var min: Double?, max: Double? }
+
+    /// Six lectures à la fois au plus, rendues dans l'ordre demandé.
+    private static func ensemble<A, R>(_ l: [(A, Bool)], avance: (Int) async -> Void = { _ in }, _ f: @escaping (A, Bool) async throws -> R) async throws -> [R] {
+        try await withThrowingTaskGroup(of: (Int, R).self) { g in
+            var out = [R?](repeating: nil, count: l.count), suivant = 0, finis = 0
+            func lance() { guard suivant < l.count else { return }; let i = suivant, x = l[i]; suivant += 1; g.addTask { (i, try await f(x.0, x.1)) } }
+            for _ in 0..<6 { lance() }
+            while let (i, r) = try await g.next() { out[i] = r; finis += 1; if finis % 10 == 0 { await avance(finis) }; lance() }
+            return out.compactMap { $0 }
+        }
+    }
+
+    /// Toutes ces catégories en une seule question.
+    private func categories(_ ids: [HKCategoryTypeIdentifier], since: Date) async throws -> [HKCategorySample] {
+        let quand = HKQuery.predicateForSamples(withStart: since, end: nil)
+        let l: [HKSample]? = await withCheckedContinuation { cont in
+            store.execute(HKSampleQuery(queryDescriptors: ids.map { HKQueryDescriptor(sampleType: HKCategoryType($0), predicate: quand) }, limit: HKObjectQueryNoLimit, sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]) { _, r, e in cont.resume(returning: e == nil ? r ?? [] : nil) })
+        }
+        if let l { return l.compactMap { $0 as? HKCategorySample } }
+        // Un type refusé fait échouer la question commune : une par une alors
+        var out: [HKCategorySample] = []
+        for id in ids { out += try await samples(HKCategoryType(id), since: since).compactMap { $0 as? HKCategorySample } }
+        return out
+    }
+
+    /// Audiogrammes, et questionnaires si la personne l'a demandé.
+    private func addReste(_ b: inout ExportBuilder, since: Date) async throws {
+        for case let a as HKAudiogramSample in try await samples(HKObjectType.audiogramSampleType(), since: since) {
+            // Moyenne des fréquences de la parole, comme l'OMS et l'app Santé
+            let parole = a.sensitivityPoints.filter { [500, 1000, 2000, 4000].contains($0.frequency.doubleValue(for: .hertz())) }
+            for (nom, lit) in [("AudiogramLeft", { (p: HKAudiogramSensitivityPoint) in Self.seuil(p, gauche: true) }), ("AudiogramRight", { Self.seuil($0, gauche: false) })] {
+                let v = parole.compactMap(lit)
+                if v.count >= 3 { b.record(type: nom, unit: "dBHL", value: String(v.reduce(0, +) / Double(v.count)), start: a.startDate, end: a.endDate, source: a.sourceRevision.source.name) }
+            }
+        }
+        if #available(iOS 18.0, *), Self.questionnaires {
+            for case let s as HKGAD7Assessment in try await samples(HKScoredAssessmentType(.GAD7), since: since) { b.record(type: "GAD7", unit: "count", value: String(s.score), start: s.startDate, end: s.endDate, source: s.sourceRevision.source.name) }
+            for case let s as HKPHQ9Assessment in try await samples(HKScoredAssessmentType(.PHQ9), since: since) { b.record(type: "PHQ9", unit: "count", value: String(s.score), start: s.startDate, end: s.endDate, source: s.sourceRevision.source.name) }
+        }
+    }
+    private static func seuil(_ p: HKAudiogramSensitivityPoint, gauche: Bool) -> Double? {
+        let u = HKUnit.decibelHearingLevel()
+        if #available(iOS 18.1, *) { return p.tests.first { $0.side == (gauche ? .left : .right) }?.sensitivity.doubleValue(for: u) }
+        return (gauche ? p.leftEarSensitivity : p.rightEarSensitivity)?.doubleValue(for: u)
+    }
+
+    /// L'effort noté après chaque séance (ou estimé par la montre), relié par l'heure : une seule question pour toutes.
+    private func efforts(_ workouts: [HKWorkout], since: Date) async throws -> [UUID: [ExportBuilder.Stat]] {
+        guard #available(iOS 18.0, *), !workouts.isEmpty else { return [:] }
+        var out: [UUID: [ExportBuilder.Stat]] = [:]
+        for id in [HKQuantityTypeIdentifier.workoutEffortScore, .estimatedWorkoutEffortScore] {
+            let l = try await samples(HKQuantityType(id), since: since).compactMap { $0 as? HKQuantitySample }
+            var i = 0
+            for w in workouts {
+                while i < l.count, l[i].startDate < w.startDate.addingTimeInterval(-60) { i += 1 }
+                guard i < l.count, l[i].startDate <= w.endDate.addingTimeInterval(60) else { continue }
+                out[w.uuid, default: []].append(.init(type: id.rawValue, unit: "appleEffortScore", average: l[i].quantity.doubleValue(for: .appleEffortScore())))
+            }
+        }
+        return out
     }
 
     /// Pour Moni-sport : seulement les entraînements, et le poids (pour estimer les calories). Rien d'autre de Santé.
@@ -394,7 +513,9 @@ final class Health: @unchecked Sendable {
         if let e = w.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: kcal) {
             out.append(.init(type: "HKQuantityTypeIdentifierActiveEnergyBurned", unit: "kcal", sum: e))
         }
-        for id in [HKQuantityTypeIdentifier.distanceWalkingRunning, .distanceCycling, .distanceSwimming, .distanceDownhillSnowSports] {
+        var distances: [HKQuantityTypeIdentifier] = [.distanceWalkingRunning, .distanceCycling, .distanceSwimming, .distanceDownhillSnowSports, .distanceWheelchair]
+        if #available(iOS 18.0, *) { distances += [.distanceCrossCountrySkiing, .distanceRowing, .distancePaddleSports, .distanceSkatingSports] }
+        for id in distances {
             if let d = w.statistics(for: HKQuantityType(id))?.sumQuantity()?.doubleValue(for: .meter()), d > 0 {
                 out.append(.init(type: "HKQuantityTypeIdentifier" + name(id), unit: "m", sum: d))
             }
@@ -404,7 +525,9 @@ final class Health: @unchecked Sendable {
             out.append(.init(type: "HKQuantityTypeIdentifierHeartRate", unit: "count/min",
                              average: hr.averageQuantity()?.doubleValue(for: bpm), maximum: hr.maximumQuantity()?.doubleValue(for: bpm)))
         }
-        for (id, unit, u) in workoutStats where HKQuantityType(id).is(compatibleWith: unit) {
+        var mesures = workoutStats
+        if #available(iOS 18.0, *) { let kmh = HKUnit.meterUnit(with: .kilo).unitDivided(by: .hour()); mesures += [(.rowingSpeed, kmh, "km/hr"), (.paddleSportsSpeed, kmh, "km/hr"), (.crossCountrySkiingSpeed, kmh, "km/hr")] }
+        for (id, unit, u) in mesures where HKQuantityType(id).is(compatibleWith: unit) {
             guard let st = w.statistics(for: HKQuantityType(id)), let avg = st.averageQuantity()?.doubleValue(for: unit) else { continue }
             out.append(.init(type: id.rawValue, unit: u, average: avg, maximum: st.maximumQuantity()?.doubleValue(for: unit)))
         }
@@ -419,7 +542,19 @@ final class Health: @unchecked Sendable {
 
     /// Valeur d'un événement, comme dans l'export d'Apple Santé ; nil = rien à envoyer (« pas de règles »).
     static func eventValue(_ id: HKCategoryTypeIdentifier, _ v: Int) -> String? {
+        if symptomes.contains(id) {
+            // De 1 (léger) à 3 (fort) ; « absent » n'est pas un symptôme
+            switch id {
+            case .sleepChanges, .moodChanges: return v == HKCategoryValuePresence.notPresent.rawValue ? nil : "1"
+            case .appetiteChanges: return v == HKCategoryValueAppetiteChanges.noChange.rawValue ? nil : v == 0 ? "1" : "2"
+            default: return [0: "1", 2: "1", 3: "2", 4: "3"][v]
+            }
+        }
+        if #available(iOS 18.0, *), [.bleedingAfterPregnancy, .bleedingDuringPregnancy].contains(id) { return v == 5 ? nil : "HKCategoryValueNotApplicable" }
+        if #available(iOS 27.0, *) { if id == .bleedingAfterMenopause { return v == 5 ? nil : "HKCategoryValueNotApplicable" }; if id == .menopausalState { return v == 3 ? nil : "HKCategoryValueNotApplicable" } }
         switch id {
+        case .cervicalMucusQuality: return String(v)
+        case .pregnancyTestResult, .progesteroneTestResult: return v == 2 ? "HKCategoryValueNotApplicable" : nil
         case .appleStandHour: return v == 0 ? "HKCategoryValueAppleStandHourStood" : "HKCategoryValueAppleStandHourIdle"
         case .menstrualFlow:
             return [1: "HKCategoryValueMenstrualFlowUnspecified", 2: "HKCategoryValueMenstrualFlowLight",
@@ -510,9 +645,8 @@ final class Health: @unchecked Sendable {
                 // Type jamais autorisé ou sans donnée : simplement rien
                 if let e = e as? HKError, e.code == .errorNoData || e.code == .errorAuthorizationDenied { cont.resume(returning: []); return }
                 if let e { cont.resume(throwing: e); return }
-                var out: [(Date, HKStatistics)] = []
-                results?.enumerateStatistics(from: since, to: until) { s, _ in out.append((s.startDate, s)) }
-                cont.resume(returning: out)
+                // Seulement les jours qui ont quelque chose : l'énumération, elle, passe aussi par des siècles de jours vides
+                cont.resume(returning: (results?.statistics() ?? []).filter { $0.endDate > since && $0.startDate < until }.map { ($0.startDate, $0) })
             }
             store.execute(q)
         }
@@ -574,6 +708,51 @@ final class Health: @unchecked Sendable {
         case .crossCountrySkiing: "CrossCountrySkiing"
         case .skatingSports: "SkatingSports"
         case .paddleSports: "PaddleSports"
+        case .snowboarding: "Snowboarding"
+        case .snowSports: "SnowSports"
+        case .golf: "Golf"
+        case .volleyball: "Volleyball"
+        case .handball: "Handball"
+        case .rugby: "Rugby"
+        case .americanFootball, .australianFootball: "AmericanFootball"
+        case .hockey: "Hockey"
+        case .tableTennis: "TableTennis"
+        case .squash, .racquetball: "Squash"
+        case .pickleball: "Pickleball"
+        case .gymnastics: "Gymnastics"
+        case .coreTraining: "CoreTraining"
+        case .barre: "Barre"
+        case .flexibility: "Flexibility"
+        case .cooldown, .preparationAndRecovery: "Cooldown"
+        case .stairs, .stairClimbing, .stepTraining: "Stairs"
+        case .jumpRope: "JumpRope"
+        case .mindAndBody: "MindAndBody"
+        case .taiChi: "TaiChi"
+        case .mixedCardio: "MixedCardio"
+        case .crossTraining: "CrossTraining"
+        case .waterFitness: "WaterFitness"
+        case .waterPolo: "WaterPolo"
+        case .surfingSports: "SurfingSports"
+        case .sailing: "Sailing"
+        case .waterSports: "WaterSports"
+        case .equestrianSports: "EquestrianSports"
+        case .fencing: "Fencing"
+        case .archery: "Archery"
+        case .trackAndField: "TrackAndField"
+        case .wrestling: "Wrestling"
+        case .play: "Play"
+        case .fitnessGaming: "FitnessGaming"
+        case .wheelchairWalkPace: "WheelchairWalkPace"
+        case .wheelchairRunPace: "WheelchairRunPace"
+        case .handCycling: "HandCycling"
+        case .baseball, .softball: "Baseball"
+        case .cricket: "Cricket"
+        case .bowling: "Bowling"
+        case .curling: "Curling"
+        case .fishing: "Fishing"
+        case .hunting: "Hunting"
+        case .underwaterDiving: "UnderwaterDiving"
+        case .swimBikeRun: "SwimBikeRun"
         default: "Other"
         }
     }

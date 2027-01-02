@@ -19,6 +19,7 @@ fn moyenne(l: &[f64]) -> Option<f64> { (!l.is_empty()).then(|| l.iter().sum::<f6
 
 /// « 7 h 24 », « 8 452 », « 72,4 kg ».
 pub fn texte(m: &M, v: f64) -> String {
+    if m.famille == "symptomes" { return if v < 1.5 { "léger" } else if v < 2.5 { "moyen" } else { "fort" }.into(); }
     if m.unite == "h" {
         let t = v.round() as i64;
         return if t < 60 { format!("{t} min") } else { format!("{} h {:02}", t / 60, t % 60) };
@@ -31,6 +32,8 @@ pub fn texte(m: &M, v: f64) -> String {
 /// par zéro : son changement se compte sur cette échelle, sinon « 2 puis 40 » serait « 20 fois mieux ».
 pub fn variation(m: &M, a: f64, b: f64) -> Option<f64> {
     if m.cle == "mood" { return Some((a - b) / 100.0); }
+    // Un symptôme n'est noté que les jours où il est là : sa moyenne ne dit rien d'une amélioration
+    if m.famille == "symptomes" || m.famille == "cycle" || m.cle.starts_with("alert_") { return None; }
     (b.abs() > 1e-9).then(|| (a - b) / b.abs())
 }
 
@@ -274,6 +277,7 @@ pub fn montre(v: &Vue, auj: NaiveDate) -> Value {
         ("skin_temp", "Température du poignet", sait(|m| m.temperature), jours("skin_temp"), "Une valeur par nuit, avec le mode Sommeil.", "Activez le mode Sommeil et portez la montre au moins 5 nuits.", "Cette montre n'a pas ce capteur."),
         ("sleep_breathing", "Respiration troublée la nuit", sait(|m| m.apnee), jours("sleep_breathing"), "Sert aux alertes d'apnée du sommeil de la montre.", "App Santé › Respiration : configurez les notifications d'apnée du sommeil.", "Cette montre ne le mesure pas."),
         ("ecg_count", "Électrocardiogramme", sait(|m| m.ecg), jours("ecg_count"), "À la demande : 30 secondes, le doigt sur la couronne.", "Rien ces 30 jours : c'est normal si vous n'en avez pas fait.", "Cette montre ne sait pas en faire."),
+        ("alert_apnea", "Alerte d'apnée du sommeil", sait(|m| m.apnee), jours("alert_apnea"), "La montre vous prévient si votre respiration est souvent troublée sur 30 jours.", "Aucune alerte, ce qui ne garantit rien. À configurer dans Santé › Respiration.", "Cette montre ne le propose pas."),
         ("alert_tension", "Alerte d'hypertension", sait(|m| m.tension), jours("alert_tension"), "La montre vous prévient si elle voit des signes sur 30 jours. Ne remplace pas un tensiomètre.", "Aucune alerte, ce qui ne garantit pas une tension normale. À configurer dans Santé › Cœur.", "Cette montre ne le propose pas."),
     ].into_iter().map(|(cle, nom, sait, n, quand, manque, non)| json!({
         // Des mesures sont là : un autre appareil, ou un modèle mal connu ; ce qui arrive l'emporte sur ce que dit la table

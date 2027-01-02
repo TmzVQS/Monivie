@@ -4,6 +4,7 @@ import SwiftUI
 /// Un morceau de page que la personne peut placer où elle veut, ou masquer.
 enum Bloc: String, CaseIterable {
     case prises, journee, soutien, semaine, bilans, anneaux, nuit, signes, faits, mieux, sangDernier, tendances
+    case alertes, reserve, tension, endurance, muscu
     case ressenti, respire, moments, reussit, pese
     case traitements, sang, montre, epingles, categories
 
@@ -14,6 +15,7 @@ enum Bloc: String, CaseIterable {
         .anneaux: ("Activité", "flame.fill"), .nuit: ("Sommeil", "bed.double.fill"), .signes: ("Votre dernière nuit", "moon.stars.fill"), .faits: ("À retenir cette semaine", "lightbulb.fill"), .mieux: ("Pour aller mieux", "arrow.up.heart.fill"),
         .sangDernier: ("Dernière prise de sang", "drop.fill"), .tendances: ("Tendances", "chart.line.uptrend.xyaxis"), .ressenti: ("Comment ça va, là ?", "face.smiling"), .respire: ("Respirer", "wind"), .moments: ("Vos moments notés", "calendar"),
         .reussit: ("Ce qui vous réussit", "hand.thumbsup.fill"), .pese: ("Ce qui vous pèse", "scalemass"), .traitements: ("Traitements et médicaments", "cross.case.fill"), .sang: ("Prises de sang", "drop"), .montre: ("Ma montre", "applewatch"),
+        .alertes: ("Alertes récentes", "bell.fill"), .reserve: ("Réserve d'énergie", "battery.75percent"), .tension: ("Tension du corps", "waveform.path.ecg"), .endurance: ("Âge de l'endurance", "lungs.fill"), .muscu: ("Musculation", "dumbbell.fill"),
         .epingles: ("Mesures épinglées", "pin.fill"), .categories: ("Toutes les catégories", "square.grid.2x2.fill"),
     ]
 }
@@ -24,8 +26,8 @@ final class Disposition {
     static let ici = Disposition()
     static let pages = [("resume", "Aujourd'hui", "sun.max"), ("bienetre", "Bien-être", "face.smiling"), ("sante", "Santé", "heart"), ("masques", "Masqués", "eye.slash")]
     private static let defaut: [(page: String, blocs: [String])] = [
-        ("resume", [.prises, .journee, .soutien, .semaine, .bilans, .anneaux, .nuit, .signes, .faits, .mieux, .sangDernier, .tendances]),
-        ("bienetre", [.ressenti, .respire, .moments, .reussit, .pese]), ("sante", [.traitements, .sang, .epingles, .categories, .montre]), ("masques", []),
+        ("resume", [.alertes, .prises, .journee, .reserve, .soutien, .semaine, .bilans, .anneaux, .nuit, .signes, .faits, .mieux, .sangDernier, .tendances]),
+        ("bienetre", [.ressenti, .respire, .tension, .moments, .reussit, .pese]), ("sante", [.traitements, .sang, .muscu, .endurance, .epingles, .categories, .montre]), ("masques", []),
     ].map { ($0.0, ($0.1 as [Bloc]).map(\.rawValue)) }
     private static let cle = "agencement"
 
@@ -54,6 +56,7 @@ struct BoutonOrganiser: View {
 /// Un bloc et ses cartes. Sans donnée, il ne montre rien, où qu'il soit placé.
 struct VueBloc: View {
     let b: Bloc
+    @AppStorage("alertesVues") private var alertesVues = ""
     private var m: Modele { .ici }
     private var v: Visuels { .ici }
     var body: some View {
@@ -90,7 +93,12 @@ struct VueBloc: View {
                 if v.de(.tendances) == "liste" { CarteTendances(l: m.suite.tendances.l) }
                 else { ForEach(m.suite.tendances.l, id: \.cle.t) { x in NavigationLink(value: Lieu.mesure(x.cle.t)) { CarteTendance(x: x) }.buttonStyle(.carte).demie() } }
             }
-        case .ressenti: CarteRessenti().demie()
+        case .alertes: let l = CarteAlertes.restent(m.soin.vie.alertes.l, alertesVues); if !l.isEmpty { CarteAlertes(l: l).demie() }
+        case .reserve: if !m.soin.vie.reserve.nul { CarteReserve(r: m.soin.vie.reserve).demie() }
+        case .tension: if !m.soin.vie.tension.nul { CarteTension(t: m.soin.vie.tension).demie() }
+        case .endurance: if !m.soin.vie.endurance.nul { NavigationLink(value: Lieu.forme) { CarteEndurance(e: m.soin.vie.endurance).contentShape(Rectangle()) }.buttonStyle(.carte).demie() }
+        case .muscu: NavigationLink(value: Lieu.muscu) { Entree(titre: "Musculation", texte: "Votre carnet : séries, charges et progrès", symbole: "dumbbell.fill", couleur: Teinte.bouge) }.buttonStyle(.carte).demie()
+        case .ressenti: CarteRessenti(marques: m.soin.bien.marques.textes).demie()
         case .respire: CarteRespire(pourquoi: m.soin.bien.respire.s).demie()
         case .moments: if !(m.soin.bien.aujourdhui.l + m.soin.bien.avant.l).isEmpty { CarteMoments(b: m.soin.bien).demie() }
         case .reussit:

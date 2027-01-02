@@ -9,12 +9,14 @@ pub mod forme;
 pub mod ia;
 pub mod medicaments;
 pub mod mesures;
+pub mod muscu;
 pub mod repas;
 pub mod sang;
 pub mod sante;
 pub mod sport;
 pub mod tableau;
 pub mod traitement;
+pub mod vie;
 
 use anyhow::{anyhow, bail, Context, Result};
 use base64::Engine;
@@ -108,9 +110,12 @@ fn appel(texte: &str) -> Result<Value> {
         "sport.bilan" => sport::bilan(&*vue()?, periode(Period::Month), jour("date").unwrap_or(auj).min(auj), a["sport"].as_str()),
         "sport.records" => sport::records(&*vue()?),
         // Efface ce que cette appli a calculé et gardé ; Santé et les documents ne sont pas touchés
-        "sante.efface" => change(|d| { *d = Donnees { prises: std::mem::take(&mut d.prises), sang_ignores: std::mem::take(&mut d.sang_ignores), sang_autres: std::mem::take(&mut d.sang_autres), ressentis: std::mem::take(&mut d.ressentis), objectifs_semaine: std::mem::take(&mut d.objectifs_semaine), ..Default::default() }; Ok(Value::Null) })?,
+        "sante.efface" => change(|d| { *d = Donnees { prises: std::mem::take(&mut d.prises), sang_ignores: std::mem::take(&mut d.sang_ignores), sang_autres: std::mem::take(&mut d.sang_autres), ressentis: std::mem::take(&mut d.ressentis), objectifs_semaine: std::mem::take(&mut d.objectifs_semaine), muscu: std::mem::take(&mut d.muscu), ..Default::default() }; Ok(Value::Null) })?,
         // ---------- Bouger et bien-être ----------
         "bienetre" => { let b = appel(r#"{"m":"analyse"}"#)?; bienetre::page(&*vue()?, &b, auj, bienetre::minute()) }
+        "muscu" => muscu::page(&*vue()?, auj),
+        "muscu.garde" => change(|d| muscu::garde(d, &a))?,
+        "muscu.retire" => change(|d| muscu::retire(d, t("id")))?,
         "ressenti.ajoute" => change(|d| bienetre::ajoute(d, &a, chrono::Local::now().timestamp_millis()))?,
         "ressenti.retire" => change(|d| bienetre::retire(d, t("id")))?,
         "ressenti.efface" => change(|d| { d.ressentis.clear(); Ok(Value::Null) })?,

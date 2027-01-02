@@ -26,7 +26,7 @@ def retire(t, debut):
     return t[:i] + t[fin:].lstrip("\n")
 
 
-for nom in ["analyse", "bienetre", "conseils", "export", "forme", "ia", "mesures", "repas", "sante", "sport", "tableau", "sang/mod", "sang/lecture", "sang/catalogue", "sang/tests"]:
+for nom in ["analyse", "bienetre", "conseils", "export", "forme", "ia", "mesures", "muscu", "repas", "sante", "sport", "tableau", "vie", "sang/mod", "sang/lecture", "sang/catalogue", "sang/tests"]:
     t = (de / f"{nom}.rs").read_text()
     if nom == "sante":
         for f in ["fn cle_du_trousseau(", "    pub fn ouvre(", "    pub fn reprend(", "    fn reprend_moni_vie("]: t = retire(t, f)
@@ -62,6 +62,7 @@ use std::path::Path;
 {ecrit}}}
 """)
 # Cartes de « Bouger » et « Bien-être » : les mêmes sur les deux
-cartes = (domo / "mac/Sources/DomoTech/Soin.swift").read_text()
-(ici.parent / "Monivie/App/Soin.swift").write_text("// Copié de DomoTech-Swift par Moteur/reprend.py : à corriger là-bas.\n" + cartes)
+for nom in ["Soin", "Vie"]:
+    cartes = (domo / f"mac/Sources/DomoTech/{nom}.swift").read_text()
+    (ici.parent / f"Monivie/App/{nom}.swift").write_text("// Copié de DomoTech-Swift par Moteur/reprend.py : à corriger là-bas.\n" + cartes)
 print("Repris de", domo)

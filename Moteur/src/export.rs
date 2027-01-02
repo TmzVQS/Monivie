@@ -24,6 +24,9 @@ const MOYENNES: &[(&str, &str)] = &[
     ("WalkingStepLength", "step_length"), ("WalkingAsymmetryPercentage", "walk_asymmetry"), ("WalkingDoubleSupportPercentage", "double_support"),
     ("StairAscentSpeed", "stair_up"), ("StairDescentSpeed", "stair_down"), ("EnvironmentalAudioExposure", "env_noise"),
     ("HeadphoneAudioExposure", "headphone_noise"), ("AppleSleepingBreathingDisturbances", "sleep_breathing"),
+    ("PhysicalEffort", "phys_effort"), ("EnvironmentalSoundReduction", "sound_reduction"), ("UVExposure", "uv"), ("UnderwaterDepth", "dive_depth"), ("WaterTemperature", "water_temp"), ("CyclingFunctionalThresholdPower", "heart_ftp"),
+    ("PeripheralPerfusionIndex", "perfusion"), ("ElectrodermalActivity", "eda"), ("BloodAlcoholContent", "blood_alcohol"), ("ForcedExpiratoryVolume1", "fev1"), ("ForcedVitalCapacity", "fvc"), ("PeakExpiratoryFlowRate", "peak_flow"),
+    ("HipCircumference", "hip"), ("AudiogramLeft", "hearing_left"), ("AudiogramRight", "hearing_right"), ("GAD7", "gad7"), ("PHQ9", "phq9"),
 ];
 
 /// Cumuls : somme du jour par appareil, puis l'appareil le plus complet.
@@ -33,12 +36,72 @@ const CUMULS: &[(&str, &str)] = &[
     ("DietarySugar", "sugar"), ("DietaryFatTotal", "fat"), ("DietaryFiber", "fiber"), ("DietaryWater", "hydration"),
     ("DietaryFatSaturated", "saturated_fat"), ("DietarySodium", "sodium"), ("DietaryCaffeine", "caffeine"), ("NumberOfAlcoholicBeverages", "alcohol"),
     ("AppleStandTime", "stand_min"), ("TimeInDaylight", "daylight"),
+    ("DistanceCycling", "dist_bike"), ("DistanceSwimming", "dist_swim"), ("SwimmingStrokeCount", "swim_strokes"), ("DistanceDownhillSnowSports", "dist_snow"), ("DistanceCrossCountrySkiing", "dist_xc"),
+    ("DistanceRowing", "dist_row"), ("DistancePaddleSports", "dist_paddle"), ("DistanceSkatingSports", "dist_skate"), ("PushCount", "pushes"), ("DistanceWheelchair", "dist_chair"), ("AppleMoveTime", "move_min"),
+    ("NumberOfTimesFallen", "falls"), ("InhalerUsage", "inhaler"), ("InsulinDelivery", "insulin"), ("DietaryFatMonounsaturated", "mono_fat"), ("DietaryFatPolyunsaturated", "poly_fat"), ("DietaryCholesterol", "cholesterol_in"),
+    ("DietaryVitaminA", "vit_a"), ("DietaryThiamin", "vit_b1"), ("DietaryRiboflavin", "vit_b2"), ("DietaryNiacin", "vit_b3"), ("DietaryPantothenicAcid", "vit_b5"), ("DietaryVitaminB6", "vit_b6"), ("DietaryBiotin", "vit_b8"),
+    ("DietaryFolate", "vit_b9"), ("DietaryVitaminB12", "vit_b12"), ("DietaryVitaminC", "vit_c"), ("DietaryVitaminD", "vit_d"), ("DietaryVitaminE", "vit_e"), ("DietaryVitaminK", "vit_k"), ("DietaryCalcium", "calcium"), ("DietaryIron", "iron"),
+    ("DietaryMagnesium", "magnesium"), ("DietaryPhosphorus", "phosphorus"), ("DietaryPotassium", "potassium"), ("DietaryZinc", "zinc"), ("DietarySelenium", "selenium"), ("DietaryIodine", "iodine"), ("DietaryCopper", "copper"),
+    ("DietaryManganese", "manganese"), ("DietaryMolybdenum", "molybdenum"), ("DietaryChromium", "chromium"), ("DietaryChloride", "chloride"),
+];
+
+/// Alertes et constats : comptés. Les alertes de bruit ou de marche d'un même jour se cumulent.
+const EVENEMENTS: &[(&str, &str)] = &[
+    ("HighHeartRateEvent", "alert_high_hr"), ("LowHeartRateEvent", "alert_low_hr"), ("IrregularHeartRhythmEvent", "alert_irregular"), ("HypertensionEvent", "alert_tension"), ("IntermenstrualBleeding", "spotting"),
+    ("SleepApneaEvent", "alert_apnea"), ("LowCardioFitnessEvent", "alert_cardio"), ("AppleWalkingSteadinessEvent", "alert_steady"), ("AudioExposureEvent", "alert_noise"), ("EnvironmentalAudioExposureEvent", "alert_noise"), ("HeadphoneAudioExposureEvent", "alert_headphone"),
+    ("IrregularMenstrualCycles", "cycle_irregular"), ("InfrequentMenstrualCycles", "cycle_rare"), ("ProlongedMenstrualPeriods", "cycle_long"), ("PersistentIntermenstrualBleeding", "cycle_spotting"), ("BleedingAfterMenopause", "bleed_menopause"),
+    ("BleedingDuringPregnancy", "bleed_pregnancy"), ("BleedingAfterPregnancy", "bleed_after"), ("PregnancyTestResult", "preg_test"), ("ProgesteroneTestResult", "progesterone"), ("SexualActivity", "sex"),
+];
+/// Ce qui dure : noté sur chaque jour de la période.
+const PERIODES: &[(&str, &str)] = &[("Pregnancy", "pregnancy"), ("Lactation", "lactation"), ("Contraceptive", "contraceptive"), ("MenopausalState", "menopause")];
+/// Symptômes de Santé, de 1 (léger) à 3 (fort) ; le plus fort du jour.
+const SYMPTOMES: &[(&str, &str)] = &[
+    ("AbdominalCramps", "s_cramps"),
+    ("Acne", "s_acne"),
+    ("AppetiteChanges", "s_appetite"),
+    ("BladderIncontinence", "s_bladder"),
+    ("Bloating", "s_bloating"),
+    ("BreastPain", "s_breast"),
+    ("ChestTightnessOrPain", "s_chest"),
+    ("Chills", "s_chills"),
+    ("Constipation", "s_constipation"),
+    ("Coughing", "s_cough"),
+    ("Diarrhea", "s_diarrhea"),
+    ("Dizziness", "s_dizzy"),
+    ("DrySkin", "s_dry_skin"),
+    ("Fainting", "s_faint"),
+    ("Fatigue", "s_fatigue"),
+    ("Fever", "s_fever"),
+    ("GeneralizedBodyAche", "s_ache"),
+    ("HairLoss", "s_hair"),
+    ("Headache", "s_headache"),
+    ("Heartburn", "s_heartburn"),
+    ("HotFlashes", "s_hot"),
+    ("LossOfSmell", "s_smell"),
+    ("LossOfTaste", "s_taste"),
+    ("LowerBackPain", "s_back"),
+    ("MemoryLapse", "s_memory"),
+    ("MoodChanges", "s_moods"),
+    ("Nausea", "s_nausea"),
+    ("NightSweats", "s_sweats"),
+    ("PelvicPain", "s_pelvic"),
+    ("RapidPoundingOrFlutteringHeartbeat", "s_palpitations"),
+    ("RunnyNose", "s_nose"),
+    ("ShortnessOfBreath", "s_breath"),
+    ("SinusCongestion", "s_sinus"),
+    ("SkippedHeartbeat", "s_skipped"),
+    ("SleepChanges", "s_sleep_changes"),
+    ("SoreThroat", "s_throat"),
+    ("VaginalDryness", "s_dryness"),
+    ("Vomiting", "s_vomit"),
+    ("Wheezing", "s_wheeze"),
+    ("CervicalMucusQuality", "mucus"),
 ];
 
 /// Statistiques de séance gardées en plus (moyenne).
 const EXTRAS: &[(&str, &str)] = &[
     ("RunningPower", "power"), ("CyclingPower", "power"), ("CyclingCadence", "cadence"), ("RunningStrideLength", "stride"),
-    ("RunningVerticalOscillation", "vosc"), ("RunningGroundContactTime", "gct"), ("WorkoutEffortScore", "effort"),
+    ("RunningVerticalOscillation", "vosc"), ("RunningGroundContactTime", "gct"), ("WorkoutEffortScore", "effort"), ("EstimatedWorkoutEffortScore", "effort_estime"), ("RowingSpeed", "avg_speed"), ("PaddleSportsSpeed", "avg_speed"), ("CrossCountrySkiingSpeed", "avg_speed"),
 ];
 
 fn cherche(t: &[(&str, &'static str)], k: &str) -> Option<&'static str> {
@@ -53,6 +116,11 @@ fn sport(apple: &str) -> &'static str {
         "Basketball" => "basketball", "Tennis" => "tennis", "Badminton" => "badminton", "Climbing" => "climbing",
         "Boxing" | "MartialArts" | "Kickboxing" => "boxing", "Dance" | "SocialDance" | "CardioDance" => "dancing",
         "DownhillSkiing" | "CrossCountrySkiing" => "skiing", "SkatingSports" => "roller", "PaddleSports" => "kayak",
+        "Snowboarding" => "snowboard", "SnowSports" => "skiing", "Golf" => "golf", "Volleyball" => "volleyball", "Handball" => "handball", "Rugby" => "rugby", "AmericanFootball" => "football_us", "Hockey" => "hockey", "TableTennis" => "table_tennis",
+        "Squash" | "Racquetball" => "squash", "Pickleball" => "padel", "Gymnastics" => "gymnastics", "CoreTraining" | "Barre" => "core", "Flexibility" | "Cooldown" | "PreparationAndRecovery" => "stretching", "Stairs" | "StairClimbing" | "StepTraining" => "stairs",
+        "JumpRope" => "jump_rope", "MindAndBody" | "TaiChi" => "tai_chi", "MixedCardio" | "CrossTraining" => "cardio", "WaterFitness" => "aquagym", "WaterPolo" => "water_polo", "SurfingSports" => "surf", "Sailing" => "sailing", "WaterSports" => "water",
+        "EquestrianSports" => "riding", "Fencing" => "fencing", "Archery" => "archery", "TrackAndField" => "athletics", "Wrestling" => "boxing", "Play" => "play", "FitnessGaming" => "fitness_game", "WheelchairWalkPace" | "WheelchairRunPace" => "wheelchair", "HandCycling" => "handbike",
+        "Baseball" | "Softball" => "baseball", "Cricket" => "cricket", "Bowling" => "bowling", "Curling" => "curling", "Fishing" => "fishing", "Hunting" => "hunting", "UnderwaterDiving" => "diving", "SwimBikeRun" => "triathlon",
         _ => "other",
     }
 }
@@ -61,7 +129,7 @@ fn sport(apple: &str) -> &'static str {
 fn convertit(cle: &str, unite: &str, v: f64) -> Option<f64> {
     let pourcent = crate::mesures::de(cle).is_some_and(|m| m.unite == "%");
     let r = match unite {
-        "kg" | "count" | "count/min" | "ms" | "mmHg" | "degC" | "min" | "kcal" | "Cal" | "g" | "mg" | "W" | "m" | "cm" | "L" | "mmol/L" | "km/hr" | "km/h" | "m/s" | "dBASPL" | "dB" => v,
+        "kg" | "count" | "count/min" | "ms" | "mmHg" | "degC" | "min" | "kcal" | "Cal" | "g" | "mg" | "W" | "m" | "cm" | "L" | "mmol/L" | "km/hr" | "km/h" | "m/s" | "dBASPL" | "dB" | "dBHL" | "mcg" | "IU" | "L/min" | "mcS" => v,
         "lb" => v * 0.453_592_37,
         "%" => if pourcent { v * 100.0 } else { v },
         "degF" => (v - 32.0) / 1.8,
@@ -119,6 +187,10 @@ pub struct Lu {
     pub taille_cm: Option<f64>,
     pub naissance: Option<NaiveDate>,
     pub sexe: Option<crate::sante::Sexe>,
+    pub fauteuil: Option<bool>,
+    pub groupe_sanguin: Option<String>,
+    /// Séances de musculation notées sur l'iPhone (`muscu.rs`).
+    pub muscu: Option<Vec<crate::muscu::Entrainement>>,
     /// Ressenti noté sur l'iPhone : absent de l'envoi, rien ne change ; liste vide, l'ancienne est effacée.
     pub ressentis: Option<Vec<crate::bienetre::Ressenti>>,
     pub objectifs_semaine: Vec<crate::bienetre::Objectif>,
@@ -145,6 +217,7 @@ pub fn lit_xml(xml: &[u8]) -> Result<Lu> {
     let mut cumuls: HashMap<(&'static str, NaiveDate, String), f64> = HashMap::new();
     let mut base: HashMap<(NaiveDate, String), f64> = HashMap::new();
     let mut regles: HashMap<NaiveDate, f64> = HashMap::new();
+    let mut forts: HashMap<(&'static str, NaiveDate), f64> = HashMap::new();
     let mut sommeil: HashMap<(NaiveDate, String), Vec<(i64, i64, u8)>> = HashMap::new();
     let mut seance: Option<Seance> = None;
     let mut buf_ok = false;
@@ -170,12 +243,15 @@ pub fn lit_xml(xml: &[u8]) -> Result<Lu> {
             b"Me" => {
                 lu.naissance = a.get("HKCharacteristicTypeIdentifierDateOfBirth").and_then(|d| d.parse().ok());
                 lu.sexe = match a.get("HKCharacteristicTypeIdentifierBiologicalSex").map(String::as_str) { Some("HKBiologicalSexMale") => Some(crate::sante::Sexe::Homme), Some("HKBiologicalSexFemale") => Some(crate::sante::Sexe::Femme), _ => None };
+                lu.fauteuil = a.get("HKCharacteristicTypeIdentifierWheelchairUse").map(|v| v == "HKWheelchairUseYes");
+                lu.groupe_sanguin = a.get("HKCharacteristicTypeIdentifierBloodType").filter(|g| g.len() <= 3).cloned();
             }
+            b"Muscu" => lu.muscu = Some(a.get("json").and_then(|t| serde_json::from_str(t).ok()).unwrap_or_default()),
             b"Ressentis" => lu.ressentis = Some(vec![]),
             b"Ressenti" => if let Some(l) = lu.ressentis.as_mut().filter(|l| l.len() < 50_000) {
                 let n = |k: &str| a.get(k).and_then(|v| v.parse().ok());
                 l.extend(crate::bienetre::Ressenti { id: a.get("id").cloned().unwrap_or_default(), t: a.get("t").and_then(|v| v.parse().ok()).unwrap_or(0), humeur: n("humeur"), energie: n("energie"), stress: n("stress"), courbatures: n("courbatures"),
-                    note: a.get("note").cloned().unwrap_or_default(), calme: f("calme").unwrap_or(0.0) }.propre());
+                    marques: a.get("marques").map(|m| m.split('|').map(str::to_string).collect()).unwrap_or_default(), note: a.get("note").cloned().unwrap_or_default(), calme: f("calme").unwrap_or(0.0) }.propre());
             },
             b"ObjectifSemaine" => if let (Some(lundi), Some(cle), Some(cible), Some(choisi)) = (a.get("lundi").and_then(|d| d.parse().ok()), a.get("cle").cloned(), f("cible"), a.get("choisi").and_then(|v| v.parse().ok())) {
                 lu.objectifs_semaine.push(crate::bienetre::Objectif { lundi, cle, cible, choisi });
@@ -222,11 +298,6 @@ pub fn lit_xml(xml: &[u8]) -> Result<Lu> {
                         };
                         sommeil.entry((jour_de_nuit(fin), source)).or_default().push((debut.timestamp(), fin.timestamp(), phase));
                     }
-                    "HighHeartRateEvent" => compte("alert_high_hr", 1.0),
-                    "LowHeartRateEvent" => compte("alert_low_hr", 1.0),
-                    "IrregularHeartRhythmEvent" => compte("alert_irregular", 1.0),
-                    "HypertensionEvent" => compte("alert_tension", 1.0),
-                    "IntermenstrualBleeding" => compte("spotting", 1.0),
                     "AppleStandHour" => if valeur.ends_with("Stood") { compte("stand_hours", 1.0) },
                     "OvulationTestResult" => if valeur.ends_with("Positive") || valeur.ends_with("LuteinizingHormoneSurge") { compte("ovulation_positive", 1.0) },
                     "MenstrualFlow" => {
@@ -240,6 +311,15 @@ pub fn lit_xml(xml: &[u8]) -> Result<Lu> {
                         if valeur == "atrialFibrillation" { compte("ecg_afib", 1.0); }
                     }
                     "StateOfMind" => if let Ok(v) = valeur.parse::<f64>() { moyennes.entry(("mood", jour)).or_default().ajoute(v * 100.0) },
+                    "ToothbrushingEvent" | "HandwashingEvent" => if let Some(fin) = instant(a.get("endDate")) { compte(if t.ends_with("ToothbrushingEvent") { "toothbrush" } else { "handwash" }, (fin - debut).num_seconds().max(0) as f64 / 60.0) },
+                    // Les mots exacts d'Apple seulement : « Lactation » ne se confond avec rien
+                    k if cherche(EVENEMENTS, k).is_some() => compte(cherche(EVENEMENTS, k).unwrap(), 1.0),
+                    k if cherche(SYMPTOMES, k).is_some() => if let Some(v) = valeur.parse::<f64>().ok().filter(|v| (1.0..=5.0).contains(v)) { let g = forts.entry((cherche(SYMPTOMES, k).unwrap(), jour)).or_default(); *g = g.max(v); },
+                    k if cherche(PERIODES, k).is_some() => {
+                        // Sans fin notée, jusqu'à aujourd'hui ; jamais plus loin, ni plus de dix ans
+                        let fin = instant(a.get("endDate")).map(|f| f.date_naive()).unwrap_or(jour).min(Local::now().date_naive());
+                        for d in jour.iter_days().take_while(|d| *d <= fin).take(3700) { forts.insert((cherche(PERIODES, k).unwrap(), d), 1.0); }
+                    }
                     autre => {
                         let Some(v) = valeur.parse::<f64>().ok().filter(|v| v.is_finite()) else { continue };
                         let t = autre.trim_start_matches(Q);
@@ -288,7 +368,7 @@ pub fn lit_xml(xml: &[u8]) -> Result<Lu> {
                 let (Some(s), Some(t)) = (seance.as_mut(), a.get("type")) else { continue };
                 match t.trim_start_matches(Q) {
                     "ActiveEnergyBurned" => s.kcal = f("sum").and_then(|v| convertit("", unite, v)).or(s.kcal),
-                    "DistanceWalkingRunning" | "DistanceCycling" | "DistanceSwimming" | "DistanceDownhillSnowSports" => s.distance = f("sum").and_then(|v| convertit("distance", unite, v)).or(s.distance),
+                    "DistanceWalkingRunning" | "DistanceCycling" | "DistanceSwimming" | "DistanceDownhillSnowSports" | "DistanceCrossCountrySkiing" | "DistanceRowing" | "DistancePaddleSports" | "DistanceSkatingSports" | "DistanceWheelchair" => s.distance = f("sum").and_then(|v| convertit("distance", unite, v)).or(s.distance),
                     "HeartRate" => { s.fc_moy = f("average").or(s.fc_moy); s.fc_max = f("maximum").or(s.fc_max); }
                     "RunningSpeed" | "CyclingSpeed" => if let Some(v) = f("maximum") {
                         s.extras.insert("max_speed".into(), match unite { "m/s" => v * 3.6, "mi/hr" => v * 1.609_344, _ => v });
@@ -307,6 +387,7 @@ pub fn lit_xml(xml: &[u8]) -> Result<Lu> {
     let mut pose = |cle: &str, j: NaiveDate, v: f64| if v.is_finite() { lu.jeu.jours.entry(cle.into()).or_default().insert(j, v); };
     for ((cle, j), m) in moyennes { pose(cle, j, m.somme / m.n); }
     for (j, m) in coeur { pose("hr_avg", j, m.somme / m.n); pose("hr_min", j, m.min); pose("hr_max", j, m.max); }
+    for ((cle, j), v) in forts { pose(cle, j, v); }
     for (j, v) in regles { pose("menstruation", j, v); }
     // Cumuls : l'appareil qui a la plus grande valeur du jour ; calories totales = actives + base du même appareil
     let mut mieux: HashMap<(&'static str, NaiveDate), (f64, String)> = HashMap::new();
@@ -512,5 +593,32 @@ mod tests {
         assert_eq!(p.len(), 1);
         assert_eq!((p[0].alt, p[0].fc), (Some(450.5), Some(140.0)));
         assert!(p[0].t.is_some());
+    }
+
+    /// Ce que Santé sait d'autre : symptômes, alertes, vitamines, effort, fauteuil, audition.
+    #[test]
+    fn le_reste_de_sante() {
+        let x = r#"<HealthData><Me HKCharacteristicTypeIdentifierWheelchairUse="HKWheelchairUseYes" HKCharacteristicTypeIdentifierBloodType="O+"/>
+<DayStat type="HKQuantityTypeIdentifierDietaryVitaminD" date="2026-12-20" unit="mcg" sourceName="Santé" sum="12"/>
+<DayStat type="HKQuantityTypeIdentifierDietaryIron" date="2026-12-20" unit="mg" sourceName="Santé" sum="9"/>
+<DayStat type="HKQuantityTypeIdentifierPushCount" date="2026-12-20" unit="count" sourceName="Santé" sum="1500"/>
+<Record type="HKCategoryTypeIdentifierHeadache" sourceName="Santé" unit="" startDate="2026-12-20 09:00:00 +0100" endDate="2026-12-20 10:00:00 +0100" value="1"/>
+<Record type="HKCategoryTypeIdentifierHeadache" sourceName="Santé" unit="" startDate="2026-12-20 19:00:00 +0100" endDate="2026-12-20 20:00:00 +0100" value="3"/>
+<Record type="HKCategoryTypeIdentifierSleepApneaEvent" sourceName="Apple Watch" unit="" startDate="2026-12-20 09:00:00 +0100" endDate="2026-12-20 10:00:00 +0100" value="x"/>
+<Record type="HKCategoryTypeIdentifierPregnancy" sourceName="Santé" unit="" startDate="2026-12-18 12:00:00 +0100" endDate="2026-12-21 12:00:00 +0100" value="x"/>
+<Record type="AudiogramLeft" sourceName="Santé" unit="dBHL" startDate="2026-12-20 09:00:00 +0100" endDate="2026-12-20 09:00:00 +0100" value="18"/>
+<Record type="HKQuantityTypeIdentifierPeakExpiratoryFlowRate" sourceName="Santé" unit="L/min" startDate="2026-12-20 09:00:00 +0100" endDate="2026-12-20 09:00:00 +0100" value="480"/>
+<Workout workoutActivityType="HKWorkoutActivityTypeRowing" sourceName="Apple Watch" startDate="2026-12-20 18:00:00 +0100" endDate="2026-12-20 18:40:00 +0100"><WorkoutStatistics type="HKQuantityTypeIdentifierWorkoutEffortScore" unit="appleEffortScore" average="7"/><WorkoutStatistics type="HKQuantityTypeIdentifierDistanceRowing" unit="m" sum="6000"/></Workout></HealthData>"#;
+        let lu = lit_xml(x.as_bytes()).unwrap();
+        let j = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+        let v = |c: &str| lu.jeu.jours.get(c).and_then(|s| s.get(&j)).copied();
+        assert_eq!([v("vit_d"), v("iron"), v("pushes"), v("s_headache"), v("alert_apnea"), v("hearing_left"), v("peak_flow")], [Some(12.0), Some(9.0), Some(1500.0), Some(3.0), Some(1.0), Some(18.0), Some(480.0)]);
+        assert_eq!((lu.jeu.jours["pregnancy"].len(), lu.fauteuil, lu.groupe_sanguin.as_deref()), (4, Some(true), Some("O+")));
+        let s = lu.jeu.seances.values().next().unwrap();
+        assert_eq!((s.extras["effort"], s.distance), (7.0, Some(6000.0)));
+        // Toute mesure lue a un nom, et toute clé n'existe qu'une fois
+        for c in MOYENNES.iter().chain(CUMULS).chain(EVENEMENTS).chain(SYMPTOMES).chain(PERIODES).map(|x| x.1).filter(|c| *c != "montre") { assert!(crate::mesures::de(c).is_some(), "{c}"); }
+        let u: std::collections::HashSet<_> = crate::mesures::MESURES.iter().map(|m| m.cle).collect();
+        assert_eq!(u.len(), crate::mesures::MESURES.len());
     }
 }

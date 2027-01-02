@@ -12,7 +12,7 @@ struct Racine: View {
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-ouvre"), i + 1 < a.count {
             let x = a[i + 1].split(separator: ":").map(String.init)
-            switch x[0] { case "mesure": return [.mesure(x[1])]; case "famille": return [.famille(x[1])]; case "nuit": return [.nuit]; case "analyses": return [.analyses]; case "sport": return [.sport]; case "repas": return [.repas]; case "forme": return [.forme]; case "bouger": return [.bouger]; case "sang": return [.sang]; case "conseils": return [.conseils]; case "traitements": return [.traitements]; case "medicaments": return [.medicaments]; case "montre": return [.montre]; default: break }
+            switch x[0] { case "mesure": return [.mesure(x[1])]; case "famille": return [.famille(x[1])]; case "nuit": return [.nuit]; case "analyses": return [.analyses]; case "sport": return [.sport]; case "repas": return [.repas]; case "forme": return [.forme]; case "bouger": return [.bouger]; case "sang": return [.sang]; case "conseils": return [.conseils]; case "traitements": return [.traitements]; case "medicaments": return [.medicaments]; case "montre": return [.montre]; case "muscu": return [.muscu]; default: break }
         }
         #endif
         return []

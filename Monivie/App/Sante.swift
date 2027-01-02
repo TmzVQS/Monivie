@@ -59,6 +59,7 @@ struct SanteAbsente: View {
         } else if m.etat == .aAutoriser {
             Carte(titre: "Votre santé, en clair", symbole: "heart.text.square.fill", couleur: .monivie) {
                 Text("Moni-vie lit Santé et vous dit simplement où vous en êtes : sommeil, cœur, activité, repas. Tout est calculé sur cet \(appareil), rien ne part sur Internet.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("Dans la fenêtre qui s'ouvre, choisissez « Sélectionner les rubriques » en haut, puis « Toutes les données » : avec 30 jours seulement, Moni-vie ne peut pas vous comparer à votre habitude.").font(.subheadline).fixedSize(horizontal: false, vertical: true)
                 Button { Task { await m.autorise() } } label: { Text("Autoriser Santé").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
             }
         } else {

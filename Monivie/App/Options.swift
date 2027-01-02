@@ -154,6 +154,7 @@ struct PageRappels: View {
 
 struct PageConfidentialite: View {
     @Environment(AppModel.self) private var app
+    @AppStorage("questionnaires") private var questionnaires = false
     @AppStorage("partageRessenti") private var partage = false
     @State private var demande: String?
     private var m: Modele { .ici }
@@ -168,6 +169,7 @@ struct PageConfidentialite: View {
             }.font(.subheadline)
             if app.liens.contains(where: { $0.target == .mac }) { Section { Toggle("Envoyer mes ressentis à mon Mac", isOn: $partage) } footer: { Text("Coupé, le Mac efface sa copie au prochain envoi fait par l'appli.") } }
             Section { Toggle("Suivi du cycle menstruel", isOn: $app.cycle) } footer: { Text("Règles, ovulation, température basale. Santé demandera l'accès au prochain envoi.") }
+            if #available(iOS 18.0, *) { Section { Toggle("Lire mes questionnaires de moral", isOn: $questionnaires) } footer: { Text("Les questionnaires d'anxiété et de dépression remplis dans Santé. Santé demandera l'accès à la prochaine lecture. Ils vont aussi sur votre Mac s'il est relié.") } }
             if base.installee { Section { Toggle("Actualiser la base des médicaments", isOn: $base.auto) } footer: { Text("Une fois par semaine au plus, en Wi-Fi, quand vous ouvrez les traitements. Ruptures et alertes restent ainsi à jour.") } }
             Section {
                 Button("Relire toute l'app Santé…") { demande = "relire" }

@@ -99,11 +99,13 @@ public struct ExportBuilder {
     }
 
     /// Date de naissance et sexe, écrits comme dans l'export d'Apple Santé (pour DomoTech sur Mac et l'affichage ici, jamais pour Android).
-    public mutating func me(birth: DateComponents?, male: Bool?) {
+    public mutating func me(birth: DateComponents?, male: Bool?, wheelchair: Bool? = nil, blood: String? = nil) {
         var s = "<Me"
         // Trois nombres, sans passer par une heure : un changement de fuseau ne décale pas l'anniversaire
         if let b = birth, let a = b.year, let m = b.month, let j = b.day { s += String(format: " HKCharacteristicTypeIdentifierDateOfBirth=\"%04d-%02d-%02d\"", a, m, j) }
         if let male { s += " HKCharacteristicTypeIdentifierBiologicalSex=\"HKBiologicalSex\(male ? "Male" : "Female")\"" }
+        if let wheelchair { s += " HKCharacteristicTypeIdentifierWheelchairUse=\"HKWheelchairUse\(wheelchair ? "Yes" : "No")\"" }
+        if let blood { s += " HKCharacteristicTypeIdentifierBloodType=\"\(Self.escape(blood))\"" }
         if s != "<Me" { out += s + "/>\n" }
     }
 

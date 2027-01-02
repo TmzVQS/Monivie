@@ -66,6 +66,8 @@ pub fn effort(s: &Seance, repos: f64, max: f64) -> f64 {
     let min = ((s.fin - s.debut) as f64 / 60_000.0).clamp(0.0, 1440.0);
     let i = match s.fc_moy {
         Some(f) if f > repos && max > repos + 20.0 => ((f - repos) / (max - repos)).clamp(0.0, 1.0),
+        // Sans pouls, l'effort noté par la personne (de 1 à 10)
+        _ if s.extras.contains_key("effort") => (s.extras["effort"] / 10.0).clamp(0.1, 1.0),
         _ => match s.sport.as_str() { "walking" | "yoga" | "pilates" => 0.3, "hiking" | "strength" | "weightlifting" | "badminton" => 0.45, "running" | "trail" | "hiit" | "boxing" | "football" | "basketball" => 0.7, _ => 0.55 },
     };
     min * i * 0.64 * (1.92 * i).exp()
@@ -229,6 +231,8 @@ fn faits(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Vec<Value> {
 /// Mesures déduites, absentes de la table.
 fn mesure(cle: &str) -> Option<(String, Box<dyn Fn(f64) -> String>)> {
     let heure = |x: f64| { let t = (x.round() as i64).rem_euclid(1440); format!("{} h {:02}", t / 60, t % 60) };
+    if let Some(n) = cle.strip_prefix("m:") { return Some((n.to_string(), Box::new(|x| num(x, 0)))); }
+    if cle.starts_with("s_") { let m = mesures::de(cle)?; return Some((m.nom.to_string(), Box::new(|x| format!("{} % des jours", num(x * 100.0, 0))))); }
     Some(match cle {
         "charge" => ("Charge d'entraînement".into(), Box::new(|x| num(x, 0))),
         "coucher" => ("Heure du coucher".into(), Box::new(heure)),
@@ -280,6 +284,12 @@ const LIENS: &[(&str, &str, u64, &str, &str)] = &[
     ("daylight", "r_energie", 0, "Les jours passés dehors", "les jours surtout à l'intérieur"),
     ("sleep_total", "r_energie", 0, "Après une longue nuit", "après une nuit courte"),
     ("sleep_total", "r_stress", 0, "Après une longue nuit", "après une nuit courte"),
+    ("sleep_total", "s_headache", 0, "Après une longue nuit", "après une nuit courte"),
+    ("sleep_total", "s_fatigue", 0, "Après une longue nuit", "après une nuit courte"),
+    ("alcohol", "s_headache", 1, "Le lendemain d'un soir avec alcool", "sans alcool la veille"),
+    ("caffeine", "s_headache", 0, "Les jours riches en caféine", "les jours avec peu de caféine"),
+    ("r_stress", "s_headache", 0, "Les jours de stress", "les jours plus calmes"),
+    ("active_min", "s_fatigue", 1, "Après une journée active", "après une journée calme"),
     ("charge", "r_courbatures", 1, "Le lendemain d'un gros entraînement", "sans gros entraînement la veille"),
 ];
 
@@ -320,6 +330,8 @@ fn sans_tendance(s: &Serie) -> Serie { s.iter().map(|(d, v)| (*d, v - moyenne(&p
 /// idée, et la fatigue normale du lendemain d'un entraînement ne décourage pas de bouger.
 fn juge(a: &str, sens: i8, hausse: bool) -> Value {
     let bien = hausse == (sens > 0);
+    // Un remède ou un plaisir à risque n'est jamais conseillé ; être malade ou en voyage n'est pas une faute
+    if let Some(m) = a.strip_prefix("m:") { return if sens == 0 || (bien && crate::bienetre::RISQUES.contains(&m)) || (!bien && crate::bienetre::SUBIS.contains(&m)) { Value::Null } else { json!(bien) }; }
     if sens == 0 || a == "energy_in" || (bien && ["alcohol", "caffeine", "sugar", "coucher", "diner"].contains(&a)) || (!bien && a == "charge") { Value::Null } else { json!(bien) }
 }
 
@@ -331,13 +343,19 @@ pub fn liens(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Vec<Value> {
         // Aujourd'hui n'est pas fini
         let mut s: Serie = j.get(k)?.range(du..auj).map(|(d, v)| (*d, *v)).collect();
         // Pas d'alcool, de séance ou de caféine notés un jour suivi : c'est zéro, pas une absence
+        // Un symptôme : présent ou non, à partir du premier jour où il a été noté
+        if k.starts_with("s_") { let premier = *s.keys().next()?; for v in s.values_mut() { *v = 1.0; } for d in j.get("steps")?.range(premier..auj).map(|x| *x.0) { s.entry(d).or_insert(0.0); } }
         let temoin = match k { "alcohol" | "caffeine" => Some("energy_in"), "charge" | "mindful_min" | "active_min" => Some("steps"), _ => None };
         if let Some(t) = temoin.and_then(|t| j.get(t)) { for d in t.range(du..auj).map(|x| *x.0) { s.entry(d).or_insert(0.0); } }
         Some(s)
     };
     let mut l: Vec<L> = vec![];
     let mut essais = 0usize;
-    for &(a, b, dec, haut, bas) in LIENS {
+    // Ce que la personne note elle-même : la nuit et le lendemain, face aux autres jours notés
+    let vfc = crate::tableau::vfc(j, auj);
+    let notes: Vec<(&str, String)> = j.keys().filter_map(|k| Some((k.as_str(), format!("Après « {} »", k.strip_prefix("m:")?)))).collect();
+    let perso = notes.iter().flat_map(|(k, h)| [("sleep_total", 1), ("sleep_deep", 1), ("hr_resting", 1), (vfc, 1), ("r_energie", 1), ("mood", 1)].into_iter().map(move |(b, d)| (*k, b, d as u64, h.as_str(), "après les autres jours notés")));
+    for (a, b, dec, haut, bas) in LIENS.iter().copied().chain(perso) {
         let (Some(sa), Some(sb)) = (recente(a), recente(b)) else { continue };
         for (k, s) in [(a, &sa), (b, &sb)] { plats.entry(k).or_insert_with(|| sans_tendance(s)); }
         let couples: Vec<(NaiveDate, f64, f64)> = sa.iter().filter_map(|(d, x)| Some((*d, *x, *sb.get(&(*d + Days::new(dec)))?))).collect();
@@ -353,7 +371,7 @@ pub fn liens(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Vec<Value> {
         // Tiers haut contre tiers bas ; « avec » contre « sans » quand c'est souvent zéro
         let mut t: Vec<f64> = couples.iter().map(|c| c.1).collect();
         t.sort_by(f64::total_cmp);
-        let zeros = t.iter().filter(|x| **x == 0.0).count() * 3 >= t.len();
+        let zeros = a.starts_with("m:") || t.iter().filter(|x| **x == 0.0).count() * 3 >= t.len();
         let (sb_, sh) = if zeros { (0.0, f64::MIN_POSITIVE) } else { (t[t.len() / 3], t[t.len() * 2 / 3]) };
         let (h, z): (Vec<f64>, Vec<f64>) = (couples.iter().filter(|c| c.1 >= sh).map(|c| c.2).collect(), couples.iter().filter(|c| c.1 <= sb_).map(|c| c.2).collect());
         if h.len() < 10 || z.len() < 10 || sh <= sb_ { continue; }

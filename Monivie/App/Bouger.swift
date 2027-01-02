@@ -8,6 +8,7 @@ struct PageBouger: View {
         let r = Modele.ici.soin
         Defile(couleur: Teinte.bouge) {
             CarteJournee(j: r.journee)
+            if !r.vie.reserve.nul { CarteReserve(r: r.vie.reserve).demie() }
             if !r.objectif.nul { CarteObjectif(o: r.objectif).demie() }
             CarteBilanSemaine(s: r.semaine).demie()
             if !r.calmes.nul { CarteCalmes(c: r.calmes).demie() }
@@ -44,6 +45,15 @@ struct BienEtre: View {
         .confirmationDialog("Effacer tous vos moments notés ? Ils n'existent nulle part ailleurs.", isPresented: $efface, titleVisibility: .visible) {
             Button("Tout effacer", role: .destructive) { Task { await Modele.ici.fait("ressenti.efface", dit: "Tout est effacé.") } }
         }
+    }
+}
+
+/// Le carnet de musculation.
+struct PageMuscu: View {
+    @State private var r = J()
+    var body: some View {
+        Defile(couleur: Teinte.bouge) { if r.nul { ProgressView().frame(maxWidth: .infinity) } else { ContenuMuscu(r: r) } }.navigationTitle("Musculation")
+            .task(id: Modele.ici.version) { if let x = await Moteur.page("muscu") { r = x } }
     }
 }
 

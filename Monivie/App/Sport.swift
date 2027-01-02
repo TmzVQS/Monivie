@@ -49,6 +49,7 @@ struct Sport: View {
                 if r.seances.l.isEmpty { Text("Aucune séance sur cette période.").foregroundStyle(.secondary) }
                 LazyVStack(spacing: 10) { ForEach(r.seances.l, id: \.id.t) { s in LigneSeance(s: s); if s.id.t != r.seances.l.last?.id.t { Divider() } } }
             }
+            NavigationLink(value: Lieu.muscu) { Entree(titre: "Musculation", texte: "Votre carnet : séries, charges et progrès", symbole: "dumbbell.fill", couleur: Teinte.bouge) }.buttonStyle(.carte)
             if !records.l.isEmpty {
                 TitreGroupe("Records")
                 ForEach(records.l.prefix(6), id: \.sport.t) { x in
@@ -113,6 +114,7 @@ struct Repas: View {
                     if x.sucres.n > 0 { kpi("Sucres", x.sucres.n, a.sucres.d, "g", 0) }
                 }
             }
+            if !Modele.ici.soin.vie.micro.nul { CarteMicro(m: Modele.ici.soin.vie.micro).demie() }
             if !r.repas.l.isEmpty {
                 TitreGroupe(periode == "day" ? "Au menu" : "Par repas")
                 ForEach(r.repas.l, id: \.nom.t) { p in

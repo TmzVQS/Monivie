@@ -78,8 +78,9 @@ pub fn reperes(v: &Vue, j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Value {
     let kg = |x: f64| format!("{} kg", num(x, 1));
     let mut l: Vec<R> = vec![];
 
+    let enceinte = v.jours.get("pregnancy").is_some_and(|s| s.contains_key(&auj));
     if adulte {
-        if let Some(i) = imc(v, j, auj) {
+        if !enceinte && let Some(i) = imc(v, j, auj) {
             let a = age.unwrap_or(40);
             let bas = plancher(a);
             // Après 70 ans, un léger surpoids n'est pas à corriger : maigrir y fait perdre du muscle
@@ -105,12 +106,12 @@ pub fn reperes(v: &Vue, j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Value {
                 texte: if i < bas { "Poids insuffisant pour votre taille : à voir avec votre médecin.".into() } else if i >= 30.0 { "Au-dessus de 30 : votre médecin peut chercher ce qui freine et vous accompagner.".into() } else if i >= haut { "Un peu au-dessus. Le tour de taille dit mieux si cela compte pour vous : les muscles pèsent aussi.".into() } else { "Dans la zone conseillée.".into() },
                 pourquoi: "C'est le poids divisé par la taille au carré. Il ne distingue pas le muscle de la graisse : un sportif peut dépasser 25 sans souci.".into(), v: i, bas: Some(bas), haut: (a < 70).then_some(24.9), echelle: (15.0, 35f64.max(i + 1.0)) });
         }
-        if let Some((_, x)) = dernier(j, "waist", auj, 180).map(|(d, x)| (d, x.round())) && let Some((haut, dou)) = s.map(|s| (if s == 0 { 94.0 } else { 80.0 }, if s == 0 { "pour un homme" } else { "pour une femme" })).or(t.map(|t| ((t / 2.0).floor(), "la moitié de votre taille"))) {
+        if !enceinte && let Some((_, x)) = dernier(j, "waist", auj, 180).map(|(d, x)| (d, x.round())) && let Some((haut, dou)) = s.map(|s| (if s == 0 { 94.0 } else { 80.0 }, if s == 0 { "pour un homme" } else { "pour une femme" })).or(t.map(|t| ((t / 2.0).floor(), "la moitié de votre taille"))) {
             l.push(R { cle: "waist", famille: "corps", nom: "Tour de taille", valeur: format!("{} cm", num(x, 0)), cible: format!("{} cm au plus", num(haut, 0)), etat: if x <= haut { BIEN } else { VISER },
                 texte: if x <= haut { "Sous le repère.".into() } else { format!("{} cm de trop : bouger chaque jour agit d'abord sur cette graisse-là.", num(x - haut, 0)) },
                 pourquoi: format!("Repère : {dou}. La graisse du ventre pèse plus sur le cœur que le poids lui-même. Mesurez entre la dernière côte et le haut de la hanche, sans serrer."), v: x, bas: None, haut: Some(haut), echelle: (haut * 0.7, (haut * 1.3).max(x + 2.0)) });
         }
-        if let (Some(a), Some(s), Some((_, x))) = (age, s, dernier(j, "fat_ratio", auj, 90)) {
+        if !enceinte && let (Some(a), Some(s), Some((_, x))) = (age, s, dernier(j, "fat_ratio", auj, 90)) {
             let (x, (bas, haut)) = (dixieme(x), GRAISSE[s][if a < 40 { 0 } else if a < 60 { 1 } else { 2 }]);
             l.push(R { cle: "fat_ratio", famille: "corps", nom: "Masse grasse", valeur: ecrit("fat_ratio", x), cible: format!("{bas} à {haut} %"), etat: if (bas..=haut).contains(&x) { BIEN } else { VISER },
                 texte: if x < bas { "Plutôt basse. Ne cherchez pas à descendre, et parlez-en à votre médecin si vous êtes souvent fatigué.".into() } else if x > haut { "Au-dessus du repère : musculation et marche la font baisser en gardant le muscle.".into() } else { "Dans le repère de votre âge.".into() },
@@ -138,7 +139,7 @@ pub fn reperes(v: &Vue, j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Value {
                 texte: if n >= 300.0 { "Deux fois le minimum conseillé.".into() } else if n >= 150.0 { "Le minimum est atteint. Jusqu'à 300 minutes, les bienfaits augmentent encore.".into() } else { format!("Encore {} minutes par semaine, soit environ {} par jour.", num(150.0 - n, 0), num(((150.0 - n) / 7.0).ceil(), 0)) },
                 pourquoi: "Les minutes où vous bougez au moins comme en marchant d'un bon pas.".into(), v: n, bas: Some(150.0), haut: None, echelle: (0.0, 320f64.max(n * 1.05)) });
         }
-        if let Some(x) = moy("steps") {
+        if !v.fauteuil && let Some(x) = moy("steps") {
             l.push(R { cle: "steps", famille: "activite", nom: "Pas", valeur: format!("{} par jour", num(x, 0)), cible: "7 000 ou plus".into(), etat: if x >= 7000.0 { BIEN } else { VISER },
                 texte: if x >= 7000.0 { "L'essentiel des bienfaits est là. 10 000 n'est pas une obligation.".into() } else { format!("Encore {} par jour. Ajoutez-en 1 000 à la fois, soit dix minutes de marche.", num(7000.0 - x, 0)) },
                 pourquoi: "Dans les grandes études, l'essentiel du bénéfice est atteint vers 7 000 pas par jour.".into(), v: x, bas: Some(7000.0), haut: None, echelle: (0.0, 14000f64.max(x * 1.05)) });
@@ -178,6 +179,7 @@ pub fn reperes(v: &Vue, j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Value {
     }
     if adulte && t.is_none() { manque.push(format!("Votre taille manque pour calculer le poids conseillé. {ou}.")); }
     if adulte && poids.is_none() { manque.push(if j.get("weight").is_some_and(|s| !s.is_empty()) { "Votre dernière pesée a plus de trois mois : pesez-vous pour avoir un repère juste.".into() } else { "Aucun poids dans Santé : notez-le dans l'app Santé, ou utilisez une balance reliée.".into() }); }
+    if enceinte { manque.push("Grossesse en cours : les repères de poids et de corpulence ne s'appliquent pas. Votre sage-femme ou votre médecin suit votre poids.".into()); }
     if !adulte { manque = vec!["Ces repères sont faits pour les adultes. Avant 18 ans, le poids et le cœur se jugent avec des courbes d'âge : demandez à votre médecin.".into()]; }
 
     l.sort_by_key(|r| match r.etat { MEDECIN => 0, VISER => 1, _ => 2 });
