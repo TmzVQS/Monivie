@@ -27,6 +27,8 @@ struct CarteProfil: View {
         Carte(titre: "D'après votre profil dans Santé", symbole: "person.crop.circle.fill", couleur: .monivie, aide: "Ces repères dépendent de votre âge, de votre sexe, de votre taille et de votre poids. Une erreur ici fausse tout le reste : corrigez-la dans l'app Santé (votre photo › Détails de santé), puis rouvrez Moni-vie.") {
             if !l.isEmpty { Text(l.joined(separator: " · ").maj).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true) }
             if f.total.i > 0 { Text("\(f.atteints.i) repère\(f.atteints.i > 1 ? "s" : "") sur \(f.total.i) atteint\(f.atteints.i > 1 ? "s" : "").").foregroundStyle(.secondary) }
+            Text("Une erreur ? Ces chiffres viennent de l'app Santé : touchez votre photo, puis Détails de santé (âge, sexe) ; cherchez « Taille » ou « Poids » pour en ajouter un. Revenez ici et tirez la page Aujourd'hui vers le bas.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button("Ouvrir Santé") { if let u = URL(string: "x-apple-health://") { UIApplication.shared.open(u) } }.buttonStyle(.bordered)
             ForEach(f.manque.textes, id: \.self) { t in
                 Label { Text(t).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "info.circle.fill").foregroundStyle(Teinte.attention) }.font(.subheadline)
             }

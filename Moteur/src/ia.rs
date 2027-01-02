@@ -59,6 +59,8 @@ const SUJETS: &[Sujet] = &[
         conseils: "mettre des légumes à chaque repas ; choisir des céréales complètes et des légumes secs, riches en fibres ; garder les boissons et produits sucrés pour les occasions ; cuisiner plutôt que d'acheter tout prêt ; manger assis et lentement" },
     Sujet { mots: &[" poids", " maigr", " gross", " graisse", " mincir", " kilo", " peser", " pese "], mesures: &["weight", "fat_ratio", "energy_in", "active_kcal"], bilan: "",
         conseils: "se peser toujours au même moment et regarder la tendance sur plusieurs semaines ; bouger tous les jours ; mettre des légumes à chaque repas ; dormir assez ; éviter les régimes stricts" },
+    Sujet { mots: &[" humeur", " moral", " stress", " anxi", " angoiss", " bien etre", " energie", " deprim"], mesures: &["mood", "r_energie", "r_stress", "mindful_min", "daylight"], bilan: "",
+        conseils: "sortir à la lumière du jour, même dix minutes ; marcher ; respirer lentement quelques minutes ; garder des heures de sommeil régulières ; voir ou appeler un proche ; en parler à son médecin si cela dure" },
 ];
 const MOTS_SANG: &[&str] = &[" sang", " analyses", " labo", " cholesterol", " ferritine", " vitamine", " glycemie", " globule", " hemoglobine", " thyroide", " foie", " rein", " triglyceride", " plaquette"];
 const JOURS: [&str; 7] = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
@@ -133,6 +135,17 @@ pub fn faits(v: &Vue, bilan: &Value, prises: &[sang::Prise], auj: NaiveDate, que
             t.push_str("BUT : en trois à cinq phrases, dire ce qu'il faut viser avec les chiffres, en commençant par ce qui n'est pas encore atteint.\n");
             return Some(t);
         }
+    }
+    // « Que faire aujourd'hui ? », « je m'entraîne ce soir ? » : le conseil du jour, déjà calculé
+    if !du_sang && a(&q, &[" quoi faire aujourd", " que faire aujourd", " faire aujourd hui", " bouger aujourd", " entrain aujourd", " entrainer aujourd", " sport aujourd", " entrainer ce soir", " sport ce soir", " courir aujourd", " me reposer aujourd"]) {
+        let p = crate::bienetre::page(v, bilan, auj, crate::bienetre::minute());
+        let j = &p["journee"];
+        let s = |x: &Value| x.as_str().unwrap_or("").to_string();
+        let mut t = format!("Conseil du jour calculé pour cette personne : {}. {}\n", s(&j["titre"]), s(&j["conseil"]));
+        for r in j["raisons"].as_array().into_iter().flatten() { let _ = writeln!(t, "- {}.", s(&r["texte"])); }
+        for x in [&j["prudence"], &j["semaine"]["texte"], &j["pas"]["texte"]] { if !x.is_null() { let _ = writeln!(t, "- {}", s(x)); } }
+        t.push_str("BUT : en deux ou trois phrases, redire ce conseil et pourquoi, sans rien ajouter de plus intense.\n");
+        return Some(t);
     }
     if tout && !general(&q) && !general(&plat(avant)) { return None; }
 

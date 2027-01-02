@@ -57,7 +57,7 @@ pub fn series(v: &Vue, nutri: Option<&nutrifood::Data>) -> BTreeMap<String, Seri
 }
 
 /// Pouls au repos habituel et pouls maximal vu à l'effort.
-fn pouls(v: &Vue) -> (f64, f64) {
+pub fn pouls(v: &Vue) -> (f64, f64) {
     (v.jours.get("hr_resting").and_then(|s| moyenne(&s.values().rev().take(30).copied().collect::<Vec<_>>())).unwrap_or(60.0), crate::sport::pouls_max(v, crate::tableau::aujourdhui()))
 }
 
@@ -195,7 +195,7 @@ fn energie(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Value {
 
 // ---------- Ce qui a changé ----------
 
-const FAITS: &[&str] = &["sleep_total", "sleep_deep", "hr_resting", "hrv_sdnn", "steps", "active_min", "active_kcal", "distance", "floors", "energy_in", "protein", "fiber", "sugar", "alcohol", "caffeine", "hydration", "weight", "daylight", "mood", "walk_speed", "vo2max", "headphone_noise"];
+const FAITS: &[&str] = &["sleep_total", "sleep_deep", "hr_resting", "hrv_sdnn", "steps", "active_min", "active_kcal", "distance", "floors", "energy_in", "protein", "fiber", "sugar", "alcohol", "caffeine", "hydration", "weight", "daylight", "mood", "r_energie", "r_stress", "walk_speed", "vo2max", "headphone_noise"];
 
 /// Les 7 derniers jours complets contre les 8 semaines d'avant, quand l'écart dépasse la variation normale d'une semaine à l'autre.
 fn faits(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Vec<Value> {
@@ -263,6 +263,16 @@ const LIENS: &[(&str, &str, u64, &str, &str)] = &[
     ("steps", "mood", 0, "Les jours très marchés", "les jours peu marchés"),
     ("active_kcal", "energy_in", 0, "Les jours où vous dépensez plus", "les jours où vous dépensez moins"),
     ("mindful_min", "mood", 0, "Les jours avec pleine conscience", "les jours sans"),
+    ("mindful_min", "r_stress", 0, "Les jours avec un moment de calme", "les jours sans"),
+    ("active_min", "sleep_total", 1, "Après une journée active", "après une journée calme"),
+    ("active_min", "hr_resting", 1, "Après une journée active", "après une journée calme"),
+    ("active_min", "mood", 0, "Les jours actifs", "les jours calmes"),
+    ("active_min", "r_energie", 0, "Les jours actifs", "les jours calmes"),
+    ("active_min", "r_stress", 0, "Les jours actifs", "les jours calmes"),
+    ("daylight", "r_energie", 0, "Les jours passés dehors", "les jours surtout à l'intérieur"),
+    ("sleep_total", "r_energie", 0, "Après une longue nuit", "après une nuit courte"),
+    ("sleep_total", "r_stress", 0, "Après une longue nuit", "après une nuit courte"),
+    ("charge", "r_courbatures", 1, "Le lendemain d'un gros entraînement", "sans gros entraînement la veille"),
 ];
 
 fn rangs(l: &[f64]) -> Vec<f64> {
@@ -298,6 +308,13 @@ fn hasard(r: f64, n: f64) -> f64 {
 /// Écart à la moyenne des deux semaines autour : une saison ou une perte de poids ne crée pas de faux lien.
 fn sans_tendance(s: &Serie) -> Serie { s.iter().map(|(d, v)| (*d, v - moyenne(&plage(s, *d - Days::new(14), *d + Days::new(14))).unwrap())).collect() }
 
+/// Un lien à encourager, à éviter, ou seulement à constater : boire, manger plus ou se coucher tard n'est jamais présenté comme une bonne
+/// idée, et la fatigue normale du lendemain d'un entraînement ne décourage pas de bouger.
+fn juge(a: &str, sens: i8, hausse: bool) -> Value {
+    let bien = hausse == (sens > 0);
+    if sens == 0 || a == "energy_in" || (bien && ["alcohol", "caffeine", "sugar", "coucher", "diner"].contains(&a)) || (!bien && a == "charge") { Value::Null } else { json!(bien) }
+}
+
 pub fn liens(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Vec<Value> {
     struct L { p: f64, r: f64, v: Value }
     let du = auj - Days::new(270);
@@ -306,7 +323,7 @@ pub fn liens(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Vec<Value> {
         // Aujourd'hui n'est pas fini
         let mut s: Serie = j.get(k)?.range(du..auj).map(|(d, v)| (*d, *v)).collect();
         // Pas d'alcool, de séance ou de caféine notés un jour suivi : c'est zéro, pas une absence
-        let temoin = match k { "alcohol" | "caffeine" => Some("energy_in"), "charge" | "mindful_min" => Some("steps"), _ => None };
+        let temoin = match k { "alcohol" | "caffeine" => Some("energy_in"), "charge" | "mindful_min" | "active_min" => Some("steps"), _ => None };
         if let Some(t) = temoin.and_then(|t| j.get(t)) { for d in t.range(du..auj).map(|x| *x.0) { s.entry(d).or_insert(0.0); } }
         Some(s)
     };
@@ -340,7 +357,7 @@ pub fn liens(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Vec<Value> {
             "a": a, "b": b, "nomA": na, "nomB": nb, "famille": m.famille, "jours": couples.len(), "force": r,
             "titre": format!("{haut} : {} {}", nb.chars().next().map(|c| c.to_lowercase().to_string() + &nb[c.len_utf8()..]).unwrap_or_default(), if mh > mz { "en hausse" } else { "en baisse" }),
             "texte": format!("{haut}{} : {} en moyenne, contre {} {bas}{}.", if zeros { String::new() } else { format!(" ({} ou plus)", ta(sh)) }, tb(mh), tb(mz), if zeros { String::new() } else { format!(" ({} ou moins)", ta(sb_)) }),
-            "haut": m.affiche(mh), "bas": m.affiche(mz), "hautTexte": tb(mh), "basTexte": tb(mz), "bien": if m.sens == 0 { Value::Null } else { json!((mh > mz) == (m.sens > 0)) },
+            "haut": m.affiche(mh), "bas": m.affiche(mz), "hautTexte": tb(mh), "basTexte": tb(mz), "bien": juge(a, m.sens, mh > mz),
             "points": couples.iter().rev().take(200).map(|c| json!([if mesures::de(a).is_some() { mesures::de(a).unwrap().affiche(c.1) } else { c.1 }, m.affiche(c.2)])).collect::<Vec<_>>(),
         }) });
     }
@@ -405,6 +422,12 @@ mod tests {
         let r = liens(&BTreeMap::from([("steps".to_string(), pas), ("sleep_total".to_string(), nuits)]), auj);
         assert_eq!((r[0]["a"].as_str(), r[0]["b"].as_str(), r[0]["bien"].as_bool()), (Some("steps"), Some("sleep_total"), Some(true)));
         assert!(r[0]["texte"].as_str().unwrap().starts_with("Après une journée très marchée ("), "{}", r[0]["texte"]);
+    }
+
+    #[test]
+    fn jamais_un_mauvais_conseil() {
+        assert!(juge("alcohol", 1, true).is_null() && juge("coucher", -1, false).is_null() && juge("energy_in", 1, false).is_null() && juge("charge", 1, false).is_null());
+        assert_eq!((juge("alcohol", 1, false), juge("steps", 1, true), juge("sleep_total", -1, false)), (json!(false), json!(true), json!(true)));
     }
 
     #[test]

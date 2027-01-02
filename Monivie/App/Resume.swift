@@ -12,7 +12,7 @@ struct Racine: View {
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-ouvre"), i + 1 < a.count {
             let x = a[i + 1].split(separator: ":").map(String.init)
-            switch x[0] { case "mesure": return [.mesure(x[1])]; case "famille": return [.famille(x[1])]; case "nuit": return [.nuit]; case "analyses": return [.analyses]; case "sport": return [.sport]; case "repas": return [.repas]; case "forme": return [.forme]; case "conseils": return [.conseils]; default: break }
+            switch x[0] { case "mesure": return [.mesure(x[1])]; case "famille": return [.famille(x[1])]; case "nuit": return [.nuit]; case "analyses": return [.analyses]; case "sport": return [.sport]; case "repas": return [.repas]; case "forme": return [.forme]; case "bouger": return [.bouger]; case "sang": return [.sang]; case "conseils": return [.conseils]; default: break }
         }
         #endif
         return []
@@ -20,9 +20,9 @@ struct Racine: View {
 
     var body: some View {
         TabView(selection: $m.onglet) {
-            NavigationStack(path: $chemin) { Resume().lieux() }.tabItem { Label("Résumé", systemImage: "heart.text.square") }.tag(Modele.Onglet.resume)
-            onglet("Santé", "heart", .sante) { Sante() }
-            onglet("Prises de sang", "drop", .sang) { Sang() }
+            NavigationStack(path: $chemin) { Resume().lieux() }.tabItem { Label("Aujourd'hui", systemImage: "sun.max") }.tag(Modele.Onglet.resume)
+            onglet("Bien-être", "face.smiling", .bienetre) { BienEtre() }
+            NavigationStack(path: $m.cheminSante) { Sante().lieux() }.tabItem { Label("Santé", systemImage: "heart") }.tag(Modele.Onglet.sante)
             if IA.possible { onglet("Assistant", "sparkles", .assistant) { Assistant() } }
             HomeView().tabItem { Label("Envoi", systemImage: "paperplane") }.tag(Modele.Onglet.envoi).badge(app.error == nil ? nil : Text("!"))
         }
@@ -36,7 +36,7 @@ struct Racine: View {
         // « Ouvrir dans Moni-vie » : un compte rendu reçu par Mail ou rangé dans Fichiers
         .onOpenURL { u in
             guard u.isFileURL else { return }
-            m.onglet = .sang
+            m.ouvreSang()
             Task { if await m.ouvre() { await DossierSang.ici.ajoute([u]) } }
         }
     }
@@ -54,19 +54,25 @@ struct Resume: View {
         Defile {
             Text(fraicheur).font(.subheadline).foregroundStyle(.secondary)
             SanteAbsente()
-            let bilans = Bilan.lit(m.analyse)
+            let bilans = Bilan.lit(m.analyse), soin = m.soin
+            if !m.vide, !soin.journee.nul { NavigationLink(value: Lieu.bouger) { CarteJournee(j: soin.journee).contentShape(Rectangle()) }.buttonStyle(.carte) }
+            if let t = soin.bien.soutien.s { CarteSoutien(texte: t) }
+            // Le dimanche et le lundi, le bilan attend son objectif
+            if soin.semaine.choisi.nul, !soin.semaine.lignes.l.isEmpty, [1, 2].contains(Jour.cal.component(.weekday, from: Jour.aujourdhui)) { CarteBilanSemaine(s: soin.semaine).demie() }
+            else if !soin.objectif.nul { NavigationLink(value: Lieu.bouger) { CarteObjectif(o: soin.objectif) }.buttonStyle(.carte).demie() }
             if !bilans.isEmpty {
                 NavigationLink(value: Lieu.analyses) { CarteBilans(l: bilans) }.buttonStyle(.carte).demie()
             } else if !m.vide, !m.reprise { Patience().demie() }
-            if m.analyse.forme.total.i > 0 { NavigationLink(value: Lieu.forme) { CarteForme(f: m.analyse.forme) }.buttonStyle(.carte).demie() }
-            NavigationLink(value: Lieu.conseils) { CarteConseils() }.buttonStyle(.carte).demie()
             if m.sante.anneaux.donnees.b { NavigationLink(value: Lieu.famille("activite")) { CarteAnneaux(a: m.sante.anneaux).contentShape(Rectangle()) }.buttonStyle(.carte).demie() }
             if !m.sante.nuit.nul { NavigationLink(value: Lieu.nuit) { CarteNuit(nuit: m.sante.nuit) }.buttonStyle(.carte).demie() }
             if !m.suite.signes.l.isEmpty { TitreGroupe("Votre dernière nuit"); CarteSignes(l: m.suite.signes.l) }
             if !m.analyse.faits.l.isEmpty { TitreGroupe("À retenir cette semaine"); CarteFaits(l: m.analyse.faits.l, max: 4) }
+            TitreGroupe("Pour aller mieux")
+            if m.analyse.forme.total.i > 0 { NavigationLink(value: Lieu.forme) { CarteForme(f: m.analyse.forme) }.buttonStyle(.carte).demie() }
+            NavigationLink(value: Lieu.conseils) { CarteConseils() }.buttonStyle(.carte).demie()
             if let d = m.sang.date.dt {
                 TitreGroupe("Dernière prise de sang")
-                Button { m.onglet = .sang } label: {
+                NavigationLink(value: Lieu.sang) {
                     Carte(titre: m.sang.bilan.titre.t, symbole: "drop.fill", couleur: Teinte.sang, note: Jour.court(d)) { Text(m.sang.bilan.texte.t).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }.contentShape(Rectangle())
                 }.buttonStyle(.carte)
             }
@@ -82,7 +88,7 @@ struct Resume: View {
             }
         }
         .refreshable { await m.actualise(force: true) }
-        .navigationTitle("Résumé")
+        .navigationTitle("Aujourd'hui")
     }
 
     private var fraicheur: String {

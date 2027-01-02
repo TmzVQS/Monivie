@@ -28,13 +28,18 @@ final class Modele {
     private(set) var sang = J()
     private(set) var sport = J()
     private(set) var repas = J()
+    /// Journée, semaine et bien-être (`bienetre.rs`).
+    private(set) var soin = J()
     var mesures: [J] { sante.mesures.l }
     func mesure(_ cle: String) -> J? { mesures.first { $0.cle.t == cle } }
     var vide: Bool { resume.vide.b || resume.nul }
     var recu: Date? { resume.recu.dt }
 
-    enum Onglet: Hashable { case resume, sante, sang, assistant, envoi }
+    enum Onglet: Hashable { case resume, bienetre, sante, assistant, envoi }
     var onglet = Onglet.resume
+    /// Pages ouvertes dans l'onglet Santé.
+    var cheminSante: [Lieu] = []
+    func ouvreSang() { cheminSante = [.sang]; onglet = .sante }
 
     private var ouverte = false
     private var derniere: Date?
@@ -53,6 +58,9 @@ final class Modele {
         guard await ouvre() else { return }
         await Moteur.fuseau()
         await verifieLeJour()
+        // Le conseil du jour suit l'heure, même sans nouvelle mesure
+        let v = version
+        if let s = await Moteur.page("bienetre"), v == version { soin = s }
         await DossierSang.ici.scrute()
         await actualise()
     }
@@ -148,9 +156,26 @@ final class Modele {
         @Sendable func a(_ m: String, _ p: [String: Any] = [:]) async -> J { (try? await Moteur.appel(m, p)) ?? J() }
         resume = await a("etat")
         async let x = a("sante.mesures"), y = a("sante.tendances"), z = a("analyse"), s = a("sang"), k = a("sport.bilan", ["periode": "month"]), r = a("repas.sante", ["periode": "week"])
-        (sante, suite, analyse, sang, sport, repas) = await (x, y, z, s, k, r)
+        let neuf = await (x, y, z, s, k, r)
+        // Après l'analyse, qu'il reprend sans la refaire ; montrés ensemble, pour ne jamais conseiller sur les mesures d'avant
+        let conseil = await a("bienetre")
+        (sante, suite, analyse, sang, sport, repas) = neuf
+        soin = conseil
+        if !vide { Pousse.prevoit(soin) }
         version += 1
         confieLeBilan()
+    }
+
+    /// Une action de la personne, puis tout se recalcule ; l'erreur s'affiche en haut.
+    @discardableResult
+    func fait(_ methode: String, _ a: [String: Any] = [:], dit: String? = nil) async -> J? {
+        guard await ouvre() else { return nil }
+        do {
+            let r = try await Moteur.appel(methode, a)
+            await relit()
+            if let dit { message = dit }
+            return r
+        } catch { message = error.localizedDescription; return nil }
     }
 
     /// Récupération, entraînement et nuit pour le widget, qui n'a pas le moteur.
@@ -187,7 +212,7 @@ final class Modele {
 }
 
 /// Pages ouvertes depuis un onglet.
-enum Lieu: Hashable { case famille(String), mesure(String), nuit, analyses, sport, repas, conseils, forme }
+enum Lieu: Hashable { case famille(String), mesure(String), nuit, analyses, sport, repas, conseils, forme, bouger, sang }
 
 extension View {
     /// Une page restée ouverte sur « aujourd'hui » passe au jour suivant à minuit ; celle ouverte sur un autre jour n'y bouge pas.
@@ -204,6 +229,8 @@ extension View {
             case .repas: Repas()
             case .conseils: Conseils()
             case .forme: PageForme()
+            case .bouger: PageBouger()
+            case .sang: Sang()
             }
         }
     }

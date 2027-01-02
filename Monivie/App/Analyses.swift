@@ -15,11 +15,13 @@ struct Analyses: View {
             }
             TitreGroupe("Cette semaine")
             CarteFaits(l: r.faits.l)
-            TitreGroupe("Vos habitudes et vos mesures")
-            Text("Des liens observés dans vos données des neuf derniers mois. Ils montrent ce qui va ensemble, pas forcément ce qui cause quoi.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if r.liens.l.isEmpty {
-                Carte { Label("Aucun lien assez net pour l'instant. Il faut au moins 40 jours avec les deux mesures, et un lien qui ne puisse pas être dû au hasard.", systemImage: "point.3.connected.trianglepath.dotted").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            } else { ForEach(r.liens.l, id: \.titre.t) { CarteLien(l: $0).demie() } }
+            let neutres = r.liens.l.filter { $0.bien.nul }
+            if !neutres.isEmpty {
+                TitreGroupe("Vos habitudes et vos mesures")
+                Text("Des liens observés dans vos données des neuf derniers mois. Ils montrent ce qui va ensemble, pas forcément ce qui cause quoi.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                ForEach(neutres, id: \.titre.t) { CarteLien(l: $0).demie() }
+            }
+            Button { Modele.ici.onglet = .bienetre } label: { Carte { Label("Ce qui vous réussit et ce qui vous pèse : dans Bien-être", systemImage: "face.smiling").multilineTextAlignment(.leading) }.contentShape(Rectangle()) }.buttonStyle(.carte)
             if !r.habitudes.l.isEmpty {
                 TitreGroupe("Votre semaine type")
                 ForEach(r.habitudes.l, id: \.cle.t) { CarteSemaine(h: $0).demie() }

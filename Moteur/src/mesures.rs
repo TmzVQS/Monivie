@@ -21,6 +21,8 @@ impl M {
     /// Valeur gardée → valeur affichée.
     pub fn affiche(&self, v: f64) -> f64 {
         match self.unite {
+            // Gardée de −100 à +100 comme dans Santé, montrée de 1 à 5 comme le reste du ressenti
+            _ if self.cle == "mood" => v / 50.0 + 3.0,
             "h" => v / 60.0,
             "km" => v / 1000.0,
             _ => v,
@@ -119,8 +121,11 @@ pub const MESURES: &[M] = &[
     M { cle: "sodium", nom: "Sodium", court: "Sodium", unite: "mg", famille: "nutrition", cumul: true, decimales: 0, sens: -1, info: "Recommandation : moins de 2 000 mg de sodium par jour (5 g de sel)." },
     M { cle: "caffeine", nom: "Caféine", court: "Caféine", unite: "mg", famille: "nutrition", cumul: true, decimales: 0, sens: 0, info: "Jusqu'à 400 mg par jour chez l'adulte (environ 4 tasses de café)." },
     M { cle: "alcohol", nom: "Boissons alcoolisées", court: "Alcool", unite: "verres", famille: "nutrition", cumul: true, decimales: 0, sens: -1, info: "Repères en France : pas plus de 2 verres par jour, et pas tous les jours." },
-    M { cle: "mindful_min", nom: "Pleine conscience", court: "Méditation", unite: "min", famille: "bienetre", cumul: true, decimales: 0, sens: 1, info: "Méditation et respiration, notées par une appli." },
-    M { cle: "mood", nom: "Humeur", court: "Humeur", unite: "", famille: "bienetre", cumul: false, decimales: 0, sens: 1, info: "Humeur notée dans Santé, de −100 (très désagréable) à +100 (très agréable)." },
+    M { cle: "mindful_min", nom: "Pleine conscience", court: "Méditation", unite: "min", famille: "bienetre", cumul: true, decimales: 0, sens: 1, info: "Méditation et respiration, notées par une appli ou faites ici." },
+    M { cle: "mood", nom: "Humeur", court: "Humeur", unite: "/5", famille: "bienetre", cumul: false, decimales: 1, sens: 1, info: "Humeur notée ici ou dans Santé, de 1 (très mal) à 5 (très bien). Moyenne des moments du jour." },
+    M { cle: "r_energie", nom: "Énergie ressentie", court: "Énergie", unite: "/5", famille: "bienetre", cumul: false, decimales: 1, sens: 1, info: "Ce que vous avez noté, de 1 (à plat) à 5 (plein d'énergie). Moyenne des moments du jour." },
+    M { cle: "r_stress", nom: "Stress ressenti", court: "Stress", unite: "/5", famille: "bienetre", cumul: false, decimales: 1, sens: -1, info: "Ce que vous avez noté, de 1 (aucun) à 5 (très fort). Moyenne des moments du jour." },
+    M { cle: "r_courbatures", nom: "Courbatures", court: "Courbatures", unite: "/5", famille: "bienetre", cumul: false, decimales: 1, sens: -1, info: "Ce que vous avez noté, de 1 (aucune) à 5 (très fortes)." },
     M { cle: "daylight", nom: "Temps à la lumière du jour", court: "Lumière du jour", unite: "min", famille: "bienetre", cumul: true, decimales: 0, sens: 1, info: "Mesuré par l'Apple Watch. Passer du temps dehors à la lumière du jour aide le sommeil et l'humeur." },
     M { cle: "env_noise", nom: "Bruit ambiant", court: "Bruit", unite: "dB", famille: "bienetre", cumul: false, decimales: 0, sens: -1, info: "Niveau sonore moyen autour de vous. Une exposition prolongée au-dessus de 80 dB peut abîmer l'audition." },
     M { cle: "headphone_noise", nom: "Volume au casque", court: "Casque", unite: "dB", famille: "bienetre", cumul: false, decimales: 0, sens: -1, info: "Niveau sonore moyen dans les écouteurs. Au-dessus de 80 dB plusieurs heures par semaine, l'audition peut en souffrir." },

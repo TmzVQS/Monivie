@@ -323,6 +323,12 @@ final class AppModel {
         return ((parts + problems).joined(separator: " · "), !parts.isEmpty)
     }
 
+    /// Vers le Mac seulement : l'objectif de la semaine, et les moments notés si la personne l'a accepté (sinon le Mac efface sa copie).
+    private func avecRessenti(_ xml: Data) async -> Data {
+        guard await Modele.ici.ouvre(), let x = try? await Moteur.appel("ressenti.envoi", ["partage": UserDefaults.standard.bool(forKey: "partageRessenti")]).s else { return xml }
+        return ExportBuilder.ajoute(x, a: xml)
+    }
+
     /// Un envoi vers une appli ; [progress] de 0 à 1.
     private func send(to l: Lien, partiel: Bool, progress: @escaping (Double) -> Void) async throws -> String {
         let t = l.target, n = l.titre
@@ -360,7 +366,7 @@ final class AppModel {
         if t == .mac { main = try await health.paquet(since: since, progress: say) }
         else { main = try await health.buildSport(since: since, progress: say) }
         step = "\(n) : envoi (\(main.records) éléments)…"
-        var summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", main.xml)]), tracks: false, device: device, since: partial)
+        var summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", t == .mac ? await avecRessenti(main.xml) : main.xml)]), tracks: false, device: device, since: partial)
         if full { l.dernierComplet = Date() }
         progress(0.3)
         step = "\(n) : recherche des tracés GPS…"
@@ -419,7 +425,7 @@ extension AppModel {
         b.workout(activityType: "HKWorkoutActivityTypeRunning", start: start, end: end, source: "Apple Watch (démo)", stats: stats,
                   metadata: [("HKElevationAscended", "4523 cm")])
         step = "\(t.appName) : envoi…"
-        var summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", b.finish())]), tracks: false, device: "iPhone (démo)")
+        var summary = try await link.send(zip: Zip.make([("apple_health_export/export.xml", t == .mac ? await avecRessenti(b.finish()) : b.finish())]), tracks: false, device: "iPhone (démo)")
         if t != .vie, !(try await link.knownTracks()).contains(workoutID(start: start)) {
             var pts: [RoutePoint] = []
             for i in 0..<300 {

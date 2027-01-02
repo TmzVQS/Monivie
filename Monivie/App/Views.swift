@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 import WidgetKit
 import Network
 import MoniKit
@@ -28,7 +29,20 @@ struct MonivieApp: App {
                 .task {
                     let args = ProcessInfo.processInfo.arguments
                     // « -onglet sang », « -ouvre mesure:steps » : page montrée ; « -sang-demo » : prises de sang inventées
-                    if let i = args.firstIndex(of: "-onglet"), i + 1 < args.count { Modele.ici.onglet = ["sante": .sante, "sang": .sang, "assistant": .assistant, "envoi": .envoi][args[i + 1]] ?? .resume }
+                    if let i = args.firstIndex(of: "-onglet"), i + 1 < args.count { Modele.ici.onglet = ["sante": .sante, "bienetre": .bienetre, "assistant": .assistant, "envoi": .envoi][args[i + 1]] ?? .resume }
+                    // « -pousse-essai » : ce que les rappels diraient (samedi, 8 h puis 20 h), et ce qui est programmé
+                    if args.contains("-pousse-essai") {
+                        let j = { (fini: Bool, n: Int) in J(["journee": ["titre": "20 minutes", "conseil": "c", "fini": fini, "niveau": n, "semaine": ["part": 0.4, "texte": "Encore 40"]]] as [String: Any]) }
+                        let s = { (h: Int) in Jour.cal.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: h))! }
+                        for (nom, x, h) in [("matin", j(false, 2), 8), ("fini", j(true, 2), 8), ("repos", j(false, 0), 8), ("soir", j(false, 2), 20)] { print("POUSSE \(nom) \(Pousse.prevus(x, maintenant: s(h), minute: 1050).map { Jour.ecrit($0.quand, "EEE HH:mm") + " " + $0.titre })") }
+                        // Autorisation discrète : pas de question à l'écran pendant l'essai
+                        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .provisional])
+                        try? await Task.sleep(for: .seconds(14))
+                        Pousse.prevoit(Modele.ici.soin)
+                        try? await Task.sleep(for: .seconds(2))
+                        print("PROGRAMMES \(await UNUserNotificationCenter.current().pendingNotificationRequests().map { "\($0.identifier) \($0.content.title)" }.sorted())")
+                    }
+                    if args.contains("-ressenti-demo") { await Modele.ici.reveille(); await Demo.ressenti() }
                     if args.contains("-sang-demo") { await Modele.ici.reveille(); await Demo.sang() }
                     if let i = args.firstIndex(of: "-question"), i + 1 < args.count { await Modele.ici.reveille(); Conversation.ici.pose(args[i + 1]); await Conversation.ici.enCours?.value; print("IA \(Conversation.ici.l.last?.reponse ?? Conversation.ici.l.last?.erreur ?? "rien")") }
                     // « -agenda » : rendez-vous seulement
@@ -410,6 +424,7 @@ struct DonneesView: View {
                     Label { VStack(alignment: .leading, spacing: 1) { Text(titre); Text(texte).font(.caption).foregroundStyle(.secondary) } } icon: { Image(systemName: icon) }
                 }
             } footer: { Text("Seulement ce que vous autorisez dans Santé. Tout est chiffré avec une clé que seul l'appareil relié connaît.") }
+            Section { Text("Ce que vous notez dans Bien-être ne part que vers le Mac, et seulement si vous l'activez dans cet onglet.").font(.subheadline).foregroundStyle(.secondary) }
             Section { Text("Les prises de sang restent sur cet \(appareil) : elles ne sont envoyées à aucun appareil.").font(.subheadline).foregroundStyle(.secondary) }
             Section {
                 Toggle("Suivi du cycle menstruel", isOn: $app.cycle)

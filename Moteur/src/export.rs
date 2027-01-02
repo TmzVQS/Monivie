@@ -117,6 +117,9 @@ pub struct Lu {
     pub taille_cm: Option<f64>,
     pub naissance: Option<NaiveDate>,
     pub sexe: Option<crate::sante::Sexe>,
+    /// Ressenti noté sur l'iPhone : absent de l'envoi, rien ne change ; liste vide, l'ancienne est effacée.
+    pub ressentis: Option<Vec<crate::bienetre::Ressenti>>,
+    pub objectifs_semaine: Vec<crate::bienetre::Objectif>,
     /// Séance → fichier GPX de l'archive.
     pub traces: HashMap<String, String>,
 }
@@ -166,6 +169,15 @@ pub fn lit_xml(xml: &[u8]) -> Result<Lu> {
                 lu.naissance = a.get("HKCharacteristicTypeIdentifierDateOfBirth").and_then(|d| d.parse().ok());
                 lu.sexe = match a.get("HKCharacteristicTypeIdentifierBiologicalSex").map(String::as_str) { Some("HKBiologicalSexMale") => Some(crate::sante::Sexe::Homme), Some("HKBiologicalSexFemale") => Some(crate::sante::Sexe::Femme), _ => None };
             }
+            b"Ressentis" => lu.ressentis = Some(vec![]),
+            b"Ressenti" => if let Some(l) = lu.ressentis.as_mut().filter(|l| l.len() < 50_000) {
+                let n = |k: &str| a.get(k).and_then(|v| v.parse().ok());
+                l.extend(crate::bienetre::Ressenti { id: a.get("id").cloned().unwrap_or_default(), t: a.get("t").and_then(|v| v.parse().ok()).unwrap_or(0), humeur: n("humeur"), energie: n("energie"), stress: n("stress"), courbatures: n("courbatures"),
+                    note: a.get("note").cloned().unwrap_or_default(), calme: f("calme").unwrap_or(0.0) }.propre());
+            },
+            b"ObjectifSemaine" => if let (Some(lundi), Some(cle), Some(cible), Some(choisi)) = (a.get("lundi").and_then(|d| d.parse().ok()), a.get("cle").cloned(), f("cible"), a.get("choisi").and_then(|v| v.parse().ok())) {
+                lu.objectifs_semaine.push(crate::bienetre::Objectif { lundi, cle, cible, choisi });
+            },
             b"Goals" => lu.objectifs = Some(Objectifs { bouger: f("move").unwrap_or(0.0), exercice: f("exercise").unwrap_or(0.0), debout: f("stand").unwrap_or(0.0) }),
             b"DayStat" | b"HourStat" => {
                 let (Some(t), Some(jour)) = (a.get("type"), a.get("date").and_then(|d| d.parse::<NaiveDate>().ok())) else { continue };

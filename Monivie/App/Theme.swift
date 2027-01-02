@@ -45,7 +45,7 @@ struct Famille: Identifiable, Hashable {
         "vitaux": ("Respiration et température : elles bougent peu, et une hausse nette mérite attention.", ["resp_rate", "skin_temp", "body_temp"]),
         "mobilite": ("Votre façon de marcher : vitesse, équilibre et régularité.", ["walk_speed", "walk_steadiness", "step_length"]),
         "nutrition": ("Ce que vous mangez et buvez, d'après vos applis de repas.", ["energy_in", "protein", "fiber", "hydration"]),
-        "bienetre": ("Lumière du jour, bruit, humeur et moments de calme.", ["daylight", "mood", "mindful_min", "headphone_noise"]),
+        "bienetre": ("Lumière du jour, bruit, humeur et moments de calme.", ["mood", "r_energie", "r_stress", "daylight", "mindful_min", "headphone_noise"]),
         "cycle": ("Vos règles et les signes notés autour.", ["menstruation", "basal_temp"]),
     ]
     static let toutes = [

@@ -128,6 +128,11 @@ pub struct Donnees {
     pub sang_ignores: std::collections::BTreeSet<String>,
     /// Documents sans résultat d'analyse, et la version du lecteur qui l'a dit : un lecteur amélioré les relit.
     pub sang_autres: BTreeMap<String, u32>,
+    /// Moments notés sur cet appareil : ils n'existent nulle part ailleurs (`bienetre.rs`).
+    pub ressentis: Vec<crate::bienetre::Ressenti>,
+    /// Ceux de l'iPhone, remplacés à chaque envoi.
+    pub ressentis_iphone: Vec<crate::bienetre::Ressenti>,
+    pub objectifs_semaine: Vec<crate::bienetre::Objectif>,
 }
 
 /// Les deux origines réunies : l'iPhone d'abord, l'ancien historique là où il n'y a rien.
@@ -143,6 +148,9 @@ pub struct Vue {
     pub naissance: Option<NaiveDate>,
     pub sexe: Option<Sexe>,
     pub repas: BTreeMap<NaiveDate, Vec<Aliment>>,
+    /// Du plus ancien au plus récent ; « i: » devant l'identifiant de ceux de l'iPhone.
+    pub ressentis: Vec<crate::bienetre::Ressenti>,
+    pub objectifs_semaine: Vec<crate::bienetre::Objectif>,
 }
 
 impl Donnees {
@@ -163,8 +171,14 @@ impl Donnees {
         seances.sort_by_key(|s| std::cmp::Reverse(s.debut));
         let mut repas = self.iphone.repas.clone();
         for (d, l) in &mut repas { sans_doublons(l, *d, &mut jours); }
-        Vue { jours, heures: self.iphone.heures.clone(), nuits, seances, objectifs: self.objectifs, taille_cm: self.taille_cm, naissance: self.naissance, sexe: self.sexe, repas }
+        let mut ressentis: Vec<_> = self.ressentis.iter().cloned().chain(self.ressentis_iphone.iter().map(|r| crate::bienetre::Ressenti { id: format!("i:{}", r.id), ..r.clone() })).collect();
+        ressentis.sort_by_key(|r| r.t);
+        crate::bienetre::en_mesures(&ressentis, &mut jours);
+        Vue { ressentis, objectifs_semaine: self.objectifs_semaine.clone(), jours, heures: self.iphone.heures.clone(), nuits, seances, objectifs: self.objectifs, taille_cm: self.taille_cm, naissance: self.naissance, sexe: self.sexe, repas }
     }
+
+    /// Aucune mesure reçue : un ressenti noté ne compte pas comme une santé déjà lue.
+    pub fn sans_mesures(&self) -> bool { [&self.iphone, &self.ancien].iter().all(|j| j.jours.values().all(|l| l.is_empty()) && j.seances.is_empty() && j.nuits.is_empty()) }
 
     /// Range un envoi : tout l'historique (`depuis` absent), ou seulement les derniers jours.
     pub fn recoit(&mut self, lu: crate::export::Lu, depuis: Option<NaiveDate>) {
@@ -205,6 +219,8 @@ impl Donnees {
         self.taille_cm = lu.taille_cm.or(self.taille_cm);
         self.naissance = lu.naissance.or(self.naissance);
         self.sexe = lu.sexe.or(self.sexe);
+        if let Some(l) = lu.ressentis { self.ressentis_iphone = l; }
+        for o in lu.objectifs_semaine { crate::bienetre::recoit_objectif(self, o); }
     }
 }
 

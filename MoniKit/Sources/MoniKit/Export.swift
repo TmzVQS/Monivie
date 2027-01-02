@@ -121,6 +121,12 @@ public struct ExportBuilder {
         count += 1
     }
 
+    /// Éléments ajoutés à un envoi déjà fini, juste avant la balise de fin.
+    public static func ajoute(_ x: String, a xml: Data) -> Data {
+        guard let r = xml.range(of: Data("</HealthData>".utf8), options: .backwards) else { return xml }
+        return xml[..<r.lowerBound] + Data(x.utf8) + xml[r.lowerBound...]
+    }
+
     public func finish() -> Data { Data((out + "</HealthData>\n").utf8) }
 }
 

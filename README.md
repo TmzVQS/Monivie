@@ -3,7 +3,7 @@
 Votre santé expliquée simplement, sur l'iPhone et l'iPad. Moni-vie lit l'app Santé et l'Apple Watch, dit où vous en êtes, et suit vos prises de sang. Tout est calculé sur l'iPhone : aucun compte, rien ne passe par Internet.
 
 <table align="center"><tr>
-<td align="center"><img src="docs/1-resume.png" width="190" alt="Le résumé du jour"><br><sub>Le résumé du jour</sub></td>
+<td align="center"><img src="docs/1-resume.png" width="190" alt="Quoi faire aujourd'hui"><br><sub>Quoi faire aujourd'hui</sub></td>
 <td align="center"><img src="docs/2-sante.png" width="190" alt="Toutes les mesures"><br><sub>Toutes les mesures</sub></td>
 <td align="center"><img src="docs/3-prises-de-sang.png" width="190" alt="Les prises de sang"><br><sub>Les prises de sang</sub></td>
 <td align="center"><img src="docs/7-conseils.png" width="190" alt="Des conseils clairs"><br><sub>Des conseils clairs</sub></td>
@@ -11,14 +11,16 @@ Votre santé expliquée simplement, sur l'iPhone et l'iPad. Moni-vie lit l'app S
 <td align="center"><img src="docs/4-analyses.png" width="190" alt="Les analyses"><br><sub>Les analyses</sub></td>
 <td align="center"><img src="docs/5-mesure.png" width="190" alt="Une mesure en détail"><br><sub>Une mesure en détail</sub></td>
 <td align="center"><img src="docs/6-envoi.png" width="190" alt="L'envoi, facultatif"><br><sub>L'envoi, facultatif</sub></td>
-<td></td></tr></table>
-<p align="center"><img src="docs/8-ipad.png" width="720" alt="Le résumé sur un iPad tenu à l'horizontale"><br><sub>Sur iPad</sub></p>
+<td align="center"><img src="docs/9-bien-etre.png" width="190" alt="Bien-être"><br><sub>Bien-être</sub></td></tr></table>
+<p align="center"><img src="docs/8-ipad.png" width="460" alt="Aujourd'hui sur un iPad"><br><sub>Sur iPad</sub></p>
 
 *Captures faites avec des données inventées.*
 
 ## Ce que fait Moni-vie
 
-- **Résumé** : récupération, sommeil et entraînement en un mot chacun, anneaux d'activité, dernière nuit, ce qui a changé cette semaine.
+- **Aujourd'hui** : quoi faire de votre journée d'après votre nuit, votre récupération et votre semaine ; récupération, sommeil et entraînement en un mot chacun, anneaux d'activité, dernière nuit, ce qui a changé cette semaine.
+- **Bouger** : votre semaine par rapport à d'habitude, un seul petit objectif à choisir, vos heures sans bouger, et un rappel par jour à l'heure choisie (coupé au départ).
+- **Bien-être** : notez comment ça va si vous en avez envie, autant de fois que vous voulez dans la journée ; voyez ce qui vous réussit et ce qui vous pèse ; respiration guidée.
 - **Santé** : plus de 60 mesures rangées par catégorie, chacune expliquée en une phrase, avec ses courbes du jour à l'année ; séances de sport et repas.
 - **Être en forme** : ce que vous pouvez viser d'après votre âge, votre sexe, votre taille et votre poids inscrits dans Santé (poids conseillé, pouls au repos et pendant l'effort, endurance, pas, sommeil…), où vous en êtes et la prochaine étape.
 - **Conseils** : quoi faire pour aller mieux, d'après vos mesures et chaque résultat de prise de sang en dehors des valeurs de référence, et quand en parler à votre médecin. Repères de l'Assurance maladie, de Santé publique France, de la HAS, de l'Anses et de l'OMS.
@@ -47,13 +49,14 @@ Le fichier `.ipa` n'est **pas signé** : il ne contient aucun compte Apple. Pour
 
 L'appareil doit avoir le **mode développeur** activé (Réglages › Confidentialité et sécurité).
 
-Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.4.0, iPhone et iPad, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
+Fichier : [`Monivie-iOS.ipa`](https://github.com/TmzVQS/Monivie/releases/latest/download/Monivie-iOS.ipa), dans la [dernière version](https://github.com/TmzVQS/Monivie/releases/latest) — version 2.5.0, iPhone et iPad, iOS 17 ou plus récent. L'appli Android est sur la branche [`main`](../../tree/main).
 
 ## Où sont vos données
 
 - Les mesures gardées par l'appli et les résultats de prises de sang sont **chiffrés** (AES-256-GCM) sur l'iPhone ; la clé reste dans son trousseau. Ils ne vont dans aucune sauvegarde iCloud : l'historique se relit dans Santé.
 - Vos comptes rendus sont dans **Fichiers › Sur mon iPhone › Moni-vie › Prises de sang**. Moni-vie ne les modifie pas. Ils font partie de la sauvegarde habituelle de l'iPhone ; **supprimer l'appli les efface**, gardez donc une copie.
 - Les prises de sang ne sont envoyées à aucun appareil.
+- Ce que vous notez dans Bien-être est chiffré lui aussi. Il ne part que vers votre Mac, et seulement si vous l'activez.
 
 ## En détail (envois)
 
@@ -84,7 +87,7 @@ Les calculs sont en Rust : il faut [rustup](https://rustup.rs) et `rustup target
 
 - `Moteur/` : mesures, analyses et lecture des prises de sang (`cd Moteur && cargo test`). Ce sont les fichiers de [DomoTech-Swift](https://github.com/TmzVQS/DomoTech-Swift), repris par `Moteur/reprend.py` : les corriger là-bas.
 - `MoniKit/` : format d'export, zip, chiffrement, lien de jumelage (`cd MoniKit && swift test`). Le test `testReferenceEnvoi` écrit l'envoi de référence lu par les tests de Moni-vie Android (`MONIKIT_FIXTURE=…/iphone-envoi.bin`).
-- Versions de test seulement : `-demo` (données inventées), `-sang-demo` (comptes rendus inventés), `-onglet sang`, `-ouvre mesure:steps` ; `-relier <adresse>` (jumelage par code sans toucher l'écran) et `-demo` (données inventées), `-agenda-essai` (calendrier) pour les essais au simulateur, avec `adb forward tcp:47821 tcp:47821` (Moni-vie) ou `tcp:47822` (Moni-sport, avec `-cible sport`) vers l'émulateur Android.
+- Versions de test seulement : `-demo` (données inventées), `-sang-demo` (comptes rendus inventés), `-ressenti-demo` (moments inventés), `-pousse-essai` (rappels), `-soinEssai note|respire2`, `-onglet bienetre`, `-ouvre mesure:steps` ; `-relier <adresse>` (jumelage par code sans toucher l'écran) et `-demo` (données inventées), `-agenda-essai` (calendrier) pour les essais au simulateur, avec `adb forward tcp:47821 tcp:47821` (Moni-vie) ou `tcp:47822` (Moni-sport, avec `-cible sport`) vers l'émulateur Android.
 
 ## Licence
 

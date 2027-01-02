@@ -51,6 +51,12 @@ enum Demo {
         return b.finish()
     }
 
+    /// Quelques moments notés, aujourd'hui seulement (le moteur date lui-même).
+    @MainActor static func ressenti() async {
+        guard Modele.ici.soin.bien.aujourdhui.l.isEmpty else { return }
+        for a: [String: Any] in [["humeur": 4, "energie": 3, "stress": 2], ["humeur": 2, "note": "Réunion tendue, marche au parc après."]] { await Modele.ici.fait("ressenti.ajoute", a) }
+    }
+
     /// Trois comptes rendus inventés, en PDF, déposés dans le dossier comme le ferait la personne.
     @MainActor static func sang() async {
         // Valeur seule, ou « valeur|unité|référence » quand ce laboratoire écrit autrement ; vide : pas mesuré cette fois

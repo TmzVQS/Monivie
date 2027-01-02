@@ -10,6 +10,15 @@ struct Sante: View {
     var body: some View {
         Defile(couleur: Famille.de("coeur").couleur) {
             SanteAbsente()
+            NavigationLink(value: Lieu.sang) {
+                HStack(spacing: 12) {
+                    Image(systemName: "drop.fill").foregroundStyle(Teinte.sang).frame(width: 30)
+                    VStack(alignment: .leading, spacing: 1) { Text("Prises de sang").font(.headline); Text(m.sang.date.dt.map { "Dernière : \(Jour.court($0))" } ?? "Ajoutez vos comptes rendus en PDF ou en photo").font(.subheadline).foregroundStyle(.secondary) }.multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    if !m.sang.attente.l.isEmpty { Text("À vérifier").font(.caption.weight(.semibold)).foregroundStyle(Teinte.attention) }
+                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                }.padding(16).fondCarte()
+            }.buttonStyle(.carte)
             if !m.mesures.isEmpty {
                 HStack(alignment: .firstTextBaseline) { TitreGroupe("Épinglés"); Spacer(); Button("Modifier") { choisit = true } }
                 let l = epingles.split(separator: ",").compactMap { m.mesure(String($0)) }

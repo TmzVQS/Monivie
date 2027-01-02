@@ -2,6 +2,7 @@
 //! l'interface avec Swift : trois fonctions C (JSON → JSON). Rien ici ne touche au réseau.
 
 pub mod analyse;
+pub mod bienetre;
 pub mod conseils;
 pub mod export;
 pub mod forme;
@@ -68,7 +69,7 @@ fn recoit(xml: &[u8], depuis: Option<&str>) -> Result<Value> {
 }
 
 fn etat() -> Result<Value> {
-    lit(|c| { let v = c.vue(); json!({ "vide": v.jours.is_empty() && v.seances.is_empty() && v.nuits.is_empty(), "recu": c.donnees.recu, "jours": v.jours.values().map(|s| s.len()).max().unwrap_or(0), "seances": v.seances.len(), "repas": repas::connus(&v), "prises": c.donnees.prises.len() }) })
+    lit(|c| { let v = c.vue(); json!({ "vide": c.donnees.sans_mesures(), "recu": c.donnees.recu, "jours": v.jours.values().map(|s| s.len()).max().unwrap_or(0), "seances": v.seances.len(), "repas": repas::connus(&v), "prises": c.donnees.prises.len() }) })
 }
 
 fn appel(texte: &str) -> Result<Value> {
@@ -103,7 +104,15 @@ fn appel(texte: &str) -> Result<Value> {
         "sport.bilan" => sport::bilan(&*vue()?, periode(Period::Month), jour("date").unwrap_or(auj).min(auj), a["sport"].as_str()),
         "sport.records" => sport::records(&*vue()?),
         // Efface ce que cette appli a calculé et gardé ; Santé et les documents ne sont pas touchés
-        "sante.efface" => change(|d| { *d = Donnees { prises: std::mem::take(&mut d.prises), sang_ignores: std::mem::take(&mut d.sang_ignores), sang_autres: std::mem::take(&mut d.sang_autres), ..Default::default() }; Ok(Value::Null) })?,
+        "sante.efface" => change(|d| { *d = Donnees { prises: std::mem::take(&mut d.prises), sang_ignores: std::mem::take(&mut d.sang_ignores), sang_autres: std::mem::take(&mut d.sang_autres), ressentis: std::mem::take(&mut d.ressentis), objectifs_semaine: std::mem::take(&mut d.objectifs_semaine), ..Default::default() }; Ok(Value::Null) })?,
+        // ---------- Bouger et bien-être ----------
+        "bienetre" => { let b = appel(r#"{"m":"analyse"}"#)?; bienetre::page(&*vue()?, &b, auj, bienetre::minute()) }
+        "ressenti.ajoute" => change(|d| bienetre::ajoute(d, &a, chrono::Local::now().timestamp_millis()))?,
+        "ressenti.retire" => change(|d| bienetre::retire(d, t("id")))?,
+        "ressenti.efface" => change(|d| { d.ressentis.clear(); Ok(Value::Null) })?,
+        // Ajouté à l'envoi vers le Mac seulement
+        "ressenti.envoi" => lit(|c| json!(bienetre::envoi(&c.donnees, a["partage"] == true)))?,
+        "objectif.choisit" => change(|d| bienetre::choisit(d, &a, auj, chrono::Local::now().timestamp_millis()))?,
         // ---------- Prises de sang ----------
         "sang" => sang::page(&prises()?, jour("date"), jour("avec")),
         "sang.connus" => lit(|c| json!(sang::connus(&c.donnees).collect::<Vec<_>>()))?,

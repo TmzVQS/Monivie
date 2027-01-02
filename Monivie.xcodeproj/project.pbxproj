@@ -28,6 +28,7 @@
 		65E06801BDBD3F17C39716A0 /* Link.swift in Sources */ = {isa = PBXBuildFile; fileRef = 547CCA86677EFA4E3BABB2B6 /* Link.swift */; };
 		6690938F52FDE47CB3C6C321 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAAFE89C6961DF50D491A6D6 /* AppModel.swift */; };
 		6EAEB4BC728203DB00816E67 /* Partage.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDDF4467F2B271E6A7DB497 /* Partage.swift */; };
+		6EE9A5049FBFDFC5904B265D /* Bouger.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2811336AF42486856F49CA6 /* Bouger.swift */; };
 		75C733C963E4F557CD318FB5 /* Analyses.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3139396FE5507AB4DA6376A /* Analyses.swift */; };
 		7911561F6E4459F7C3EA8B98 /* Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = 475EC15197DF6E15604993BE /* Views.swift */; };
 		7A9FA7E9088B84DC4B44F17B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 54C08D25372E7E7056CE21E5 /* Assets.xcassets */; };
@@ -47,6 +48,7 @@
 		E5A75B05404808801BA59468 /* Sang.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2D7CF9C8286AEAD91E9606 /* Sang.swift */; };
 		E5E1F474149BB8AE338B3B75 /* Mesures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C86AEB0DDECF1002E46C58D /* Mesures.swift */; };
 		E84C84FC0FDD6C632D839263 /* Defilement.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB9418ED68EFD5C3EEC5450D /* Defilement.swift */; };
+		EB67ECCFD06438B98B365456 /* Soin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55178594F28CAA80ADEA6407 /* Soin.swift */; };
 		ED0D9FBCB6A8AB0C647BFBEF /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 446DFFDEE994674F467F1444 /* HealthKit.framework */; };
 		F307DADEB56DBF58220E6D80 /* EnvoiWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EB8C98C36F8E0A1BECEA631 /* EnvoiWidget.swift */; };
 		F760C220A21667EC4E61CF82 /* Agenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBC3B95FA9D8A2BAE0E9C727 /* Agenda.swift */; };
@@ -91,6 +93,7 @@
 		499D6BCB3F546B66749570C2 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		547CCA86677EFA4E3BABB2B6 /* Link.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Link.swift; sourceTree = "<group>"; };
 		54C08D25372E7E7056CE21E5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		55178594F28CAA80ADEA6407 /* Soin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Soin.swift; sourceTree = "<group>"; };
 		6C2D7CF9C8286AEAD91E9606 /* Sang.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sang.swift; sourceTree = "<group>"; };
 		7A00EFC87A0BE0B43337DFDE /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		7EB8C98C36F8E0A1BECEA631 /* EnvoiWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnvoiWidget.swift; sourceTree = "<group>"; };
@@ -110,6 +113,7 @@
 		CBC3B95FA9D8A2BAE0E9C727 /* Agenda.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Agenda.swift; sourceTree = "<group>"; };
 		CC785D062D91C559709013E3 /* Modele.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modele.swift; sourceTree = "<group>"; };
 		D16E037EE720C877BF9B4CD0 /* Liens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Liens.swift; sourceTree = "<group>"; };
+		D2811336AF42486856F49CA6 /* Bouger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bouger.swift; sourceTree = "<group>"; };
 		E30D4BBEA17652A4DEDAEEE7 /* MonivieWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MonivieWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		EAAFE89C6961DF50D491A6D6 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		F21617BA53A8B751441EB7C9 /* Appareil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appareil.swift; sourceTree = "<group>"; };
@@ -118,7 +122,7 @@
 		FC833316AD961DF771159656 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		FEA10CD50196EB4DE8A8F75D /* Envois.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Envois.swift; sourceTree = "<group>"; };
 		FFFB0B522673A6E2DAE25583 /* MoniKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MoniKit; path = MoniKit; sourceTree = SOURCE_ROOT; };
-		"TEMP_EE28436E-04D5-495C-A41E-BEE40FD3F570" /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		"TEMP_B7865C5D-0E49-4E17-86EE-8F11440086DA" /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -175,6 +179,7 @@
 				CBC3B95FA9D8A2BAE0E9C727 /* Agenda.swift */,
 				C3139396FE5507AB4DA6376A /* Analyses.swift */,
 				EAAFE89C6961DF50D491A6D6 /* AppModel.swift */,
+				D2811336AF42486856F49CA6 /* Bouger.swift */,
 				85152514AD4D70E91D617D2C /* Conseils.swift */,
 				1A2C9CF18625453487012E08 /* Demo.swift */,
 				FEA10CD50196EB4DE8A8F75D /* Envois.swift */,
@@ -187,6 +192,7 @@
 				FA77F1383DAB7DDC2DD10365 /* Reveil.swift */,
 				6C2D7CF9C8286AEAD91E9606 /* Sang.swift */,
 				0B83DB018D3566BED8682269 /* Sante.swift */,
+				55178594F28CAA80ADEA6407 /* Soin.swift */,
 				CB31550B3B81588B698BB962 /* Sport.swift */,
 				7A00EFC87A0BE0B43337DFDE /* Theme.swift */,
 				475EC15197DF6E15604993BE /* Views.swift */,
@@ -255,10 +261,10 @@
 			path = Monivie;
 			sourceTree = "<group>";
 		};
-		"TEMP_AF3E59E8-BDB5-4B4A-AAEE-AEE3C9E7D5A7" /* Monivie-iPhone */ = {
+		"TEMP_3EBDF00D-C708-489A-B6AC-E84DE2CEE109" /* Monivie-iPhone */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_EE28436E-04D5-495C-A41E-BEE40FD3F570" /* Base.xcconfig */,
+				"TEMP_B7865C5D-0E49-4E17-86EE-8F11440086DA" /* Base.xcconfig */,
 			);
 			path = "Monivie-iPhone";
 			sourceTree = "<group>";
@@ -409,6 +415,7 @@
 				75C733C963E4F557CD318FB5 /* Analyses.swift in Sources */,
 				6690938F52FDE47CB3C6C321 /* AppModel.swift in Sources */,
 				169E0456B4574E96163630D2 /* Appareil.swift in Sources */,
+				6EE9A5049FBFDFC5904B265D /* Bouger.swift in Sources */,
 				0045CFF180E2EA80B1E9CF28 /* Conseils.swift in Sources */,
 				46189A7EB04768C14B331578 /* Demo.swift in Sources */,
 				0ACAB1F3CD35368917A32C53 /* Envois.swift in Sources */,
@@ -427,6 +434,7 @@
 				C8B37382E1A924FBA758E661 /* Reveil.swift in Sources */,
 				E5A75B05404808801BA59468 /* Sang.swift in Sources */,
 				FCC52CBBA047CC36AFE31E75 /* Sante.swift in Sources */,
+				EB67ECCFD06438B98B365456 /* Soin.swift in Sources */,
 				20633736FC6A4F8E65C41C24 /* Sport.swift in Sources */,
 				50671F5BF22103B77C3D9EEB /* Theme.swift in Sources */,
 				7911561F6E4459F7C3EA8B98 /* Views.swift in Sources */,
@@ -504,7 +512,7 @@
 		};
 		89EB2008A3BA0B996CB6D135 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_EE28436E-04D5-495C-A41E-BEE40FD3F570" /* Base.xcconfig */;
+			baseConfigurationReference = "TEMP_B7865C5D-0E49-4E17-86EE-8F11440086DA" /* Base.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -538,7 +546,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 22;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -557,7 +565,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2.4.0;
+				MARKETING_VERSION = 2.5.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -571,7 +579,7 @@
 		};
 		A24E626DFADA02EE79BAAC8B /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_EE28436E-04D5-495C-A41E-BEE40FD3F570" /* Base.xcconfig */;
+			baseConfigurationReference = "TEMP_B7865C5D-0E49-4E17-86EE-8F11440086DA" /* Base.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -605,7 +613,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 22;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -618,7 +626,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 2.4.0;
+				MARKETING_VERSION = 2.5.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
