@@ -395,6 +395,8 @@ extension AppModel {
     /// Envoi de démonstration (simulateur, sans données de Santé), le réseau et le chiffrement étant réels.
     /// Moni-vie : 30 jours de pas et de pouls, et une course ; Moni-sport : la course et son tracé.
     func sendDemo(_ link: Link, _ t: Target, _ n: String) async throws -> String {
+        // « -tout » : les 400 jours inventés, avec vitamines, symptômes et alertes, par le même chemin qu'un vrai envoi
+        if t == .mac, ProcessInfo.processInfo.arguments.contains("-tout") { return try await link.send(zip: Zip.make([("apple_health_export/export.xml", await avecRessenti(Demo.sante()))]), tracks: false, device: "iPhone (essai)", since: nil) }
         var b = ExportBuilder()
         let cal = Calendar.current
         if t != .sport {
