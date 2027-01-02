@@ -18,6 +18,31 @@ final class MoniKitTests: XCTestCase {
         XCTAssertEqual(ExportBuilder.num(4523), "4523")
     }
 
+    /// L'ordre choisi tient d'une version à l'autre ; rien ne se perd ni ne se dédouble, quel que soit le déplacement.
+    func testAgencement() {
+        let d: [(page: String, blocs: [String])] = [("jour", ["a", "b", "c", "d"]), ("sante", ["x", "y"]), ("masques", [])]
+        var g = Agencement(texte: "", defaut: d)
+        XCTAssertEqual(g.blocs, ["jour": ["a", "b", "c", "d"], "sante": ["x", "y"], "masques": []])
+        // lignes : jour a b c d sante x y masques
+        g.deplace([3], vers: 7); XCTAssertEqual(g.blocs["sante"], ["x", "c", "y"])
+        g.deplace([1], vers: 0); XCTAssertEqual(g.blocs["jour"], ["a", "b", "d"], "au-dessus du titre : en tête de la première page")
+        g.met("b", dans: "masques", enTete: true)
+        XCTAssertEqual(Agencement(texte: g.texte, defaut: d), g)
+        // Mise à jour : « n » arrive après « a », « y » n'existe plus
+        let n = Agencement(texte: g.texte, defaut: [("jour", ["a", "n", "b", "c", "d"]), ("sante", ["x"]), ("masques", [])])
+        XCTAssertEqual(n.blocs, ["jour": ["a", "n", "d"], "sante": ["x", "c"], "masques": ["b"]])
+        for abime in ["{", "[]", #"{"jour":["a","a","zz"]}"#] { XCTAssertEqual(Agencement(texte: abime, defaut: d).blocs.values.flatMap { $0 }.sorted(), ["a", "b", "c", "d", "x", "y"]) }
+        for i in 0..<g.lignes.count { for v in 0...g.lignes.count { var h = g; h.deplace([i], vers: v); XCTAssertEqual(h.blocs.values.flatMap { $0 }.sorted(), ["a", "b", "c", "d", "x", "y"]) } }
+    }
+
+    /// Un relevé fait en dormant, même quand deux appareils ont noté la même nuit ; un réveil au milieu n'en est pas un.
+    func testNuits() {
+        let t = { Date(timeIntervalSince1970: $0) }
+        let n = Nuits([DateInterval(start: t(200), end: t(300)), DateInterval(start: t(0), end: t(100)), DateInterval(start: t(50), end: t(120))])
+        XCTAssertEqual([-1, 0, 110, 120, 150, 200, 299, 300].map { n.contient(t($0)) }, [false, true, true, false, false, true, true, false])
+        XCTAssertNil(Nuits([]).debut); XCTAssertFalse(Nuits([]).contient(t(1)))
+    }
+
     /// Un jumelage gardé par une version d'avant se relit, et se reconnaît (à refaire).
     func testOldPairing() throws {
         let old = #"{"key":"AAEC","host":"192.168.1.20","port":47821,"name":"Pixel"}"#

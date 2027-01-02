@@ -56,6 +56,8 @@ final class Health: @unchecked Sendable {
             (.headphoneAudioExposure, .decibelAWeightedSoundPressureLevel(), "dBASPL"),
         ]
         if #available(iOS 18.0, *) { a.append((.appleSleepingBreathingDisturbances, .count(), "count")) }
+        // L'autre calcul de la variabilité, écrit par les appareils récents
+        if #available(iOS 27.0, *) { a.append((.heartRateVariabilityRMSSD, .secondUnit(with: .milli), "ms")) }
         return a
     }
 
@@ -79,7 +81,9 @@ final class Health: @unchecked Sendable {
 
     /// Événements et périodes : alertes cardiaques, heures debout, pleine conscience, cycle menstruel.
     static var events: [HKCategoryTypeIdentifier] {
-        [.highHeartRateEvent, .lowHeartRateEvent, .irregularHeartRhythmEvent, .appleStandHour, .mindfulSession]
+        var tension: [HKCategoryTypeIdentifier] = []
+        if #available(iOS 26.2, *) { tension = [.hypertensionEvent] }
+        return [.highHeartRateEvent, .lowHeartRateEvent, .irregularHeartRhythmEvent, .appleStandHour, .mindfulSession] + tension
             + (cycle ? [.menstrualFlow, .intermenstrualBleeding, .ovulationTestResult] : [])
     }
 
@@ -187,6 +191,50 @@ final class Health: @unchecked Sendable {
             guard let avg = s.averageQuantity()?.doubleValue(for: bpm) else { continue }
             b.hourStat(type: "HKQuantityTypeIdentifierHeartRate", at: d, unit: "count/min", avg: avg, min: s.minimumQuantity()?.doubleValue(for: bpm), max: s.maximumQuantity()?.doubleValue(for: bpm))
         }
+        // Les montres récentes relèvent l'oxygène et la variabilité jour et nuit
+        for (id, unit, u) in [(.oxygenSaturation, .percent(), "%"), (.heartRateVariabilitySDNN, .secondUnit(with: .milli), "ms")] as [(HKQuantityTypeIdentifier, HKUnit, String)] {
+            for (d, s) in try await daily(id, options: .discreteAverage, since: from, until: now, step: DateComponents(hour: 1)) {
+                if let v = s.averageQuantity()?.doubleValue(for: unit) { b.hourStat(type: "HKQuantityTypeIdentifier" + Self.name(id), at: d, unit: u, avg: v) }
+            }
+        }
+    }
+
+    /// Variabilité et oxygène pendant le sommeil seulement, et le modèle de montre de chaque jour. Une montre récente en relève aussi toute
+    /// la journée : la moyenne du jour ne se compare plus d'un modèle à l'autre, ni d'un jour calme à un jour actif ; la nuit, si.
+    private func addNuits(_ b: inout ExportBuilder, endormi: [DateInterval], since: Date, now: Date) async throws {
+        let cal = Calendar.current
+        let nuits = Nuits(endormi)
+        let an = cal.date(byAdding: .day, value: -400, to: now)!
+        let debut = max(since, min(nuits.debut ?? an, an))
+        var montres: [Date: (code: Double, nuit: Bool)] = [:]
+        for (id, unit, u) in [(.heartRateVariabilitySDNN, .secondUnit(with: .milli), "ms"), (.oxygenSaturation, .percent(), "%")] as [(HKQuantityTypeIdentifier, HKUnit, String)] {
+            var jours: [Date: (somme: Double, n: Double, min: Double)] = [:]
+            // Par tranches : des années de relevés toutes les 5 minutes ne tiennent pas d'un coup en mémoire
+            var a = debut
+            while a < now {
+                try Task.checkCancellation()
+                let z = min(now, cal.date(byAdding: .day, value: 90, to: a)!)
+                for case let q as HKQuantitySample in try await samples(HKQuantityType(id), since: a, until: z) where q.startDate >= a {
+                    let nuit = nuits.contient(q.startDate)
+                    // Une nuit va de 18 h à 18 h et porte la date du réveil, comme dans le moteur
+                    let jour = cal.startOfDay(for: nuit ? cal.date(byAdding: .hour, value: 6, to: q.startDate)! : q.startDate)
+                    if let c = Self.montre(q.sourceRevision.productType), nuit || montres[jour]?.nuit != true { montres[jour] = (c, nuit) }
+                    guard nuit else { continue }
+                    let v = q.quantity.doubleValue(for: unit), x = jours[jour] ?? (0, 0, v)
+                    jours[jour] = (x.somme + v, x.n + 1, min(x.min, v))
+                }
+                a = z
+            }
+            for (d, x) in jours.sorted(by: { $0.key < $1.key }) { b.dayStat(type: "HKQuantityTypeIdentifier" + Self.name(id) + ".nuit", day: d, unit: u, avg: x.somme / x.n, min: x.min) }
+        }
+        for (d, m) in montres.sorted(by: { $0.key < $1.key }) { b.dayStat(type: "Montre", day: d, unit: "count", avg: m.code) }
+    }
+
+    /// « Watch8,2 » → 802 ; nil si ce n'est pas une Apple Watch.
+    static func montre(_ produit: String?) -> Double? {
+        guard let p = produit, p.hasPrefix("Watch") else { return nil }
+        let n = p.dropFirst(5).split(separator: ",").compactMap { Int($0) }
+        return n.count == 2 && n[1] < 100 ? Double(n[0] * 100 + n[1]) : nil
     }
 
     /// Les repas un par un, tels que l'appli de repas les a écrits dans Santé (MyFitnessPal, Bevel, Yazio, NutriFood…).
@@ -277,8 +325,10 @@ final class Health: @unchecked Sendable {
             }
         }
         await progress("Sommeil…")
+        var endormi: [DateInterval] = []
         for s in try await samples(HKCategoryType(.sleepAnalysis), since: since) {
             guard let c = s as? HKCategorySample, let v = Self.sleepValue(c.value) else { continue }
+            if v.contains("Asleep"), c.endDate > c.startDate { endormi.append(DateInterval(start: c.startDate, end: c.endDate)) }
             b.record(type: "HKCategoryTypeIdentifierSleepAnalysis", value: v, start: c.startDate, end: c.endDate, source: c.sourceRevision.source.name)
         }
         await progress("Alertes, cycle, pleine conscience…")
@@ -305,7 +355,10 @@ final class Health: @unchecked Sendable {
                 b.record(type: "HKDataTypeIdentifierStateOfMind", value: String(m.valence), start: m.startDate, end: m.endDate, source: m.sourceRevision.source.name)
             }
         }
-        if mac { await progress("Heure par heure…"); try await addMac(&b, since: since, now: now) }
+        if mac {
+            await progress("Nuits…"); try await addNuits(&b, endormi: endormi, since: since, now: now)
+            await progress("Heure par heure…"); try await addMac(&b, since: since, now: now)
+        }
         await progress("Entraînements…")
         let workouts = try await samples(HKObjectType.workoutType(), since: since).compactMap { $0 as? HKWorkout }
         for w in workouts {
@@ -465,9 +518,9 @@ final class Health: @unchecked Sendable {
         }
     }
 
-    private func samples(_ type: HKSampleType, since: Date) async throws -> [HKSample] {
+    private func samples(_ type: HKSampleType, since: Date, until: Date? = nil) async throws -> [HKSample] {
         try await withCheckedThrowingContinuation { cont in
-            let q = HKSampleQuery(sampleType: type, predicate: HKQuery.predicateForSamples(withStart: since, end: nil), limit: HKObjectQueryNoLimit,
+            let q = HKSampleQuery(sampleType: type, predicate: HKQuery.predicateForSamples(withStart: since, end: until), limit: HKObjectQueryNoLimit,
                                   sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]) { _, r, e in
                 if let e = e as? HKError, e.code == .errorNoData || e.code == .errorAuthorizationDenied { cont.resume(returning: []); return }
                 if let e { cont.resume(throwing: e) } else { cont.resume(returning: r ?? []) }

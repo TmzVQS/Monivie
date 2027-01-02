@@ -1,5 +1,23 @@
 import Foundation
 
+/// Périodes de sommeil réunies, pour savoir vite si un relevé a été fait en dormant.
+public struct Nuits {
+    private let l: [DateInterval]
+    public init(_ bouts: [DateInterval]) {
+        var r: [DateInterval] = []
+        for b in bouts.sorted(by: { $0.start < $1.start }) {
+            if let d = r.last, b.start <= d.end { r[r.count - 1] = DateInterval(start: d.start, end: max(d.end, b.end)) } else { r.append(b) }
+        }
+        l = r
+    }
+    public var debut: Date? { l.first?.start }
+    public func contient(_ t: Date) -> Bool {
+        var a = 0, z = l.count
+        while a < z { let m = (a + z) / 2; if l[m].start <= t { a = m + 1 } else { z = m } }
+        return a > 0 && t < l[a - 1].end
+    }
+}
+
 /// Un export au format d'Apple Santé (export.xml), lu tel quel par Moni-vie Android
 /// (`AppleHealthImport`), avec un élément en plus : `DayStat`, le total ou la moyenne d'un jour,
 /// déjà calculé par Santé (dédoublonné entre iPhone et Apple Watch). Bien plus léger que les

@@ -287,7 +287,7 @@ fn fusionne<'a>(liste: impl Iterator<Item = &'a Seance>) -> Vec<Seance> {
 
 pub type Cle = [u8; 32];
 
-fn chiffre(cle: &Cle, clair: &[u8], nom: &str) -> Result<Vec<u8>> {
+pub(crate) fn chiffre(cle: &Cle, clair: &[u8], nom: &str) -> Result<Vec<u8>> {
     let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
     z.write_all(clair)?;
     let mut iv = [0u8; 12];
@@ -297,7 +297,7 @@ fn chiffre(cle: &Cle, clair: &[u8], nom: &str) -> Result<Vec<u8>> {
     Ok([MAGIC, &iv, &ct].concat())
 }
 
-fn dechiffre(cle: &Cle, data: &[u8], nom: &str) -> Result<Vec<u8>> {
+pub(crate) fn dechiffre(cle: &Cle, data: &[u8], nom: &str) -> Result<Vec<u8>> {
     if data.len() < 36 || !data.starts_with(MAGIC) { bail!("fichier abîmé"); }
     let n = Nonce::<aes_gcm::aead::consts::U12>::try_from(&data[8..20]).map_err(|_| anyhow!("nonce"))?;
     let z = Aes256Gcm::new_from_slice(cle)?.decrypt(&n, Payload { msg: &data[20..], aad: nom.as_bytes() }).map_err(|_| anyhow!("clé différente ou fichier abîmé"))?;

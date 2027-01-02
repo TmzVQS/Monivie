@@ -78,13 +78,18 @@ fn mot(score: f64, mots: [&str; 3]) -> (String, i32) { if score >= 67.0 { (mots[
 
 fn recuperation(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Value {
     // (mesure, nom, sens, poids) ; 0 : seule une hausse nette compte (fièvre, maladie)
-    let criteres = [(if j.contains_key("hrv_sdnn") { "hrv_sdnn" } else { "hrv" }, "Variabilité du cœur", 1.0, 0.4), ("hr_resting", "Pouls au repos", -1.0, 0.3), ("sleep_total", "Sommeil", 1.0, 0.2), ("resp_rate", "Respiration", 0.0, 0.05), ("skin_temp", "Température", 0.0, 0.05)];
-    let (mut total, mut poids, mut facteurs) = (0.0, 0.0, vec![]);
+    let vfc = crate::tableau::vfc(j, auj);
+    let criteres = [(vfc, "Variabilité du cœur", 1.0, 0.4), ("hr_resting", "Pouls au repos", -1.0, 0.3), ("sleep_total", "Sommeil", 1.0, 0.2), ("resp_rate", "Respiration", 0.0, 0.05), ("skin_temp", "Température", 0.0, 0.05)];
+    let (mut total, mut poids, mut facteurs, mut apprend) = (0.0, 0.0, vec![], None);
     for (cle, nom, sens, p) in criteres {
-        let (Some(m), Some(s)) = (mesures::de(cle), j.get(cle)) else { continue };
+        let (Some(m), Some(s)) = (mesures::de(cle), crate::tableau::meme_montre(j, cle)) else { continue };
         let Some((d, x)) = s.range(auj - Days::new(1)..=auj).next_back() else { continue };
-        let base = plage(s, *d - Days::new(60), *d - Days::new(1));
-        if base.len() < 14 { continue; }
+        let base = plage(&s, *d - Days::new(60), *d - Days::new(1));
+        if base.len() < 14 {
+            // Montre changée : sa variabilité ne se compare pas à celle d'avant, la personne doit savoir pourquoi elle manque
+            if cle == vfc && plage(&j[cle], *d - Days::new(60), *d - Days::new(1)).len() >= 14 { apprend = Some(base.len()); }
+            continue;
+        }
         let (moy, e) = (moyenne(&base).unwrap(), ecart_type(&base).max(1e-6));
         let z = ((x - moy) / e).clamp(-3.0, 3.0);
         let effet = if sens == 0.0 { -(z - 1.0).max(0.0) } else { z * sens };
@@ -97,6 +102,7 @@ fn recuperation(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Value {
     let score = (60.0 + 22.0 * total / poids).clamp(1.0, 99.0).round();
     let (m, t) = mot(score, ["Bonne", "Moyenne", "Faible"]);
     let conseil = match t { 2 => "Votre corps a bien récupéré par rapport à votre habitude.", 1 => "Une journée dans vos eaux habituelles.", _ => "En dessous de votre habitude : une journée plus calme peut aider." };
+    let conseil = match apprend { Some(n) => format!("{conseil} Nouvelle montre : la variabilité du cœur attend 14 nuits de mesure pour compter à nouveau ({n} pour l'instant)."), None => conseil.to_string() };
     json!({ "score": score, "mot": m, "teinte": t, "conseil": conseil, "facteurs": facteurs })
 }
 
@@ -195,13 +201,15 @@ fn energie(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Value {
 
 // ---------- Ce qui a changé ----------
 
-const FAITS: &[&str] = &["sleep_total", "sleep_deep", "hr_resting", "hrv_sdnn", "steps", "active_min", "active_kcal", "distance", "floors", "energy_in", "protein", "fiber", "sugar", "alcohol", "caffeine", "hydration", "weight", "daylight", "mood", "r_energie", "r_stress", "walk_speed", "vo2max", "headphone_noise"];
+const FAITS: &[&str] = &["sleep_total", "sleep_deep", "hr_resting", "hrv_nuit", "hrv_sdnn", "spo2_nuit", "steps", "active_min", "active_kcal", "distance", "floors", "energy_in", "protein", "fiber", "sugar", "alcohol", "caffeine", "hydration", "weight", "daylight", "mood", "r_energie", "r_stress", "walk_speed", "vo2max", "headphone_noise"];
 
 /// Les 7 derniers jours complets contre les 8 semaines d'avant, quand l'écart dépasse la variation normale d'une semaine à l'autre.
 fn faits(j: &BTreeMap<String, Serie>, auj: NaiveDate) -> Vec<Value> {
     let hier = auj - Days::new(1);
     let mut out: Vec<(f64, Value)> = FAITS.iter().filter_map(|cle| {
-        let (m, s) = (mesures::de(cle)?, j.get(*cle)?);
+        if *cle == "hrv_sdnn" && crate::tableau::vfc(j, auj) == "hrv_nuit" { return None; }
+        let (m, s) = (mesures::de(cle)?, crate::tableau::meme_montre(j, cle)?);
+        let s = &*s;
         let fin = if m.cumul { hier } else { auj };
         let r = plage(s, fin - Days::new(6), fin);
         let semaines: Vec<f64> = (1..=8u64).filter_map(|i| { let f = fin - Days::new(7 * i); let l = plage(s, f - Days::new(6), f); if l.len() >= if *cle == "weight" { 1 } else { 3 } { moyenne(&l) } else { None } }).collect();
@@ -451,6 +459,18 @@ mod tests {
         j.get_mut("hrv_sdnn").unwrap().insert(auj, 30.0);
         j.get_mut("hr_resting").unwrap().insert(auj, 66.0);
         assert_eq!(recuperation(&j, auj)["mot"], "Faible");
+        // La nuit seule passe avant la journée entière, dès qu'elle a assez de recul
+        j.insert("hrv_nuit".into(), c(60.0));
+        assert_eq!(recuperation(&j, auj)["facteurs"][0]["cle"], "hrv_nuit");
+        // Nouvelle montre depuis 5 jours, qui lit 40 % plus bas : pas de fausse fatigue, et la raison est dite
+        let mut k = j.clone();
+        k.get_mut("hr_resting").unwrap().insert(auj, 55.0);
+        k.insert("montre".into(), l.iter().enumerate().map(|(i, d)| (*d, if i >= 75 { 802.0 } else { 717.0 })).collect());
+        for d in &l[75..] { k.get_mut("hrv_nuit").unwrap().insert(*d, 36.0); }
+        let r = recuperation(&k, auj);
+        assert!(r["facteurs"].as_array().unwrap().iter().all(|f| f["cle"] != "hrv_nuit") && r["mot"] != "Faible" && r["conseil"].as_str().unwrap().contains("Nouvelle montre"), "{r}");
+        assert!(faits(&k, auj).iter().all(|f| f["cle"] != "hrv_nuit"), "le changement de montre n'est pas un changement de santé");
+        j.remove("hrv_nuit");
         let e = energie(&j, auj);
         assert!((e["poidsSemaine"].as_f64().unwrap() + 0.5).abs() < 0.01 && e["solde"].as_f64().unwrap() < -500.0);
         assert!(e["texte"].as_str().unwrap().contains("correspond à"), "{}", e["texte"]);

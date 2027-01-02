@@ -10,8 +10,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "2.5.0"
-    CURRENT_PROJECT_VERSION: "22"
+    MARKETING_VERSION: "2.6.0"
+    CURRENT_PROJECT_VERSION: "23"
     SWIFT_VERSION: "5.0"
     # Équipe : ton compte Apple connecté dans Xcode (local.xcconfig, jamais versionné)
     CODE_SIGN_STYLE: Automatic
@@ -60,6 +60,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_NSHealthShareUsageDescription: "Moni-vie lit vos données de Santé (pas, sommeil, cœur, poids, entraînements, âge…) pour vous les expliquer simplement sur cet appareil et, si vous reliez un appareil, les lui envoyer chiffrées par le Wi-Fi de la maison. Rien ne part sur Internet."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Pour lire le code d'une boîte de médicament. L'image n'est ni gardée ni envoyée."
         INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Pour ranger les rendez-vous de DomoTech (sur votre Mac) dans un calendrier « DomoTech » de cet appareil. Vos autres calendriers ne sont ni modifiés ni envoyés."
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Pour que votre Mac puisse demander des données à jour quand Moni-vie est fermée. Aucune donnée ne passe par le Bluetooth."
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Pour trouver votre Mac ou votre téléphone Android sur le Wi-Fi de la maison et lui envoyer vos données de Santé."

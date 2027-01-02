@@ -7,12 +7,14 @@ pub mod conseils;
 pub mod export;
 pub mod forme;
 pub mod ia;
+pub mod medicaments;
 pub mod mesures;
 pub mod repas;
 pub mod sang;
 pub mod sante;
 pub mod sport;
 pub mod tableau;
+pub mod traitement;
 
 use anyhow::{anyhow, bail, Context, Result};
 use base64::Engine;
@@ -56,8 +58,10 @@ fn ouvre(dossier: &str, cle: &str) -> Result<Value> {
         Err(_) if f.exists() => { std::fs::rename(&f, d.join("sante.illisible"))?; (Coffre::avec(d.to_path_buf(), cle)?, true) }
         Err(e) => return Err(e),
     };
+    // Les traitements n'existent qu'ici : leur fichier est à part
+    let traitements = traitement::ouvre(d, cle)?;
     *ecrit_coffre() = Some(c);
-    Ok(json!({ "perdu": perdu }))
+    Ok(json!({ "perdu": perdu, "traitementsPerdus": traitements }))
 }
 
 /// Santé vient d'être lue : tout l'historique (`depuis` absent), ou seulement les derniers jours.
@@ -134,6 +138,9 @@ fn appel(texte: &str) -> Result<Value> {
         }
         "ia.limite" => json!(ia::limite(t("question"))),
         "ia.verifie" => json!(ia::inventes(t("texte"), t("faits"))),
+        "sante.montre" => tableau::montre(&*vue()?, auj),
+        m if m.starts_with("traitement.") => traitement::appel(m, &a, auj)?,
+        m if m.starts_with("medicament.") => medicaments::appel(m, &a, auj)?,
         m => bail!("méthode inconnue : {m}"),
     })
 }
@@ -171,6 +178,10 @@ pub unsafe extern "C" fn mv_libere(p: *mut c_char) {
     if !p.is_null() { drop(unsafe { CString::from_raw(p) }); }
 }
 
+/// Les essais qui ouvrent le coffre commun passent l'un après l'autre.
+#[cfg(test)]
+static SEUL: Mutex<()> = Mutex::new(());
+
 #[cfg(test)]
 mod tests_iphone {
     use super::*;
@@ -178,6 +189,7 @@ mod tests_iphone {
     /// Tout le chemin de l'iPhone : ouvrir, ranger Santé, lire une prise de sang, comparer ; une clé perdue ne bloque rien.
     #[test]
     fn de_sante_aux_analyses() {
+        let _seul = SEUL.lock().unwrap_or_else(|e| e.into_inner());
         let t = tempfile::tempdir().unwrap();
         let cle = |n: u8| base64::engine::general_purpose::STANDARD.encode([n; 32]);
         let demande = |v: Value| appel(&v.to_string()).unwrap();

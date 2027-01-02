@@ -207,6 +207,8 @@ final class AppModel {
     /// Jumelage réussi (code vérifié sur les deux écrans). Un Mac s'ajoute aux autres ; relié une deuxième fois, il se remplace.
     func paired(_ p: Pairing, target: Target) {
         let nouveau = Lien(target: target, pairing: p)
+        // Son premier envoi est complet : rien à rattraper
+        UserDefaults.standard.set(true, forKey: "nuitsAuMac")
         let vieux = liens.filter { $0.target == target && (target != .mac || $0.memeAppareil(p)) }
         let agendaDessus = vieux.contains { $0.id == agendaMac?.id }
         vieux.forEach { $0.oublie() }

@@ -12,6 +12,7 @@ struct MonivieApp: App {
     init() {
         _app = State(initialValue: AppModel.shared)
         TachesDeFond.enregistre()
+        Rappels.ici.installe()
     }
 
     var body: some Scene {
@@ -21,7 +22,7 @@ struct MonivieApp: App {
                 .tint(.monivie)
                 .onChange(of: phase) { _, p in
                     if p == .active { Task { await Modele.ici.reveille() }; Task { await app.sendIfDue() } }
-                    if p == .background { TachesDeFond.prevoit(); app.relanceLeWidget(pause: 2) }
+                    if p == .background { BaseMedicaments.ici.oublie(); TachesDeFond.prevoit(); app.relanceLeWidget(pause: 2) }
                 }
                 .task { await Modele.ici.suitLeJour() }
                 #if DEBUG
@@ -29,7 +30,7 @@ struct MonivieApp: App {
                 .task {
                     let args = ProcessInfo.processInfo.arguments
                     // « -onglet sang », « -ouvre mesure:steps » : page montrée ; « -sang-demo » : prises de sang inventées
-                    if let i = args.firstIndex(of: "-onglet"), i + 1 < args.count { Modele.ici.onglet = ["sante": .sante, "bienetre": .bienetre, "assistant": .assistant, "envoi": .envoi][args[i + 1]] ?? .resume }
+                    if let i = args.firstIndex(of: "-onglet"), i + 1 < args.count { Modele.ici.onglet = ["sante": .sante, "bienetre": .bienetre, "assistant": .assistant, "envoi": .options, "options": .options][args[i + 1]] ?? .resume }
                     // « -pousse-essai » : ce que les rappels diraient (samedi, 8 h puis 20 h), et ce qui est programmé
                     if args.contains("-pousse-essai") {
                         let j = { (fini: Bool, n: Int) in J(["journee": ["titre": "20 minutes", "conseil": "c", "fini": fini, "niveau": n, "semaine": ["part": 0.4, "texte": "Encore 40"]]] as [String: Any]) }
@@ -43,6 +44,9 @@ struct MonivieApp: App {
                         print("PROGRAMMES \(await UNUserNotificationCenter.current().pendingNotificationRequests().map { "\($0.identifier) \($0.content.title)" }.sorted())")
                     }
                     if args.contains("-ressenti-demo") { await Modele.ici.reveille(); await Demo.ressenti() }
+                    if args.contains("-base") { await BaseMedicaments.ici.telecharge(); print("BASE \(BaseMedicaments.ici.nombre) \(BaseMedicaments.ici.erreur ?? "ok")") }
+                    if args.contains("-traitements-demo") { await Modele.ici.reveille(); await Demo.traitements() }
+                    if args.contains("-rappels-essai") { await Demo.rappels() }
                     if args.contains("-sang-demo") { await Modele.ici.reveille(); await Demo.sang() }
                     if let i = args.firstIndex(of: "-question"), i + 1 < args.count { await Modele.ici.reveille(); Conversation.ici.pose(args[i + 1]); await Conversation.ici.enCours?.value; print("IA \(Conversation.ici.l.last?.reponse ?? Conversation.ici.l.last?.erreur ?? "rien")") }
                     // « -agenda » : rendez-vous seulement
@@ -126,105 +130,6 @@ extension Color {
     static let monivie = Color(red: 0.85, green: 0.20, blue: 0.23)
     static let monivieOrange = Color(red: 1.0, green: 0.54, blue: 0.30)
 }
-
-/// Onglet Envoi : l'état, les appareils, et le reste derrière des lignes.
-struct HomeView: View {
-    @Environment(AppModel.self) private var app
-    /// Écran de jumelage ouvert pour cette appli.
-    @State private var pairing: Target?
-    @State private var chemin = NavigationPath()
-
-    var body: some View {
-        NavigationStack(path: $chemin) {
-            List {
-                if app.anyPaired {
-                    Section { StatutView() }
-                    Section("Appareils") {
-                        ForEach(app.liens) { l in NavigationLink(value: Page.appareil(l.id)) { LienRow(lien: l) } }
-                        ajout
-                    }
-                    Section {
-                        NavigationLink(value: Page.journal) { ligne("Historique des envois", "clock.arrow.circlepath", .blue, app.envois.first.map { $0.date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)) }) }
-                        NavigationLink(value: Page.auto) { ligne("Envois automatiques", "arrow.triangle.2.circlepath", .green, fondCoupe ? "À activer" : nil) }
-                        NavigationLink(value: Page.donnees) { ligne("Données envoyées", "heart.text.square.fill", .monivie, nil) }
-                    }
-                } else {
-                    Section { accueil }.listRowBackground(LinearGradient(colors: [.monivie, .monivieOrange], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    Section("Relier un appareil") {
-                        ForEach(Target.allCases) { t in
-                            Button { pairing = t } label: {
-                                HStack(spacing: 12) {
-                                    Pastille(icon: t.icon, color: t.color)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(t.ou).font(.body.weight(.medium)).foregroundStyle(Color.primary)
-                                        Text(t.gets).font(.caption).foregroundStyle(Color.secondary)
-                                    }
-                                    Spacer(minLength: 0)
-                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary.opacity(0.5))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .listSectionSpacing(.compact).listeLisible()
-            .navigationTitle("Envoi")
-            .navigationDestination(for: Page.self) { p in
-                switch p {
-                case .appareil(let id): if let l = app.lien(id) { AppareilView(lien: l, relie: { pairing = l.target }, fini: { chemin = NavigationPath() }) } else { Color.clear.onAppear { chemin = NavigationPath() } }
-                case .journal: JournalView()
-                case .auto: AutoView()
-                case .donnees: DonneesView()
-                }
-            }
-            .refreshable { await app.send() }
-            #if DEBUG
-            // « -page auto » : ouvre cette page (captures d'écran)
-            .onAppear {
-                let a = ProcessInfo.processInfo.arguments
-                guard chemin.isEmpty, let i = a.firstIndex(of: "-page"), i + 1 < a.count else { return }
-                switch a[i + 1] { case "auto": chemin.append(Page.auto); case "journal": chemin.append(Page.journal); case "donnees": chemin.append(Page.donnees)
-                default: if let l = app.liens.first { chemin.append(Page.appareil(l.id)) } }
-            }
-            #endif
-        }
-        // Premier envoi seulement une fois l'écran de jumelage refermé : sinon iOS ne peut pas afficher
-        // la fenêtre d'autorisation de Santé (une fenêtre déjà en train de se fermer), et tout reste bloqué
-        .sheet(item: $pairing, onDismiss: {
-            if app.pendingFirstSend { app.pendingFirstSend = false; chemin = NavigationPath(); Task { await app.sendNew() } }
-        }) { t in PairSheet(target: t) }
-    }
-
-    private var fondCoupe: Bool { UIApplication.shared.backgroundRefreshStatus != .available }
-
-    /// Autant de Mac qu'on veut ; un Moni-vie et un Moni-sport.
-    private var ajout: some View {
-        Menu {
-            ForEach(Target.allCases.filter { t in t == .mac || !app.liens.contains { $0.target == t } }) { t in Button { pairing = t } label: { Label(t.ou, systemImage: t.icon) } }
-        } label: {
-            HStack(spacing: 12) { Image(systemName: "plus").font(.body.weight(.semibold)).frame(width: 30); Text("Ajouter un appareil"); Spacer(minLength: 0) }.contentShape(.rect)
-        }
-    }
-
-    private func ligne(_ titre: String, _ icon: String, _ c: Color, _ detail: String?) -> some View {
-        HStack(spacing: 12) {
-            Pastille(icon: icon, color: c)
-            Text(titre)
-            Spacer(minLength: 8)
-            if let detail { Text(detail).foregroundStyle(.secondary).lineLimit(1) }
-        }
-    }
-
-    private var accueil: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: "paperplane.fill").font(.largeTitle)
-            Text("Envoyer vers un autre appareil").font(.title2.bold())
-            Text("Facultatif : votre santé peut aussi aller vers votre Mac ou votre Android, chiffrée, par le Wi-Fi de la maison. Rien ne passe par Internet.").font(.subheadline).opacity(0.92)
-        }.foregroundStyle(.white).padding(.vertical, 8)
-    }
-}
-
-enum Page: Hashable { case appareil(String), journal, auto, donnees }
 
 /// Icône dans un carré de couleur, comme dans Réglages.
 struct Pastille: View {
@@ -408,13 +313,12 @@ struct AutoView: View {
 struct DonneesView: View {
     @Environment(AppModel.self) private var app
     var body: some View {
-        @Bindable var app = app
         List {
             Section {
                 ForEach([
                     ("figure.walk", "Activité", "Pas, distance, étages, dénivelé, exercice, heures debout, calories"),
                     ("bed.double.fill", "Sommeil", "Phases, troubles respiratoires"),
-                    ("heart.fill", "Cœur", "Pouls, variabilité, récupération, oxygène, respiration, ECG, alertes"),
+                    ("heart.fill", "Cœur", "Pouls, variabilité, récupération, oxygène, respiration, ECG, alertes, modèle de la montre"),
                     ("scalemass.fill", "Corps", "Poids, masse grasse, tour de taille, tension, glycémie, température"),
                     ("figure.walk.motion", "Marche", "Vitesse, longueur de pas, asymétrie, stabilité"),
                     ("fork.knife", "Repas", "Calories, protéines, glucides, lipides, fibres, eau, caféine, alcool (de vos applis de repas, si elles écrivent dans Santé)"),
@@ -424,11 +328,8 @@ struct DonneesView: View {
                     Label { VStack(alignment: .leading, spacing: 1) { Text(titre); Text(texte).font(.caption).foregroundStyle(.secondary) } } icon: { Image(systemName: icon) }
                 }
             } footer: { Text("Seulement ce que vous autorisez dans Santé. Tout est chiffré avec une clé que seul l'appareil relié connaît.") }
-            Section { Text("Ce que vous notez dans Bien-être ne part que vers le Mac, et seulement si vous l'activez dans cet onglet.").font(.subheadline).foregroundStyle(.secondary) }
-            Section { Text("Les prises de sang restent sur cet \(appareil) : elles ne sont envoyées à aucun appareil.").font(.subheadline).foregroundStyle(.secondary) }
-            Section {
-                Toggle("Suivi du cycle menstruel", isOn: $app.cycle)
-            } footer: { Text("Règles, ovulation, température basale. Santé demandera l'accès au prochain envoi.") }
+            Section { Text("Ce que vous notez dans Bien-être ne part que vers le Mac, et seulement si vous l'activez (Options › Confidentialité).").font(.subheadline).foregroundStyle(.secondary) }
+            Section { Text("Les prises de sang et les traitements restent sur cet \(appareil) : ils ne sont envoyés à aucun appareil.").font(.subheadline).foregroundStyle(.secondary) }
         }
         .listeLisible().navigationTitle("Données envoyées").navigationBarTitleDisplayMode(.inline)
     }

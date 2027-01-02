@@ -30,17 +30,25 @@ final class Modele {
     private(set) var repas = J()
     /// Journée, semaine et bien-être (`bienetre.rs`).
     private(set) var soin = J()
+    /// Traitements et prises du jour (`traitement.rs`), et la liste à partager.
+    private(set) var traitement = J()
+    private(set) var listeTraitements = ""
+    /// La montre portée et ce qu'elle mesure.
+    private(set) var montre = J()
     var mesures: [J] { sante.mesures.l }
     func mesure(_ cle: String) -> J? { mesures.first { $0.cle.t == cle } }
     var vide: Bool { resume.vide.b || resume.nul }
     var recu: Date? { resume.recu.dt }
 
-    enum Onglet: Hashable { case resume, bienetre, sante, assistant, envoi }
+    enum Onglet: String, Hashable { case resume, bienetre, sante, assistant, options }
     var onglet = Onglet.resume
     /// Pages ouvertes dans l'onglet Santé.
     var cheminSante: [Lieu] = []
     func ouvreSang() { cheminSante = [.sang]; onglet = .sante }
+    func ouvreTraitements() { cheminSante = [.traitements]; onglet = .sante }
 
+    private static let lecture = 2
+    private var tourTraitements = 0
     private var ouverte = false
     private var derniere: Date?
     private var tache: Task<Void, Never>?
@@ -61,6 +69,8 @@ final class Modele {
         // Le conseil du jour suit l'heure, même sans nouvelle mesure
         let v = version
         if let s = await Moteur.page("bienetre"), v == version { soin = s }
+        await Rappels.ici.videLaFile()
+        await suitTraitements()
         await DossierSang.ici.scrute()
         await actualise()
     }
@@ -92,7 +102,9 @@ final class Modele {
         do {
             let r = try await Moteur.ouvre()
             if r.perdu.b { d.removeObject(forKey: "dernierToutLu") }
+            if r.traitementsPerdus.b { message = "Vos traitements n'ont pas pu être relus. Le fichier est mis de côté, il n'est pas effacé." }
             ouverte = true
+            await Rappels.ici.videLaFile()
             await relit()
             // Déjà lu une fois, ou un appareil est relié : Santé a déjà été demandée
             etat = !vide || AppModel.shared.anyPaired || demo ? .pret : await health.dejaDemande() ? .pret : .aAutoriser
@@ -128,7 +140,8 @@ final class Modele {
             try await health.authorize()
             let cal = Calendar.current, auj = cal.startOfDay(for: Date())
             let dernierTout = d.object(forKey: "dernierToutLu") as? Date
-            let tout = vide || dernierTout.map { Date().timeIntervalSince($0) > 30 * 86_400 } ?? true
+            // Une version qui lit de nouvelles mesures relit l'historique une fois
+            let tout = vide || d.integer(forKey: "lecture") < Self.lecture || dernierTout.map { Date().timeIntervalSince($0) > 30 * 86_400 } ?? true
             // La première fois, les quatre derniers mois d'abord : l'essentiel s'affiche vite, l'historique suit
             let semaine = cal.date(byAdding: .day, value: -7, to: auj)!
             let debut = vide ? cal.date(byAdding: .month, value: -4, to: auj)! : min(semaine, recu.map { cal.startOfDay(for: cal.date(byAdding: .day, value: -1, to: $0)!) } ?? semaine)
@@ -137,7 +150,7 @@ final class Modele {
             if tout {
                 reprise = true
                 try await range(depuis: nil)
-                if !vide { d.set(Date(), forKey: "dernierToutLu") }
+                if !vide { d.set(Date(), forKey: "dernierToutLu"); d.set(Self.lecture, forKey: "lecture") }
             }
         } catch is CancellationError {} catch { erreur = error.localizedDescription }
     }
@@ -155,15 +168,43 @@ final class Modele {
     func relit() async {
         @Sendable func a(_ m: String, _ p: [String: Any] = [:]) async -> J { (try? await Moteur.appel(m, p)) ?? J() }
         resume = await a("etat")
-        async let x = a("sante.mesures"), y = a("sante.tendances"), z = a("analyse"), s = a("sang"), k = a("sport.bilan", ["periode": "month"]), r = a("repas.sante", ["periode": "week"])
+        async let x = a("sante.mesures"), y = a("sante.tendances"), z = a("analyse"), s = a("sang"), k = a("sport.bilan", ["periode": "month"]), r = a("repas.sante", ["periode": "week"]), w = a("sante.montre")
         let neuf = await (x, y, z, s, k, r)
         // Après l'analyse, qu'il reprend sans la refaire ; montrés ensemble, pour ne jamais conseiller sur les mesures d'avant
         let conseil = await a("bienetre")
+        montre = await w
         (sante, suite, analyse, sang, sport, repas) = neuf
         soin = conseil
+        // Lus en dernier : une prise notée pendant le calcul ne doit pas réapparaître « à prendre »
+        await suitTraitements(programme: false)
         if !vide { Pousse.prevoit(soin) }
         version += 1
         confieLeBilan()
+    }
+
+    /// Relit seulement les traitements, et aligne les rappels. [siOuvert] : réponse à une notification, sans ouvrir les données exprès.
+    func suitTraitements(siOuvert: Bool = false, programme: Bool = true) async {
+        guard ouverte else { return }
+        if siOuvert { await Rappels.ici.videLaFile() }
+        tourTraitements += 1
+        let tour = tourTraitements, page = await Moteur.page("traitement.page"), liste = await Moteur.page("traitement.liste")?.t
+        if programme { Rappels.ici.programme() }
+        // Deux lectures peuvent se croiser : seule la dernière demandée s'affiche
+        guard tour == tourTraitements else { return }
+        if let page, !page.nul { traitement = page }
+        listeTraitements = liste ?? listeTraitements
+    }
+
+    /// Une action sur un traitement : rien d'autre n'a besoin d'être recalculé.
+    @discardableResult
+    func soigne(_ methode: String, _ a: [String: Any] = [:], dit: String? = nil) async -> J? {
+        guard await ouvre() else { return nil }
+        do {
+            let r = try await Moteur.appel("traitement." + methode, a)
+            await suitTraitements()
+            if let dit { message = dit }
+            return r
+        } catch { message = error.localizedDescription; return nil }
     }
 
     /// Une action de la personne, puis tout se recalcule ; l'erreur s'affiche en haut.
@@ -199,7 +240,10 @@ final class Modele {
 
     /// Appli réveillée par Santé (une nuit, une séance, des pas) : le bilan du widget suit, au plus deux fois par heure.
     func auFond() async {
-        guard UIApplication.shared.isProtectedDataAvailable, await ouvre(), !vide, etat == .pret, recu.map({ Date().timeIntervalSince($0) > 25 * 60 }) ?? true else { return }
+        guard UIApplication.shared.isProtectedDataAvailable, await ouvre() else { return }
+        // Les rappels se prolongent ainsi sans ouvrir l'appli
+        await suitTraitements(); await Rappels.ici.attend()
+        guard !vide, etat == .pret, recu.map({ Date().timeIntervalSince($0) > 25 * 60 }) ?? true else { return }
         await verifieLeJour()
         await actualise(force: true)
     }
@@ -212,7 +256,7 @@ final class Modele {
 }
 
 /// Pages ouvertes depuis un onglet.
-enum Lieu: Hashable { case famille(String), mesure(String), nuit, analyses, sport, repas, conseils, forme, bouger, sang }
+enum Lieu: Hashable { case famille(String), mesure(String), nuit, analyses, sport, repas, conseils, forme, bouger, sang, traitements, traitement(String), medicaments, montre }
 
 extension View {
     /// Une page restée ouverte sur « aujourd'hui » passe au jour suivant à minuit ; celle ouverte sur un autre jour n'y bouge pas.
@@ -231,6 +275,10 @@ extension View {
             case .forme: PageForme()
             case .bouger: PageBouger()
             case .sang: Sang()
+            case .traitements: PageTraitements()
+            case .traitement(let id): PageTraitement(id: id)
+            case .medicaments: PageMedicaments()
+            case .montre: PageMontre()
             }
         }
     }

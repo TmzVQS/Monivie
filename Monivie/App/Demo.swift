@@ -1,6 +1,7 @@
 #if DEBUG
 import MoniKit
 import UIKit
+import UserNotifications
 
 /// Données inventées, pour les essais et les captures au simulateur (« -demo »). Absentes des versions publiées.
 enum Demo {
@@ -26,7 +27,10 @@ enum Demo {
                 t = f
             }
             moy("RestingHeartRate", "count/min", 55 + (1 - forme) * 30 - (dormi - 420) * 0.02 + h(-1.6, 1.6)); moy("HeartRateVariabilitySDNN", "ms", 50 * forme + (dormi - 420) * 0.09 + h(-7, 7))
-            moy("RespiratoryRate", "count/min", h(13.4, 14.8)); moy("AppleSleepingWristTemperature", "degC", h(35.2, 35.7)); moy("OxygenSaturation", "%", h(0.96, 0.986)); moy("WalkingSpeed", "km/hr", h(4.9, 5.5))
+            moy("RespiratoryRate", "count/min", h(13.4, 14.8)); moy("AppleSleepingWristTemperature", "degC", h(35.2, 35.7)); moy("OxygenSaturation", "%", h(0.96, 0.986));
+            b.dayStat(type: q + "HeartRateVariabilitySDNN.nuit", day: d, unit: "ms", avg: 58 * forme + (dormi - 420) * 0.09 + h(-6, 6)); b.dayStat(type: q + "OxygenSaturation.nuit", day: d, unit: "%", avg: h(0.955, 0.975), min: h(0.91, 0.94))
+            b.dayStat(type: "Montre", day: d, unit: "count", avg: i < 120 ? 802 : 717)
+            moy("WalkingSpeed", "km/hr", h(4.9, 5.5))
             b.dayStat(type: q + "HeartRate", day: d, unit: "count/min", avg: h(68, 79), min: h(47, 53), max: h(118, 172))
             if i % 3 == 0 { b.record(type: q + "BodyMass", unit: "kg", value: String(73 + (1 - forme) * 12 + h(-0.3, 0.3)), start: d.addingTimeInterval(27000), end: d.addingTimeInterval(27000), source: "Balance") }
             if i % 9 == 0 { for (t, v) in [("BloodPressureSystolic", h(114, 125)), ("BloodPressureDiastolic", h(72, 79))] { b.record(type: q + t, unit: "mmHg", value: String(v), start: d.addingTimeInterval(28000), end: d.addingTimeInterval(28000), source: "Tensiomètre") } }
@@ -40,6 +44,7 @@ enum Demo {
             }
             for x in 7..<(i == 0 ? 14 : 23) {
                 let t = d.addingTimeInterval(Double(x) * 3600)
+                if i < 8, x % 2 == 0 { b.hourStat(type: q + "OxygenSaturation", at: t, unit: "%", avg: h(0.95, 0.99)) }
                 if i < 8 { b.hourStat(type: q + "StepCount", at: t, unit: "count", sum: pas / 16 * h(0.2, 1.8)) }
                 b.record(type: "HKCategoryTypeIdentifierAppleStandHour", value: "HKCategoryValueAppleStandHour" + (h(0, 1) < 0.75 ? "Stood" : "Idle"), start: t, end: t.addingTimeInterval(3600), source: "Apple Watch")
             }
@@ -49,6 +54,35 @@ enum Demo {
             }
         }
         return b.finish()
+    }
+
+    /// Traitements inventés (noms de substances, pas de marque), avec deux semaines de prises.
+    @MainActor static func traitements() async {
+        guard Modele.ici.traitement.vide.b else { return }
+        let deb = Jour.texte(Jour.plus(Jour.aujourdhui, -20))
+        func garde(_ a: [String: Any]) async { do { _ = try await Moteur.appel("traitement.garde", ["traitement": a]) } catch { print("TRAITEMENT \(error)") } }
+        await garde(["nom": "Lévothyroxine 75 µg", "substances": ["lévothyroxine sodique"], "unite": "comprimé", "prises": [["minute": 420, "qte": 1]], "semaine": 127, "debut": deb, "pour": "thyroïde", "stock": 22, "par_boite": 30, "rappel": true])
+        await garde(["nom": "Vitamine D", "substances": ["colécalciférol"], "unite": "goutte", "prises": [["minute": 750, "qte": 4]], "semaine": 127, "debut": deb, "pour": "", "rappel": true])
+        await garde(["nom": "Magnésium", "substances": ["magnésium"], "unite": "gélule", "prises": [["minute": 1230, "qte": 2]], "semaine": 127, "debut": deb, "pour": "sommeil", "rappel": true])
+        await garde(["nom": "Paracétamol 1 g", "substances": ["paracétamol"], "unite": "comprimé", "prises": [["minute": 0, "qte": 1]], "semaine": 127, "besoin": true, "max_jour": 3, "ecart": 360, "debut": deb, "pour": "douleur"])
+        await Modele.ici.suitTraitements()
+        for t in Modele.ici.traitement.actifs.l where !t.besoin.b {
+            let l = (1..<20).filter { $0 % 7 != 3 }.map { k in ["ids": [t.id.t], "jour": Jour.texte(Jour.plus(Jour.aujourdhui, -k)), "minute": t.prises.l[0].minute.i, "saute": false, "t": Int(Jour.plus(Jour.aujourdhui, -k).timeIntervalSince1970 * 1000) + t.prises.l[0].minute.i * 60_000] as [String: Any] }
+            _ = try? await Moteur.appel("traitement.notes", ["l": l])
+        }
+        await Modele.ici.suitTraitements()
+    }
+
+    /// Ce que les notifications contiennent, puis une réponse « Pris » et un report, sans toucher l'écran.
+    @MainActor static func rappels() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .provisional])
+        await Modele.ici.suitTraitements(); try? await Task.sleep(for: .seconds(8))
+        let l = await Rappels.ici.etat(); print("RAPPELS \(l.count)\n" + l.joined(separator: "\n"))
+        let c = UNUserNotificationCenter.current(), att = await c.pendingNotificationRequests().filter { $0.identifier.hasPrefix("traitement-2") }.sorted { $0.identifier < $1.identifier }
+        guard let r = att.first else { return }
+        await Rappels.ici.essaie("tard", r); print("REPORT \(await Rappels.ici.etat().filter { $0.hasPrefix(r.identifier.dropLast()) })")
+        await Rappels.ici.essaie("pris", r); try? await Task.sleep(for: .seconds(4))
+        print("APRES \(await Rappels.ici.etat().map { $0.split(separator: " ")[0] })  \(Modele.ici.traitement.prises.l.map { $0.nom.t + " " + $0.etat.t })")
     }
 
     /// Quelques moments notés, aujourd'hui seulement (le moteur date lui-même).

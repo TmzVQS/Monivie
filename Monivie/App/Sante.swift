@@ -4,42 +4,46 @@ import SwiftUI
 /// Onglet Santé, organisé comme l'app Santé : épinglés, catégories, puis une mesure. Mêmes mots et mêmes calculs que DomoTech.
 struct Sante: View {
     private var m: Modele { .ici }
-    @State private var choisit = false
-    @AppStorage("epingles") private var epingles = "steps,sleep_total,hr_resting,weight,hrv_sdnn,active_kcal"
-
     var body: some View {
         Defile(couleur: Famille.de("coeur").couleur) {
             SanteAbsente()
-            NavigationLink(value: Lieu.sang) {
-                HStack(spacing: 12) {
-                    Image(systemName: "drop.fill").foregroundStyle(Teinte.sang).frame(width: 30)
-                    VStack(alignment: .leading, spacing: 1) { Text("Prises de sang").font(.headline); Text(m.sang.date.dt.map { "Dernière : \(Jour.court($0))" } ?? "Ajoutez vos comptes rendus en PDF ou en photo").font(.subheadline).foregroundStyle(.secondary) }.multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                    if !m.sang.attente.l.isEmpty { Text("À vérifier").font(.caption.weight(.semibold)).foregroundStyle(Teinte.attention) }
-                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                }.padding(16).fondCarte()
-            }.buttonStyle(.carte)
+            Blocs(page: "sante")
             if !m.mesures.isEmpty {
-                HStack(alignment: .firstTextBaseline) { TitreGroupe("Épinglés"); Spacer(); Button("Modifier") { choisit = true } }
-                let l = epingles.split(separator: ",").compactMap { m.mesure(String($0)) }
-                if l.isEmpty { Text("Touchez « Modifier » pour choisir les mesures à garder sous les yeux.").foregroundStyle(.secondary) }
-                else { Paire { ForEach(l, id: \.cle.t) { x in NavigationLink(value: Lieu.mesure(x.cle.t)) { CarteMesure(x: x) }.buttonStyle(.carte) } } }
-                TitreGroupe("Toutes les catégories")
-                Paire {
-                    ForEach(Famille.toutes) { f in
-                        if let v = principale(f) { NavigationLink(value: Lieu.famille(f.id)) { Tuile(nom: f.nom, symbole: f.symbole, couleur: f.couleur, detail: "\(v.court.t) : \(v.texte.t)") }.buttonStyle(.carte) }
-                    }
-                    if !m.sport.connus.l.isEmpty { NavigationLink(value: Lieu.sport) { Tuile(nom: "Séances", symbole: "figure.run", couleur: Teinte.sport, detail: m.sport.total.seances.i == 0 ? "Aucune ce mois-ci" : "\(m.sport.total.seances.i) ce mois-ci") }.buttonStyle(.carte) }
-                    if m.resume.repas.b { NavigationLink(value: Lieu.repas) { Tuile(nom: "Repas", symbole: "fork.knife", couleur: Teinte.repas, detail: m.repas.jours.i > 0 ? "\(nombre(m.repas.moyenne.kcal.n)) kcal par jour" : "Semaine en cours") }.buttonStyle(.carte) }
-                }
                 Text("Ces données restent chiffrées sur cet \(appareil). Elles aident à suivre des habitudes, elles ne remplacent pas un avis médical.").font(.caption).foregroundStyle(.secondary).padding(.top, 6)
             }
+            BoutonOrganiser()
         }
         .refreshable { await m.actualise(force: true) }
         .navigationTitle("Santé")
-        .sheet(isPresented: $choisit) { ChoixEpingles(epingles: $epingles) }
     }
+}
 
+/// Les mesures que la personne garde sous les yeux.
+struct Epingles: View {
+    private var m: Modele { .ici }
+    @State private var choisit = false
+    @AppStorage("epingles") private var epingles = epinglesDefaut
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) { TitreGroupe("Épinglés"); Spacer(); Button("Modifier") { choisit = true } }.sheet(isPresented: $choisit) { ChoixEpingles(epingles: $epingles) }
+        let l = epingles.split(separator: ",").compactMap { m.mesure(String($0)) }
+        if l.isEmpty { Text("Touchez « Modifier » pour choisir les mesures à garder sous les yeux.").foregroundStyle(.secondary) }
+        else { Paire { ForEach(l, id: \.cle.t) { x in NavigationLink(value: Lieu.mesure(x.cle.t)) { CarteMesure(x: x) }.buttonStyle(.carte) } } }
+    }
+}
+let epinglesDefaut = "steps,sleep_total,hr_resting,weight,hrv_sdnn,active_kcal"
+
+struct Categories: View {
+    private var m: Modele { .ici }
+    var body: some View {
+        TitreGroupe("Toutes les catégories")
+        Paire {
+            ForEach(Famille.toutes) { f in
+                if let v = principale(f) { NavigationLink(value: Lieu.famille(f.id)) { Tuile(nom: f.nom, symbole: f.symbole, couleur: f.couleur, detail: "\(v.court.t) : \(v.texte.t)") }.buttonStyle(.carte) }
+            }
+            if !m.sport.connus.l.isEmpty { NavigationLink(value: Lieu.sport) { Tuile(nom: "Séances", symbole: "figure.run", couleur: Teinte.sport, detail: m.sport.total.seances.i == 0 ? "Aucune ce mois-ci" : "\(m.sport.total.seances.i) ce mois-ci") }.buttonStyle(.carte) }
+            if m.resume.repas.b { NavigationLink(value: Lieu.repas) { Tuile(nom: "Repas", symbole: "fork.knife", couleur: Teinte.repas, detail: m.repas.jours.i > 0 ? "\(nombre(m.repas.moyenne.kcal.n)) kcal par jour" : "Semaine en cours") }.buttonStyle(.carte) }
+        }
+    }
     private func principale(_ f: Famille) -> J? {
         let l = m.mesures.filter { $0.famille.t == f.id }
         return f.essentiel.lazy.compactMap { c in l.first { $0.cle.t == c } }.first ?? l.first
@@ -194,16 +198,26 @@ struct Anneaux: View {
 
 struct CarteAnneaux: View {
     let a: J
+    var visuel = "anneaux"
     var body: some View {
         Carte(titre: "Activité", symbole: "flame.fill", couleur: Teinte.bouger, note: "aujourd'hui") {
+            if visuel == "barres" {
+                ForEach([("Bouger", a.bouger.n, a.butBouger.n, "kcal", Teinte.bouger), ("M'entraîner", a.exercice.n, a.butExercice.n, "min", Teinte.exercice), ("Me lever", a.debout.n, a.butDebout.n, "h", Teinte.debout)], id: \.0) { n, v, but, u, c in
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack { Text(n).foregroundStyle(.secondary); Spacer(minLength: 8); Text("\(nombre(v)) / \(nombre(but)) \(u)").fontWeight(.semibold).monospacedDigit() }.font(.subheadline)
+                        Barre(part: v / max(1, but), couleur: c)
+                    }.accessibilityElement(children: .combine)
+                }
+            } else {
             HStack(spacing: 20) {
-                Anneaux(a: a, trait: 14).frame(width: 118, height: 118)
+                if visuel == "anneaux" { Anneaux(a: a, trait: 14).frame(width: 118, height: 118) }
                 VStack(alignment: .leading, spacing: 8) {
                     ligne("Bouger", a.bouger.n, a.butBouger.n, "kcal", Teinte.bouger)
                     ligne("M'entraîner", a.exercice.n, a.butExercice.n, "min", Teinte.exercice)
                     ligne("Me lever", a.debout.n, a.butDebout.n, "h", Teinte.debout)
                 }
                 Spacer(minLength: 0)
+            }
             }
         }
     }
@@ -253,6 +267,7 @@ struct Hypnogramme: View {
 
 struct CarteNuit: View {
     let nuit: J
+    var visuel = "phases"
     var body: some View {
         let b = BoutNuit.lit(nuit)
         let dort = b.filter { ![.eveil, .auLit].contains($0.phase) }.reduce(0) { $0 + $1.minutes }
@@ -261,7 +276,9 @@ struct CarteNuit: View {
                 Text(duree(minutes: dort > 0 ? dort : b.reduce(0) { $0 + $1.minutes })).font(.chiffre)
                 if let a = b.map(\.du).min(), let z = b.map(\.au).max() { Text("de \(Jour.ecrit(a, "HH:mm")) à \(Jour.ecrit(z, "HH:mm"))").font(.subheadline).foregroundStyle(.secondary) }
             }
-            Hypnogramme(bouts: b).frame(height: 110)
+            // Sans phases (téléphone seul), seul le déroulé veut dire quelque chose
+            if phases(b).count < 2 || visuel == "phases" { Hypnogramme(bouts: b).frame(height: 110) }
+            else if visuel == "anneau" { NuitAnneau(b: b) } else if visuel == "bande" { NuitBande(b: b) } else { NuitChiffres(b: b) }
         }.contentShape(Rectangle())
     }
 }
@@ -346,14 +363,21 @@ struct BarresSommeil: View {
 /// La dernière nuit contre l'habitude : une règle par signe, qui se lit sans mode d'emploi.
 struct CarteSignes: View {
     let l: [J]
+    var visuel = "regles"
     var body: some View {
         let hors = l.filter { $0.etat.i != 0 }.count
         Carte {
             Label(hors == 0 ? "Nuit normale : tout est comme d'habitude." : hors == 1 ? "Un signe sort de votre habitude." : "\(hors) signes sortent de votre habitude.", systemImage: hors == 0 ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .foregroundStyle(hors == 0 ? Teinte.bien : Teinte.attention).font(.headline)
-            Text(hors == 0 ? "Le point est la valeur de cette nuit. La zone colorée est là où il se trouve d'habitude, d'après vos 4 dernières semaines." : "Le point est la valeur de cette nuit, la zone colorée votre habitude. Un écart isolé arrive souvent : effort, repas tardif, alcool, mauvais sommeil ou début de maladie. S'il dure ou si vous vous sentez mal, parlez-en à un médecin.")
+            let points = ["regles", "colonnes"].contains(visuel)
+            Text(hors == 0 ? points ? "Le point est la valeur de cette nuit. La zone colorée est là où il se trouve d'habitude, d'après vos 4 dernières semaines." : "Comparé à vos 4 dernières semaines." : (points ? "Le point est la valeur de cette nuit, la zone colorée votre habitude. " : "") + "Un écart isolé arrive souvent : effort, repas tardif, alcool, mauvais sommeil ou début de maladie. S'il dure ou si vous vous sentez mal, parlez-en à un médecin.")
                 .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            ForEach(Array(l.enumerated()), id: \.offset) { _, x in Divider(); ligne(x) }
+            switch visuel {
+            case "colonnes": SignesColonnes(l: l)
+            case "tuiles": SignesTuiles(l: l)
+            case "bref": SignesBref(l: l)
+            default: ForEach(Array(l.enumerated()), id: \.offset) { _, x in Divider(); ligne(x) }
+            }
         }
     }
     private func ligne(_ x: J) -> some View {
@@ -446,7 +470,7 @@ struct PageFamille: View {
 
 struct PageMesure: View {
     let cle: String
-    @AppStorage("epingles") private var epingles = "steps,sleep_total,hr_resting,weight,hrv_sdnn,active_kcal"
+    @AppStorage("epingles") private var epingles = epinglesDefaut
     @AppStorage("periodeSante") private var periode = "semaine"
     @State private var jour = Jour.aujourdhui
     @State private var r = J()

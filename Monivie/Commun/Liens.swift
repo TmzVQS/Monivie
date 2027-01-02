@@ -46,6 +46,11 @@ struct Lien: Identifiable, Equatable {
                 x.dernierComplet = x.target == .mac ? nil : d.object(forKey: x.target == .vie ? "dernierComplet" : "dernierCompletSport") as? Date
             }
         }
+        // 2.6.0 : les Mac reçoivent une fois tout l'historique, avec les mesures de la nuit et le modèle de la montre
+        if !l.isEmpty, !d.bool(forKey: "nuitsAuMac") {
+            for x in l where x.target == .mac { x.dernierComplet = nil }
+            d.set(true, forKey: "nuitsAuMac")
+        }
         return l
     }
 }

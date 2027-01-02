@@ -17,7 +17,9 @@ const MOYENNES: &[(&str, &str)] = &[
     ("BloodPressureDiastolic", "diastolic"), ("BodyTemperature", "body_temp"), ("BloodGlucose", "glucose"), ("VO2Max", "vo2max"),
     ("HeartRateRecoveryOneMinute", "hr_recovery"), ("AtrialFibrillationBurden", "afib_burden"), ("AppleWalkingSteadiness", "walk_steadiness"),
     ("SixMinuteWalkTestDistance", "six_min_walk"), ("WaistCircumference", "waist"), ("BasalBodyTemperature", "basal_temp"),
-    ("RestingHeartRate", "hr_resting"), ("HeartRateVariabilitySDNN", "hrv_sdnn"), ("OxygenSaturation", "spo2"), ("RespiratoryRate", "resp_rate"),
+    ("RestingHeartRate", "hr_resting"), ("HeartRateVariabilitySDNN", "hrv_sdnn"), ("OxygenSaturation", "spo2"),
+    // Ajouts de l'iPhone : les mêmes, relevés pendant le sommeil seulement ; et le modèle de la montre (`tableau::montre`)
+    ("HeartRateVariabilitySDNN.nuit", "hrv_nuit"), ("OxygenSaturation.nuit", "spo2_nuit"), ("HeartRateVariabilityRMSSD", "hrv_rmssd"), ("Montre", "montre"), ("RespiratoryRate", "resp_rate"),
     ("AppleSleepingWristTemperature", "skin_temp"), ("WalkingHeartRateAverage", "hr_walking"), ("WalkingSpeed", "walk_speed"),
     ("WalkingStepLength", "step_length"), ("WalkingAsymmetryPercentage", "walk_asymmetry"), ("WalkingDoubleSupportPercentage", "double_support"),
     ("StairAscentSpeed", "stair_up"), ("StairDescentSpeed", "stair_down"), ("EnvironmentalAudioExposure", "env_noise"),
@@ -187,8 +189,10 @@ pub fn lit_xml(xml: &[u8]) -> Result<Lu> {
                     let mut pose = |cle: &str, v: f64| lu.jeu.heures.entry(cle.into()).or_default().entry(jour).or_insert_with(|| vec![None; 24])[h] = Some(v as f32);
                     if t == "HeartRate" {
                         for (cle, k) in [("hr_avg", "avg"), ("hr_min", "min"), ("hr_max", "max")] { if let Some(v) = f(k) { pose(cle, v); } }
-                    } else if let Some(cle) = cherche(CUMULS, t)
-                        && let Some(v) = f("sum").and_then(|v| convertit(cle, unite, v)) { pose(cle, v); }
+                    } else if let Some(cle) = cherche(CUMULS, t) {
+                        if let Some(v) = f("sum").and_then(|v| convertit(cle, unite, v)) { pose(cle, v); }
+                    } else if let Some(cle) = cherche(MOYENNES, t).filter(|c| ["spo2", "hrv_sdnn"].contains(c))
+                        && let Some(v) = f("avg").and_then(|v| convertit(cle, unite, v)) { pose(cle, v); }
                     continue;
                 }
                 let source = a.get("sourceName").cloned().unwrap_or_default();
@@ -198,8 +202,10 @@ pub fn lit_xml(xml: &[u8]) -> Result<Lu> {
                     if let Some(v) = f("sum").and_then(|v| convertit("", unite, v)) { *base.entry((jour, source)).or_default() += v; }
                 } else if let Some(cle) = cherche(CUMULS, t) {
                     if let Some(v) = f("sum").and_then(|v| convertit(cle, unite, v)) { *cumuls.entry((cle, jour, source)).or_default() += v; }
-                } else if let Some(cle) = cherche(MOYENNES, t)
-                    && let Some(v) = f("avg").and_then(|v| convertit(cle, unite, v)) { moyennes.entry((cle, jour)).or_default().ajoute(v); }
+                } else if let Some(cle) = cherche(MOYENNES, t) {
+                    if let Some(v) = f("avg").and_then(|v| convertit(cle, unite, v)) { moyennes.entry((cle, jour)).or_default().ajoute(v); }
+                    if cle == "spo2_nuit" && let Some(v) = f("min").and_then(|v| convertit(cle, unite, v)) { moyennes.entry(("spo2_min", jour)).or_default().ajoute(v); }
+                }
             }
             b"Record" => {
                 let (Some(t), Some(debut)) = (a.get("type"), instant(a.get("startDate"))) else { continue };
@@ -219,6 +225,7 @@ pub fn lit_xml(xml: &[u8]) -> Result<Lu> {
                     "HighHeartRateEvent" => compte("alert_high_hr", 1.0),
                     "LowHeartRateEvent" => compte("alert_low_hr", 1.0),
                     "IrregularHeartRhythmEvent" => compte("alert_irregular", 1.0),
+                    "HypertensionEvent" => compte("alert_tension", 1.0),
                     "IntermenstrualBleeding" => compte("spotting", 1.0),
                     "AppleStandHour" => if valeur.ends_with("Stood") { compte("stand_hours", 1.0) },
                     "OvulationTestResult" => if valeur.ends_with("Positive") || valeur.ends_with("LuteinizingHormoneSurge") { compte("ovulation_positive", 1.0) },
@@ -428,6 +435,10 @@ mod tests {
 <DayStat type="HKQuantityTypeIdentifierBasalEnergyBurned" date="2026-12-20" unit="kcal" sourceName="Santé" sum="1600"/>
 <DayStat type="HKQuantityTypeIdentifierHeartRate" date="2026-12-20" unit="count/min" sourceName="Santé" avg="68" min="48" max="151"/>
 <DayStat type="HKQuantityTypeIdentifierOxygenSaturation" date="2026-12-20" unit="%" sourceName="Santé" avg="0.97"/>
+<DayStat type="HKQuantityTypeIdentifierOxygenSaturation.nuit" date="2026-12-20" unit="%" sourceName="Santé" avg="0.95" min="0.91"/>
+<DayStat type="HKQuantityTypeIdentifierHeartRateVariabilitySDNN.nuit" date="2026-12-20" unit="ms" sourceName="Santé" avg="61"/>
+<DayStat type="Montre" date="2026-12-20" unit="count" sourceName="Santé" avg="802"/>
+<HourStat type="HKQuantityTypeIdentifierOxygenSaturation" date="2026-12-20" hour="3" unit="%" avg="0.94"/>
 <HourStat type="HKQuantityTypeIdentifierStepCount" date="2026-12-20" hour="9" unit="count" sum="1200"/>
 <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Balance &amp; co" unit="kg" startDate="2026-12-20 08:00:00 +0100" endDate="2026-12-20 08:00:00 +0100" value="72.4"/>
 <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch" unit="" startDate="2026-12-19 23:00:00 +0100" endDate="2026-12-19 23:50:00 +0100" value="HKCategoryValueSleepAnalysisAsleepCore"/>
@@ -452,6 +463,8 @@ mod tests {
         assert_eq!(v("total_kcal"), 2000.0);
         assert_eq!(v("hr_max"), 151.0);
         assert!((v("spo2") - 97.0).abs() < 1e-9);
+        assert!((v("spo2_nuit") - 95.0).abs() < 1e-9 && (v("spo2_min") - 91.0).abs() < 1e-9, "la nuit à part");
+        assert_eq!((v("hrv_nuit"), v("montre"), lu.jeu.heures["spo2"][&j][3]), (61.0, 802.0, Some(94.0)));
         assert_eq!(v("weight"), 72.4);
         assert_eq!(lu.jeu.heures["steps"][&j][9], Some(1200.0));
         assert_eq!(lu.objectifs.unwrap().bouger, 520.0);

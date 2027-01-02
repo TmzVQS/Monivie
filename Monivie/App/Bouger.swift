@@ -25,15 +25,9 @@ struct BienEtre: View {
     var body: some View {
         let b = Modele.ici.soin.bien
         Defile(couleur: Teinte.calme) {
-            if let t = b.soutien.s { CarteSoutien(texte: t) }
-            CarteRessenti().demie()
-            CarteRespire(pourquoi: b.respire.s).demie()
-            if !(b.aujourdhui.l + b.avant.l).isEmpty { CarteMoments(b: b).demie() }
-            TitreGroupe("Ce qui vous réussit")
-            ExpliqueLiens(b: b)
-            if b.reussit.l.isEmpty { Carte { Label("Rien d'assez net pour l'instant. Il faut au moins 40 jours avec les deux mesures, et un lien qui ne puisse pas être dû au hasard.", systemImage: "point.3.connected.trianglepath.dotted").foregroundStyle(.secondary) } }
-            else { ForEach(b.reussit.l, id: \.titre.t) { CarteLien(l: $0).demie() } }
-            if !b.pese.l.isEmpty { TitreGroupe("Ce qui vous pèse"); ForEach(b.pese.l, id: \.titre.t) { CarteLien(l: $0).demie() } }
+            // Ce mot compte surtout ici : il y reste, sauf si la personne l'a masqué partout
+            if let t = b.soutien.s, !Disposition.ici.blocs("masques").contains(.soutien), !Disposition.ici.blocs("bienetre").contains(.soutien) { CarteSoutien(texte: t) }
+            Blocs(page: "bienetre")
             TitreGroupe("Vie privée")
             Carte {
                 Text("Ce que vous notez est chiffré sur cet \(appareil). Santé, le widget et les applis Android ne le reçoivent jamais.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -43,6 +37,7 @@ struct BienEtre: View {
                 }
                 if !(b.aujourdhui.l + b.avant.l).isEmpty || b.notes.i > 0 { Button("Effacer tout ce que j'ai noté…", role: .destructive) { efface = true } }
             }
+            BoutonOrganiser()
         }
         .navigationTitle("Bien-être")
         .refreshable { await Modele.ici.actualise(force: true) }

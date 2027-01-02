@@ -154,7 +154,7 @@ pub fn nuit(v: &Vue, jour: Option<NaiveDate>) -> Value {
 
 /// Mesures dont on surveille la tendance, avec le changement minimum pour en parler.
 const TENDANCES: &[(&str, f64)] = &[
-    ("steps", 0.07), ("active_kcal", 0.07), ("active_min", 0.10), ("distance", 0.07), ("sleep_total", 0.04), ("hr_resting", 0.03), ("hrv_sdnn", 0.06), ("hrv", 0.06),
+    ("steps", 0.07), ("active_kcal", 0.07), ("active_min", 0.10), ("distance", 0.07), ("sleep_total", 0.04), ("hr_resting", 0.03), ("hrv_nuit", 0.06), ("hrv_sdnn", 0.06), ("hrv", 0.06),
     ("weight", 0.01), ("fat_ratio", 0.02), ("vo2max", 0.02), ("hr_walking", 0.03), ("walk_speed", 0.03), ("daylight", 0.15), ("energy_in", 0.06), ("hydration", 0.1), ("floors", 0.1),
 ];
 
@@ -162,7 +162,9 @@ const TENDANCES: &[(&str, f64)] = &[
 pub fn tendances(v: &Vue, auj: NaiveDate) -> Value {
     let mut out = vec![];
     for (cle, seuil) in TENDANCES {
-        let (Some(m), Some(s)) = (mesures::de(cle), v.jours.get(*cle)) else { continue };
+        if *cle == "hrv_sdnn" && vfc(&v.jours, auj) == "hrv_nuit" { continue; }
+        let (Some(m), Some(s)) = (mesures::de(cle), meme_montre(&v.jours, cle)) else { continue };
+        let s = &*s;
         // Aujourd'hui n'est pas fini : les cumuls s'arrêtent à hier
         let fin = if m.cumul { auj - Days::new(1) } else { auj };
         let milieu = fin - Days::new(27);
@@ -184,8 +186,10 @@ pub fn tendances(v: &Vue, auj: NaiveDate) -> Value {
 /// Valeurs de la dernière nuit comparées à l'habitude (28 jours) : dans la fourchette, ou pas.
 pub fn signes(v: &Vue, auj: NaiveDate) -> Value {
     let mut out = vec![];
-    for cle in ["hr_resting", "hrv_sdnn", "resp_rate", "skin_temp", "spo2", "sleep_total"] {
-        let (Some(m), Some(s)) = (mesures::de(cle), v.jours.get(cle)) else { continue };
+    let oxygene = if assez(&v.jours, "spo2_nuit", auj) { "spo2_nuit" } else { "spo2" };
+    for cle in ["hr_resting", vfc(&v.jours, auj), "resp_rate", "skin_temp", oxygene, "sleep_total"] {
+        let (Some(m), Some(s)) = (mesures::de(cle), meme_montre(&v.jours, cle)) else { continue };
+        let s = &*s;
         let Some((j, x)) = s.range(auj - Days::new(1)..=auj).next_back() else { continue };
         let l = valeurs(s, *j - Days::new(28), *j - Days::new(1));
         if l.len() < 7 { continue; }
@@ -198,6 +202,85 @@ pub fn signes(v: &Vue, auj: NaiveDate) -> Value {
             "fourchette": format!("{} à {}", texte(m, moy - marge), texte(m, moy + marge)) }));
     }
     json!(out)
+}
+
+// ---------- La montre ----------
+
+type Jours = BTreeMap<String, Serie>;
+
+/// Assez de nuits récentes pour se comparer à elles.
+fn assez(j: &Jours, cle: &str, auj: NaiveDate) -> bool { j.get(cle).is_some_and(|s| s.range(auj - Days::new(60)..=auj).count() >= 14) }
+
+/// La variabilité qui se compare le mieux d'un jour à l'autre. Une montre récente en relève toute la journée : la moyenne du jour
+/// change alors avec l'activité, et avec le modèle ; celle du sommeil, non.
+pub fn vfc(j: &Jours, auj: NaiveDate) -> &'static str {
+    if assez(j, "hrv_nuit", auj) { "hrv_nuit" } else if j.contains_key("hrv_sdnn") { "hrv_sdnn" } else { "hrv" }
+}
+
+/// Une série, sans les jours mesurés par une autre montre quand le chiffre dépend du modèle. Deux montres portées en alternance
+/// se comparent chacune à elle-même.
+pub fn meme_montre<'a>(j: &'a Jours, cle: &str) -> Option<std::borrow::Cow<'a, Serie>> {
+    use std::borrow::Cow;
+    let s = j.get(cle)?;
+    if !["hrv_nuit", "hrv_sdnn", "hrv_rmssd", "spo2", "spo2_nuit", "skin_temp"].contains(&cle) { return Some(Cow::Borrowed(s)); }
+    let Some((m, actuelle)) = j.get("montre").and_then(|m| Some((m, *m.get(s.keys().next_back()?).or(m.values().next_back())?))) else { return Some(Cow::Borrowed(s)) };
+    if m.values().all(|x| *x == actuelle) { return Some(Cow::Borrowed(s)); }
+    Some(Cow::Owned(s.iter().filter(|(d, _)| m.get(d).is_none_or(|x| *x == actuelle)).map(|(d, v)| (*d, *v)).collect()))
+}
+
+/// Un modèle d'Apple Watch et ce qu'il sait mesurer (pages de caractéristiques d'Apple, janvier 2027).
+struct Montre { nom: &'static str, oxygene: bool, ecg: bool, temperature: bool, apnee: bool, tension: bool, dense: bool }
+
+/// « Watch8,2 » arrive sous la forme 802. `None` : modèle inconnu, sur lequel rien n'est affirmé.
+fn modele(code: u32) -> Option<Montre> {
+    let m = |nom, oxygene, ecg, temperature, apnee, tension, dense| Some(Montre { nom, oxygene, ecg, temperature, apnee, tension, dense });
+    match code {
+        401..=404 => m("Apple Watch Series 4", false, true, false, false, false, false),
+        501..=504 => m("Apple Watch Series 5", false, true, false, false, false, false),
+        509..=512 => m("Apple Watch SE", false, false, false, false, false, false),
+        601..=604 => m("Apple Watch Series 6", true, true, false, false, false, false),
+        606..=609 => m("Apple Watch Series 7", true, true, false, false, false, false),
+        610..=613 => m("Apple Watch SE 2", false, false, false, false, false, false),
+        614..=617 => m("Apple Watch Series 8", true, true, true, false, false, false),
+        618 => m("Apple Watch Ultra", true, true, true, false, false, false),
+        701..=704 => m("Apple Watch Series 9", true, true, true, true, true, false),
+        705 => m("Apple Watch Ultra 2", true, true, true, true, true, false),
+        708..=711 => m("Apple Watch Series 10", true, true, true, true, true, false),
+        712 => m("Apple Watch Ultra 3", true, true, true, true, true, false),
+        713..=716 => m("Apple Watch SE 3", false, false, true, true, false, false),
+        717..=720 => m("Apple Watch Series 11", true, true, true, true, true, false),
+        801 => m("Apple Watch Ultra 4", true, true, true, true, true, false),
+        802..=805 => m("Apple Watch Series 12", true, true, true, true, true, true),
+        _ => None,
+    }
+}
+
+/// La montre portée, ce qu'elle sait mesurer, et ce qui arrive vraiment dans Santé depuis 30 jours.
+pub fn montre(v: &Vue, auj: NaiveDate) -> Value {
+    let Some(s) = v.jours.get("montre").filter(|s| !s.is_empty()) else { return Value::Null };
+    let nom = |c: f64| modele(c as u32).map(|m| m.nom).unwrap_or("Apple Watch");
+    let (dernier, code) = s.iter().next_back().unwrap();
+    // Les montres l'une après l'autre ; une alternance au jour le jour ne fait pas une liste sans fin
+    let mut suite: Vec<(NaiveDate, f64)> = vec![];
+    for (d, c) in s { if suite.iter().all(|x| x.1 != *c) { suite.push((*d, *c)); } }
+    let jours = |c: &str| v.jours.get(c).map_or(0, |s| s.range(auj - Days::new(29)..=auj).count());
+    let m = modele(*code as u32);
+    let sait = |f: fn(&Montre) -> bool| m.as_ref().map(f);
+    let dense = m.as_ref().is_some_and(|m| m.dense);
+    let l = [
+        ("spo2", "Oxygène dans le sang", sait(|m| m.oxygene), jours("spo2"), "Des relevés espacés, jour et nuit, surtout quand vous ne bougez pas. Ce n'est pas une mesure en continu.", "Réglages de la montre › Oxygène sanguin : activez les mesures, et vérifiez les modes Sommeil et Cinéma.", "Cette montre n'a pas ce capteur."),
+        ("hrv_sdnn", "Variabilité du cœur", Some(true), jours("hrv_sdnn"), if dense { "Jusqu'à toutes les 5 minutes sur ce modèle. Moni-vie compare vos nuits entre elles, pour que les relevés de la journée ne faussent rien." } else { "Quelques relevés par jour. Moni-vie compare surtout ceux de la nuit." }, "Portez la montre la nuit et faites une séance de respiration de temps en temps.", ""),
+        ("hr_avg", "Pouls", Some(true), jours("hr_avg"), if dense { "Toutes les 5 secondes, toute la journée, sur ce modèle." } else { "Toutes les quelques minutes, et en continu pendant une séance." }, "App Watch › Confidentialité : activez la fréquence cardiaque.", ""),
+        ("skin_temp", "Température du poignet", sait(|m| m.temperature), jours("skin_temp"), "Une valeur par nuit, avec le mode Sommeil.", "Activez le mode Sommeil et portez la montre au moins 5 nuits.", "Cette montre n'a pas ce capteur."),
+        ("sleep_breathing", "Respiration troublée la nuit", sait(|m| m.apnee), jours("sleep_breathing"), "Sert aux alertes d'apnée du sommeil de la montre.", "App Santé › Respiration : configurez les notifications d'apnée du sommeil.", "Cette montre ne le mesure pas."),
+        ("ecg_count", "Électrocardiogramme", sait(|m| m.ecg), jours("ecg_count"), "À la demande : 30 secondes, le doigt sur la couronne.", "Rien ces 30 jours : c'est normal si vous n'en avez pas fait.", "Cette montre ne sait pas en faire."),
+        ("alert_tension", "Alerte d'hypertension", sait(|m| m.tension), jours("alert_tension"), "La montre vous prévient si elle voit des signes sur 30 jours. Ne remplace pas un tensiomètre.", "Aucune alerte, ce qui ne garantit pas une tension normale. À configurer dans Santé › Cœur.", "Cette montre ne le propose pas."),
+    ].into_iter().map(|(cle, nom, sait, n, quand, manque, non)| json!({
+        // Des mesures sont là : un autre appareil, ou un modèle mal connu ; ce qui arrive l'emporte sur ce que dit la table
+        "cle": cle, "nom": nom, "sait": if n > 0 { Some(true) } else { sait }, "jours": n, "texte": if n == 0 && sait == Some(false) { non } else if n == 0 { manque } else { quand },
+    })).collect::<Vec<_>>();
+    json!({ "nom": nom(*code), "connue": m.is_some(), "dernier": dernier, "dense": dense, "mesures": l,
+        "historique": suite.iter().rev().map(|(d, c)| json!({ "nom": nom(*c), "depuis": d })).collect::<Vec<_>>() })
 }
 
 /// Anneaux du jour : bouger, exercice, debout.
@@ -294,6 +377,23 @@ mod tests {
         assert!(c("jour")["evolution"].is_null());
         let s = c("semaine");
         assert_eq!((s["evolution"].as_f64(), s["moyenneValeur"].as_f64(), s["total"].as_str()), (Some(0.0), Some(8000.0), Some("17\u{202f}000")), "{s}");
+    }
+
+    /// Chaque montre ne se compare qu'à elle-même, et un modèle inconnu n'invente rien.
+    #[test]
+    fn montres() {
+        let (mut v, auj) = vue("hrv_nuit", |i| Some(if i < 20 { 35.0 } else { 60.0 } + (i % 3) as f64));
+        v.jours.insert("spo2_nuit".into(), (0..30).map(|i| (auj - Days::new(i), 96.0)).collect());
+        assert_eq!(tendances(&v, auj)[0]["cle"], "hrv_nuit");
+        v.jours.insert("montre".into(), (0..200).map(|i| (auj - Days::new(i), if i < 20 { 802.0 } else { 717.0 })).collect());
+        assert_eq!(tendances(&v, auj), json!([]), "une autre montre n'est pas une baisse");
+        assert_eq!(meme_montre(&v.jours, "hrv_nuit").unwrap().len(), 20);
+        let s = signes(&v, auj);
+        assert!(s.as_array().unwrap().iter().any(|x| x["cle"] == "hrv_nuit" && x["etat"] == 0) && s.as_array().unwrap().iter().any(|x| x["cle"] == "spo2_nuit"), "{s}");
+        let m = montre(&v, auj);
+        assert_eq!((m["nom"].as_str(), m["historique"].as_array().unwrap().len(), m["historique"][1]["nom"].as_str()), (Some("Apple Watch Series 12"), 2, Some("Apple Watch Series 11")));
+        assert!(modele(999).is_none() && !modele(715).unwrap().oxygene && modele(606).unwrap().oxygene && !modele(606).unwrap().temperature);
+        assert!(montre(&Vue::default(), auj).is_null());
     }
 
     #[test]
